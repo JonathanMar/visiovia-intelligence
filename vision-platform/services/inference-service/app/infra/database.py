@@ -7,7 +7,14 @@ DATABASE_URL = os.getenv(
     "postgresql://postgres:postgres@localhost:5432/vision_platform"
 )
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    pool_size=5,
+    max_overflow=10,
+    pool_timeout=30,
+    pool_recycle=1800
+)
 
 SessionLocal = sessionmaker(
     bind=engine,

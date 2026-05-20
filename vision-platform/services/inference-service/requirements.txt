@@ -4,3 +4,5 @@ ultralytics
 opencv-python
 torch
 numpy
+sqlalchemy
+psycopg2-binary

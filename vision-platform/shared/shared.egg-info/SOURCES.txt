@@ -1,0 +1,11 @@
+setup.py
+shared/__init__.py
+shared/detection.py
+shared/response.py
+shared.egg-info/PKG-INFO
+shared.egg-info/SOURCES.txt
+shared.egg-info/dependency_links.txt
+shared.egg-info/top_level.txt
+shared/schemas/__init__.py
+shared/schemas/detection.py
+shared/schemas/prediction_response.py
