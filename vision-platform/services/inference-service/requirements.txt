@@ -1,5 +1,5 @@
 fastapi
-uvicorn
+uvicorn[standard]
 opencv-python-headless
 numpy
 onnxruntime
@@ -8,3 +8,4 @@ pydantic
 pydantic-settings
 structlog
 python-multipart
+aiofiles

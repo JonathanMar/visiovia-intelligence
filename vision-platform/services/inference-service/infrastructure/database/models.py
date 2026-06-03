@@ -1,5 +1,4 @@
 import uuid
-
 from sqlalchemy import Column, String, Float, DateTime
 from sqlalchemy.dialects.sqlite import JSON
 from datetime import datetime
@@ -13,12 +12,17 @@ class DetectionModel(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
 
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
 
+    # Detecção
     label = Column(String, nullable=False)
-
+    category = Column(String, nullable=True)       # vehicle / person / motorcycle / helmet_violation
     confidence = Column(Float, nullable=False)
+    bbox = Column(JSON, nullable=False)            # [x1, y1, x2, y2] normalizado [0-1]
 
-    bbox = Column(JSON, nullable=False)
+    # Origem
+    camera_id = Column(String, nullable=False, index=True)
+    source_model = Column(String, nullable=True)   # coco / helmet
 
-    camera_id = Column(String, nullable=False)
+    # Frame salvo
+    frame_path = Column(String, nullable=True)     # /data/frames/YYYY-MM-DD/{frame_id}.jpg

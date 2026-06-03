@@ -1,6 +1,8 @@
 from pathlib import Path
 import time
 import cv2
+
+from core.settings import settings
 import numpy as np
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
@@ -56,13 +58,7 @@ def get_inference_service(db: Session = Depends(get_db)):
 @app.get("/camera/test")
 def test_camera():
 
-    rtsp_url = (
-        "rtsp://admin:123456789abc@"
-        "192.168.0.121:554/"
-        "cam/realmonitor?channel=1&subtype=1"
-    )
-
-    camera = CameraStream(rtsp_url)
+    camera = CameraStream(settings.RTSP_URL)
 
     frame = camera.read()
 
@@ -78,13 +74,7 @@ def test_camera():
 @app.get("/camera/predict")
 def predict_camera():
 
-    rtsp_url = (
-        "rtsp://admin:123456789abc@"
-        "192.168.0.121:554/"
-        "cam/realmonitor?channel=1&subtype=1"
-    )
-
-    camera = CameraStream(rtsp_url)
+    camera = CameraStream(settings.RTSP_URL)
 
     frame_count = 0
 
@@ -118,16 +108,10 @@ def start_camera():
     if camera_worker:
         return {"status": "already_running"}
 
-    rtsp_url = (
-        "rtsp://admin:123456789abc@"
-        "192.168.0.121:554/"
-        "cam/realmonitor?channel=1&subtype=1"
-    )
-
     camera_worker = CameraInferenceService(
         detector=detector,
-        rtsp_url=rtsp_url,
-        camera_id="camera-01"
+        rtsp_url=settings.RTSP_URL,
+        camera_id=settings.CAMERA_ID,
     )
 
     camera_thread = Thread(

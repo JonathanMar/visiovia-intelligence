@@ -1,23 +1,50 @@
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.orm import sessionmaker, declarative_base
 import logging
-import sys
-import structlog
+
+from core.settings import settings
+
+logger = logging.getLogger(__name__)
+
+engine = create_engine(
+    f"sqlite:///{settings.SQLITE_PATH}",
+    connect_args={"check_same_thread": False},
+)
+
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+Base = declarative_base()
 
 
-def setup_logging():
+def enable_sqlite_wal():
+    """Ativa WAL mode para melhor concorrência entre leituras e escritas."""
+    @event.listens_for(engine, "connect")
+    def _set_wal_mode(dbapi_connection, _):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA cache_size=-32000")  # 32MB cache
+        cursor.close()
 
-    logging.basicConfig(
-        format="%(message)s",
-        stream=sys.stdout,
-        level=logging.INFO,
-    )
 
-    structlog.configure(
-        processors=[
-            structlog.processors.TimeStamper(fmt="iso"),
-            structlog.processors.add_log_level,
-            structlog.processors.JSONRenderer()
-        ],
-        wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
-    )
-
-    return structlog.get_logger()
+def migrate_database():
+    """
+    Aplica migrações incrementais via ALTER TABLE.
+    Seguro de rodar múltiplas vezes — só adiciona colunas ausentes.
+    """
+    new_columns = {
+        "frame_path":   "ALTER TABLE detections ADD COLUMN frame_path TEXT",
+        "category":     "ALTER TABLE detections ADD COLUMN category TEXT",
+        "source_model": "ALTER TABLE detections ADD COLUMN source_model TEXT",
+    }
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(text("PRAGMA table_info(detections)")).fetchall()
+            existing = {row[1] for row in rows}
+            for col, sql in new_columns.items():
+                if col not in existing:
+                    conn.execute(text(sql))
+                    logger.info("Migração: coluna '%s' adicionada.", col)
+            conn.commit()
+    except Exception as e:
+        logger.warning("migrate_database: %s", e)

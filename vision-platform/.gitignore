@@ -1,10 +1,43 @@
+# Ambientes virtuais Python
 env/
 .venv/
 venv/
+ENV/
+
+# Cache Python
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
+*.egg-info/
+
+# Banco de dados local
 *.db
 *.sqlite3
+
+# Variáveis de ambiente (NÃO commitar credenciais)
+.env
+.env.local
+.env.*.local
+
+# Pesos e modelos treinados (arquivos grandes)
+*.pt
+*.onnx
+*.tflite
+*.bin
+
+# Arquivos de sistema
 .DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Logs
+*.log
+logs/
+
+# Dados persistidos localmente
+data/

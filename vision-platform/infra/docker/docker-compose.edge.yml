@@ -9,12 +9,12 @@ services:
 
     restart: unless-stopped
 
-    environment:
-      RTSP_URL: rtsp://admin:senha@192.168.0.121:554/cam/realmonitor?channel=1&subtype=1
+    env_file:
+      - .env
 
     volumes:
-      - ./data:/data
-      - ./models:/models
+      - ./data:/data          # banco SQLite + frames salvos
+      - ./models:/models      # modelos ONNX (helmet.onnx + yolov8n.onnx)
 
     ports:
       - "8000:8000"

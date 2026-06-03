@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VisioVia Intelligence — Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:        #050810;
+      --surface:   #0d1117;
+      --surface2:  #161b22;
+      --border:    rgba(255,255,255,0.07);
+      --cyan:      #00d4ff;
+      --cyan-dim:  rgba(0,212,255,0.12);
+      --purple:    #8b5cf6;
+      --purple-dim:rgba(139,92,246,0.12);
+      --green:     #10b981;
+      --green-dim: rgba(16,185,129,0.12);
+      --orange:    #f59e0b;
+      --orange-dim:rgba(245,158,11,0.12);
+      --red:       #ef4444;
+      --red-dim:   rgba(239,68,68,0.12);
+      --text:      #e2e8f0;
+      --text-muted:#64748b;
+    }
+
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Background animated gradient */
+    body::before {
+      content:'';
+      position:fixed;
+      inset:0;
+      background:
+        radial-gradient(ellipse 60% 40% at 10% 10%, rgba(0,212,255,0.05) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 50% at 90% 80%, rgba(139,92,246,0.06) 0%, transparent 60%);
+      pointer-events:none;
+      z-index:0;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position:relative; z-index:10;
+      display:flex; align-items:center; justify-content:space-between;
+      padding:1.25rem 2rem;
+      border-bottom:1px solid var(--border);
+      background:rgba(13,17,23,0.8);
+      backdrop-filter:blur(12px);
+    }
+
+    .logo {
+      display:flex; align-items:center; gap:.75rem;
+    }
+    .logo-icon {
+      width:36px; height:36px;
+      background:linear-gradient(135deg, var(--cyan), var(--purple));
+      border-radius:10px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.1rem;
+    }
+    .logo h1 { font-size:1.2rem; font-weight:700; letter-spacing:-.02em; }
+    .logo span { color:var(--cyan); }
+
+    .header-right { display:flex; align-items:center; gap:1.5rem; }
+
+    .live-badge {
+      display:flex; align-items:center; gap:.5rem;
+      background:var(--green-dim);
+      border:1px solid rgba(16,185,129,0.3);
+      padding:.35rem .75rem; border-radius:20px;
+      font-size:.75rem; font-weight:600; color:var(--green);
+    }
+    .live-dot {
+      width:7px; height:7px; border-radius:50%;
+      background:var(--green);
+      animation:pulse 1.4s ease infinite;
+    }
+    @keyframes pulse {
+      0%,100%{ opacity:1; transform:scale(1); }
+      50%{ opacity:.5; transform:scale(1.3); }
+    }
+
+    #clock { font-size:.85rem; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+
+    /* ── LAYOUT ── */
+    main {
+      position:relative; z-index:1;
+      max-width:1400px; margin:0 auto;
+      padding:2rem;
+      display:flex; flex-direction:column; gap:2rem;
+    }
+
+    /* ── CARDS GRID ── */
+    .stats-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));
+      gap:1rem;
+    }
+
+    .stat-card {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:1.5rem;
+      position:relative;
+      overflow:hidden;
+      transition:transform .2s, border-color .2s;
+    }
+    .stat-card:hover { transform:translateY(-2px); border-color:rgba(255,255,255,0.15); }
+
+    .stat-card::before {
+      content:'';
+      position:absolute; inset:0;
+      background:var(--accent-dim);
+      opacity:0;
+      transition:opacity .3s;
+    }
+    .stat-card:hover::before { opacity:1; }
+
+    .stat-card.cyan   { --accent-dim:var(--cyan-dim); }
+    .stat-card.purple { --accent-dim:var(--purple-dim); }
+    .stat-card.green  { --accent-dim:var(--green-dim); }
+    .stat-card.orange { --accent-dim:var(--orange-dim); }
+    .stat-card.red    { --accent-dim:var(--red-dim); }
+    .stat-card.blue   { --accent-dim:rgba(59,130,246,0.12); }
+
+    .stat-icon {
+      font-size:1.5rem; margin-bottom:.75rem;
+      display:inline-block;
+      filter:drop-shadow(0 0 8px var(--accent-color));
+    }
+    .stat-card.cyan   .stat-icon { --accent-color:var(--cyan); }
+    .stat-card.purple .stat-icon { --accent-color:var(--purple); }
+    .stat-card.green  .stat-icon { --accent-color:var(--green); }
+    .stat-card.orange .stat-icon { --accent-color:var(--orange); }
+    .stat-card.red    .stat-icon { --accent-color:var(--red); }
+    .stat-card.blue   .stat-icon { --accent-color:#3b82f6; }
+
+    .stat-label {
+      font-size:.72rem; font-weight:600; text-transform:uppercase;
+      letter-spacing:.08em; color:var(--text-muted); margin-bottom:.4rem;
+    }
+    .stat-value {
+      font-size:2.2rem; font-weight:800; letter-spacing:-.04em;
+      line-height:1;
+      transition:all .4s;
+    }
+    .stat-card.cyan   .stat-value { color:var(--cyan); }
+    .stat-card.purple .stat-value { color:var(--purple); }
+    .stat-card.green  .stat-value { color:var(--green); }
+    .stat-card.orange .stat-value { color:var(--orange); }
+    .stat-card.red    .stat-value { color:var(--red); }
+    .stat-card.blue   .stat-value { color:#3b82f6; }
+
+    .stat-sub { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; }
+
+    /* ── CHARTS ROW ── */
+    .charts-row {
+      display:grid;
+      grid-template-columns:2fr 1fr;
+      gap:1rem;
+    }
+    @media(max-width:900px) { .charts-row { grid-template-columns:1fr; } }
+
+    .chart-card {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:1.5rem;
+    }
+    .chart-title {
+      font-size:.85rem; font-weight:600;
+      color:var(--text-muted); text-transform:uppercase;
+      letter-spacing:.07em; margin-bottom:1.25rem;
+      display:flex; align-items:center; gap:.5rem;
+    }
+    .chart-title::before {
+      content:''; display:block;
+      width:3px; height:14px; border-radius:2px;
+      background:linear-gradient(var(--cyan), var(--purple));
+    }
+
+    .chart-wrap { position:relative; height:220px; }
+
+    /* ── TABLE ── */
+    .table-card {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:16px;
+      overflow:hidden;
+    }
+    .table-header {
+      padding:1.25rem 1.5rem;
+      border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    .table-title {
+      font-size:.85rem; font-weight:600; color:var(--text-muted);
+      text-transform:uppercase; letter-spacing:.07em;
+      display:flex; align-items:center; gap:.5rem;
+    }
+    .table-title::before {
+      content:''; display:block;
+      width:3px; height:14px; border-radius:2px;
+      background:linear-gradient(var(--cyan), var(--purple));
+    }
+
+    .filter-pills { display:flex; gap:.5rem; flex-wrap:wrap; }
+    .pill {
+      padding:.3rem .75rem; border-radius:20px;
+      font-size:.72rem; font-weight:600; cursor:pointer;
+      border:1px solid transparent; transition:all .2s;
+      background:var(--surface2);
+      color:var(--text-muted);
+    }
+    .pill:hover { border-color:var(--cyan); color:var(--cyan); }
+    .pill.active { background:var(--cyan-dim); border-color:var(--cyan); color:var(--cyan); }
+
+    table { width:100%; border-collapse:collapse; }
+    thead th {
+      padding:.75rem 1.5rem;
+      text-align:left; font-size:.7rem; font-weight:600;
+      text-transform:uppercase; letter-spacing:.08em;
+      color:var(--text-muted);
+      border-bottom:1px solid var(--border);
+    }
+    tbody tr {
+      border-bottom:1px solid var(--border);
+      transition:background .15s;
+    }
+    tbody tr:last-child { border-bottom:none; }
+    tbody tr:hover { background:rgba(255,255,255,0.03); }
+    tbody td {
+      padding:.85rem 1.5rem;
+      font-size:.82rem; color:var(--text);
+      vertical-align:middle;
+    }
+    td.timestamp { color:var(--text-muted); font-size:.75rem; font-variant-numeric:tabular-nums; }
+
+    .badge {
+      display:inline-flex; align-items:center;
+      padding:.2rem .6rem; border-radius:20px;
+      font-size:.7rem; font-weight:600;
+    }
+    .badge-vehicle          { background:rgba(59,130,246,0.15);  color:#3b82f6; }
+    .badge-person           { background:var(--purple-dim);       color:var(--purple); }
+    .badge-motorcycle       { background:var(--orange-dim);       color:var(--orange); }
+    .badge-helmet_violation { background:var(--red-dim);          color:var(--red); }
+    .badge-other            { background:var(--surface2);         color:var(--text-muted); }
+
+    .conf-bar {
+      display:flex; align-items:center; gap:.5rem;
+    }
+    .conf-track {
+      flex:1; height:4px; border-radius:2px;
+      background:var(--surface2); overflow:hidden;
+    }
+    .conf-fill {
+      height:100%; border-radius:2px;
+      background:linear-gradient(90deg, var(--cyan), var(--purple));
+      transition:width .4s;
+    }
+
+    .thumb-link {
+      display:inline-flex; align-items:center; gap:.4rem;
+      color:var(--cyan); font-size:.75rem;
+      text-decoration:none; opacity:.8;
+      transition:opacity .2s;
+    }
+    .thumb-link:hover { opacity:1; }
+
+    /* ── EMPTY STATE ── */
+    .empty-state {
+      padding:3rem; text-align:center; color:var(--text-muted);
+      font-size:.9rem;
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      position:relative; z-index:1;
+      text-align:center; padding:1.5rem;
+      color:var(--text-muted); font-size:.75rem;
+      border-top:1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">👁️</div>
+    <h1>Visio<span>Via</span> Intelligence</h1>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div> AO VIVO</div>
+    <span id="clock">--:--:--</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- STAT CARDS -->
+  <div class="stats-grid">
+    <div class="stat-card cyan">
+      <div class="stat-icon">📊</div>
+      <div class="stat-label">Total de Detecções</div>
+      <div class="stat-value" id="s-total">—</div>
+      <div class="stat-sub" id="s-today">— hoje</div>
+    </div>
+    <div class="stat-card blue">
+      <div class="stat-icon">🚗</div>
+      <div class="stat-label">Veículos</div>
+      <div class="stat-value" id="s-vehicles">—</div>
+      <div class="stat-sub">carros, ônibus, bicicletas, caminhões</div>
+    </div>
+    <div class="stat-card purple">
+      <div class="stat-icon">🚶</div>
+      <div class="stat-label">Pessoas</div>
+      <div class="stat-value" id="s-persons">—</div>
+      <div class="stat-sub">pedestres detectados</div>
+    </div>
+    <div class="stat-card orange">
+      <div class="stat-icon">🏍️</div>
+      <div class="stat-label">Motocicletas</div>
+      <div class="stat-value" id="s-motos">—</div>
+      <div class="stat-sub">encaminhadas ao modelo de capacete</div>
+    </div>
+    <div class="stat-card red">
+      <div class="stat-icon">⛑️</div>
+      <div class="stat-label">Violações de Capacete</div>
+      <div class="stat-value" id="s-helmet">—</div>
+      <div class="stat-sub">sem capacete detectado</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-icon">📷</div>
+      <div class="stat-label">Última Detecção</div>
+      <div class="stat-value" style="font-size:1rem;padding-top:.4rem" id="s-last">—</div>
+      <div class="stat-sub" id="s-cameras">câmeras ativas: —</div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="chart-title">Detecções por Hora (últimas 24h)</div>
+      <div class="chart-wrap">
+        <canvas id="timelineChart"></canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Distribuição por Categoria</div>
+      <div class="chart-wrap">
+        <canvas id="donutChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- DETECTIONS TABLE -->
+  <div class="table-card">
+    <div class="table-header">
+      <div class="table-title">Últimas Detecções</div>
+      <div class="filter-pills">
+        <div class="pill active" onclick="setFilter(this,null)">Todas</div>
+        <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
+        <div class="pill" onclick="setFilter(this,'person')">Pessoas</div>
+        <div class="pill" onclick="setFilter(this,'motorcycle')">Motos</div>
+        <div class="pill" onclick="setFilter(this,'helmet_violation')">Violações</div>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Horário</th>
+          <th>Label</th>
+          <th>Categoria</th>
+          <th>Confiança</th>
+          <th>Câmera</th>
+          <th>Modelo</th>
+          <th>Frame</th>
+        </tr>
+      </thead>
+      <tbody id="detections-body">
+        <tr><td colspan="7" class="empty-state">Aguardando dados...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</main>
+
+<footer>VisioVia Intelligence &mdash; IFSULDEMINAS Campus Muzambinho &mdash; TCC Ciência da Computação</footer>
+
+<script>
+  // ── Clock ──
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString('pt-BR');
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // ── Charts ──
+  const ctxLine = document.getElementById('timelineChart').getContext('2d');
+  const ctxDonut = document.getElementById('donutChart').getContext('2d');
+
+  const lineChart = new Chart(ctxLine, {
+    type: 'line',
+    data: { labels: [], datasets: [{
+      label: 'Detecções',
+      data: [],
+      borderColor: '#00d4ff',
+      backgroundColor: 'rgba(0,212,255,0.08)',
+      borderWidth: 2,
+      pointRadius: 3,
+      pointBackgroundColor: '#00d4ff',
+      tension: 0.4,
+      fill: true,
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: '#64748b', font: { size: 10 },
+            callback: (_, i, vals) => {
+              const lbl = lineChart.data.labels[i];
+              if (!lbl) return '';
+              return lbl.split('T')[1] || lbl;
+            }
+          },
+          grid: { color: 'rgba(255,255,255,0.04)' },
+        },
+        y: {
+          ticks: { color: '#64748b', font: { size: 10 } },
+          grid: { color: 'rgba(255,255,255,0.04)' },
+          beginAtZero: true,
+        },
+      },
+    },
+  });
+
+  const CATEGORY_COLORS = {
+    vehicle:          '#3b82f6',
+    person:           '#8b5cf6',
+    motorcycle:       '#f59e0b',
+    helmet_violation: '#ef4444',
+    other:            '#475569',
+  };
+  const CATEGORY_LABELS = {
+    vehicle: 'Veículos', person: 'Pessoas',
+    motorcycle: 'Motos', helmet_violation: 'Violações', other: 'Outros',
+  };
+
+  const donutChart = new Chart(ctxDonut, {
+    type: 'doughnut',
+    data: { labels: [], datasets: [{
+      data: [],
+      backgroundColor: [],
+      borderWidth: 0,
+      hoverOffset: 6,
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: '#94a3b8', font: { size: 11 }, padding: 12 },
+        },
+      },
+    },
+  });
+
+  // ── Filter state ──
+  let currentFilter = null;
+
+  function setFilter(el, cat) {
+    document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+    el.classList.add('active');
+    currentFilter = cat;
+    fetchDetections();
+  }
+
+  // ── Animating numbers ──
+  function animateValue(el, to) {
+    const from = parseInt(el.textContent.replace(/\D/g,'')) || 0;
+    if (from === to) return;
+    const duration = 600;
+    const start = performance.now();
+    const update = (now) => {
+      const t = Math.min((now - start) / duration, 1);
+      const ease = t < .5 ? 2*t*t : -1+(4-2*t)*t;
+      el.textContent = Math.round(from + (to - from) * ease).toLocaleString('pt-BR');
+      if (t < 1) requestAnimationFrame(update);
+    };
+    requestAnimationFrame(update);
+  }
+
+  // ── Fetch stats ──
+  async function fetchStats() {
+    try {
+      const r = await fetch('/api/stats');
+      const d = await r.json();
+
+      animateValue(document.getElementById('s-total'),   d.total_detections);
+      animateValue(document.getElementById('s-vehicles'),d.summary.vehicles);
+      animateValue(document.getElementById('s-persons'), d.summary.persons);
+      animateValue(document.getElementById('s-motos'),   d.summary.motorcycles);
+      animateValue(document.getElementById('s-helmet'),  d.summary.helmet_violations);
+
+      document.getElementById('s-today').textContent = `${d.detections_today.toLocaleString('pt-BR')} hoje`;
+
+      if (d.last_detection) {
+        const dt = new Date(d.last_detection + 'Z');
+        document.getElementById('s-last').textContent = dt.toLocaleTimeString('pt-BR');
+      }
+
+      const cams = d.cameras.length ? d.cameras.join(', ') : '—';
+      document.getElementById('s-cameras').textContent = `câmeras: ${cams}`;
+
+      // Donut
+      const cats = Object.entries(d.by_category).filter(([k]) => k !== 'null' && k !== null);
+      donutChart.data.labels = cats.map(([k]) => CATEGORY_LABELS[k] || k);
+      donutChart.data.datasets[0].data = cats.map(([,v]) => v);
+      donutChart.data.datasets[0].backgroundColor = cats.map(([k]) => CATEGORY_COLORS[k] || '#475569');
+      donutChart.update('none');
+
+    } catch(e) { console.warn('fetchStats:', e); }
+  }
+
+  // ── Fetch timeline ──
+  async function fetchTimeline() {
+    try {
+      const r = await fetch('/api/timeline?hours=24');
+      const d = await r.json();
+      lineChart.data.labels = d.labels;
+      lineChart.data.datasets[0].data = d.data;
+      lineChart.update('none');
+    } catch(e) { console.warn('fetchTimeline:', e); }
+  }
+
+  // ── Badge helper ──
+  function badge(cat) {
+    const labels = { vehicle:'Veículo', person:'Pessoa', motorcycle:'Moto', helmet_violation:'⚠ Sem Capacete', other:'Outro' };
+    return `<span class="badge badge-${cat||'other'}">${labels[cat]||cat||'?'}</span>`;
+  }
+
+  // ── Fetch detections table ──
+  async function fetchDetections() {
+    try {
+      const url = currentFilter
+        ? `/api/detections?limit=30&category=${currentFilter}`
+        : `/api/detections?limit=30`;
+      const r = await fetch(url);
+      const d = await r.json();
+      const tbody = document.getElementById('detections-body');
+
+      if (!d.items.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Nenhuma detecção encontrada.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = d.items.map(item => {
+        const ts = item.timestamp ? new Date(item.timestamp+'Z').toLocaleString('pt-BR') : '—';
+        const conf = Math.round((item.confidence||0)*100);
+        const frame = item.has_frame
+          ? `<a class="thumb-link" href="/api/frames/${item.id}" target="_blank">🖼 ver</a>`
+          : '<span style="color:var(--text-muted);font-size:.75rem">—</span>';
+        return `
+          <tr>
+            <td class="timestamp">${ts}</td>
+            <td><strong>${item.label||'—'}</strong></td>
+            <td>${badge(item.category)}</td>
+            <td>
+              <div class="conf-bar">
+                <div class="conf-track"><div class="conf-fill" style="width:${conf}%"></div></div>
+                <span style="font-size:.72rem;color:var(--text-muted);min-width:32px">${conf}%</span>
+              </div>
+            </td>
+            <td>${item.camera_id||'—'}</td>
+            <td><span style="font-size:.72rem;color:var(--text-muted)">${item.source_model||'—'}</span></td>
+            <td>${frame}</td>
+          </tr>`;
+      }).join('');
+    } catch(e) { console.warn('fetchDetections:', e); }
+  }
+
+  // ── Polling ──
+  async function refresh() {
+    await Promise.all([fetchStats(), fetchTimeline(), fetchDetections()]);
+  }
+
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+</body>
+</html>
