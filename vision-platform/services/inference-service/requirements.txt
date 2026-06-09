@@ -1,6 +1,11 @@
 fastapi
-uvicorn
-ultralytics
-opencv-python
-torch
+uvicorn[standard]
+opencv-python-headless
 numpy
+onnxruntime
+sqlalchemy
+pydantic
+pydantic-settings
+structlog
+python-multipart
+aiofiles

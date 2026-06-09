@@ -1,0 +1,67 @@
+# ===================================================
+# .gitignore — Raiz do repositório visiovia-intelligence
+# ===================================================
+
+# Ambientes virtuais Python
+env/
+.venv/
+venv/
+ENV/
+.env
+
+# Variáveis de ambiente (NUNCA commitar credenciais)
+*.env
+.env.*
+!.env.example
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Modelos treinados (arquivos grandes — usar Git LFS ou Release Assets)
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.bin
+*.weights
+*.h5
+
+# Banco de dados local
+*.db
+*.sqlite3
+
+# Dados persistidos
+data/
+frames/
+logs/
+*.log
+
+# Docker
+.docker/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Testes e cobertura
+.coverage
+htmlcov/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Dumps e temporários
+*_dump.txt
+*.tmp
+*.bak

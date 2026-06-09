@@ -1,0 +1,18 @@
+# Dependências de desenvolvimento — VisioVia Intelligence
+# Instale com: pip install -r requirements-dev.txt
+
+# Testes
+pytest>=7.4
+pytest-cov>=4.1
+pytest-asyncio>=0.23
+httpx>=0.26         # para testar endpoints FastAPI
+
+# Qualidade de código
+ruff>=0.3           # linter + formatter (substitui flake8 + black)
+mypy>=1.8           # tipagem estática
+
+# Segurança
+bandit>=1.7         # análise de vulnerabilidades no código
+
+# Pre-commit hooks
+pre-commit>=3.6

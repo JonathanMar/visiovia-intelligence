@@ -1,0 +1,26 @@
+version: "3.9"
+
+services:
+
+  inference-service:
+
+    build:
+      context: ../../services/inference-service
+
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./data:/data          # banco SQLite + frames salvos
+      - ./models:/models      # modelos ONNX (helmet.onnx + yolov8n.onnx)
+
+    ports:
+      - "8000:8000"
+
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1G
