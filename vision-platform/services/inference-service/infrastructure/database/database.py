@@ -32,6 +32,7 @@ def migrate_database():
     Aplica migrações incrementais via ALTER TABLE.
     Seguro de rodar múltiplas vezes — só adiciona colunas ausentes.
     """
+    # Novas colunas na tabela 'detections'
     new_columns = {
         "frame_path":   "ALTER TABLE detections ADD COLUMN frame_path TEXT",
         "category":     "ALTER TABLE detections ADD COLUMN category TEXT",
@@ -39,12 +40,13 @@ def migrate_database():
     }
     try:
         with engine.connect() as conn:
+            # Migrações na tabela detections
             rows = conn.execute(text("PRAGMA table_info(detections)")).fetchall()
             existing = {row[1] for row in rows}
             for col, sql in new_columns.items():
                 if col not in existing:
                     conn.execute(text(sql))
-                    logger.info("Migração: coluna '%s' adicionada.", col)
+                    logger.info("Migração: coluna '%s' adicionada em detections.", col)
             conn.commit()
     except Exception as e:
-        logger.warning("migrate_database: %s", e)
+        logger.warning("migrate_database (detections): %s", e)

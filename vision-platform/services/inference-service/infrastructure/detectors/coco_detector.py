@@ -4,9 +4,16 @@ import onnxruntime as ort
 
 from core.settings import settings
 
-# Classes COCO relevantes para monitoramento de tráfego
+# ──────────────────────────────────────────────────────────────────────────────
+# Classes COCO detectadas e suas categorias semânticas
+# ──────────────────────────────────────────────────────────────────────────────
+
+# Classes relevantes para monitoramento de tráfego e segurança pública
 COCO_CLASSES: dict[int, str] = {
+    # Pessoas
     0: "person",
+
+    # Veículos
     1: "bicycle",
     2: "car",
     3: "motorcycle",
@@ -15,20 +22,48 @@ COCO_CLASSES: dict[int, str] = {
     6: "train",
     7: "truck",
     8: "boat",
-    9: "traffic light",
+
+    # Sinalização
+    9:  "traffic light",
     11: "stop sign",
+
+    # Animais — incluídos para detecção completa de elementos na via
+    14: "bird",
+    15: "cat",
+    16: "dog",
+    17: "horse",
+    18: "sheep",
+    19: "cow",
+    20: "elephant",
+    21: "bear",
+    22: "zebra",
+    23: "giraffe",
 }
 
-# Mapeamento label → categoria semântica
+# Mapeamento label → categoria semântica (usada nos snapshots e no dashboard)
 CATEGORY_MAP: dict[str, str] = {
-    "person":     "person",
-    "bicycle":    "vehicle",
-    "car":        "vehicle",
-    "motorcycle": "motorcycle",
-    "bus":        "vehicle",
-    "truck":      "vehicle",
+    "person":       "person",
+    "bicycle":      "vehicle",
+    "car":          "vehicle",
+    "motorcycle":   "motorcycle",
+    "airplane":     "vehicle",
+    "bus":          "vehicle",
+    "train":        "vehicle",
+    "truck":        "vehicle",
+    "boat":         "vehicle",
     "traffic light": "other",
-    "stop sign":  "other",
+    "stop sign":    "other",
+    # Animais → categoria "animal"
+    "bird":     "animal",
+    "cat":      "animal",
+    "dog":      "animal",
+    "horse":    "animal",
+    "sheep":    "animal",
+    "cow":      "animal",
+    "elephant": "animal",
+    "bear":     "animal",
+    "zebra":    "animal",
+    "giraffe":  "animal",
 }
 
 # IDs que devem ser repassados para o detector de capacete
@@ -38,10 +73,12 @@ MOTORCYCLE_CLASS_IDS = {settings.MOTORCYCLE_CLASS}  # 3
 class COCODetector:
     """
     Detector geral baseado em YOLOv8n com pesos COCO.
-    Filtra apenas as classes relevantes para monitoramento de tráfego.
+
+    Detecta pessoas, veículos (incluindo motocicletas), sinalizações e animais.
+    Motocicletas detectadas disparam o pipeline de detecção de capacete.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.session = ort.InferenceSession(
             settings.COCO_MODEL_PATH,
             providers=["CPUExecutionProvider"],
@@ -54,15 +91,15 @@ class COCODetector:
     def preprocess(self, frame: np.ndarray) -> np.ndarray:
         resized = cv2.resize(frame, (self.width, self.height))
         blob = resized.astype(np.float32) / 255.0
-        blob = np.transpose(blob, (2, 0, 1))     # HWC → CHW
-        blob = np.expand_dims(blob, axis=0)       # → [1, C, H, W]
+        blob = np.transpose(blob, (2, 0, 1))   # HWC → CHW
+        blob = np.expand_dims(blob, axis=0)     # → [1, C, H, W]
         return blob
 
     def postprocess(self, outputs: list) -> list[dict]:
         """
         YOLOv8 ONNX output: [1, num_classes+4, num_anchors]
         Retorna lista de detecções com label, category, confidence, bbox [0-1].
-        Filtra apenas classes relevantes (COCO_CLASSES).
+        Filtra apenas classes presentes em COCO_CLASSES.
         """
         raw = outputs[0]
         if raw.ndim == 3:
@@ -74,7 +111,7 @@ class COCODetector:
             bbox_raw = row[:4]
             scores = row[4:]
 
-            # Filtra apenas classes conhecidas
+            # Considera apenas as classes mapeadas que cabem no vetor de scores
             relevant_ids = [i for i in COCO_CLASSES if i < len(scores)]
             if not relevant_ids:
                 continue
@@ -97,11 +134,11 @@ class COCODetector:
             y2 = max(0.0, min(1.0, float((cy + h / 2) / self.height)))
 
             detections.append({
-                "class_id":  class_id,
-                "label":     label,
-                "category":  category,
-                "confidence": round(confidence, 4),
-                "bbox":      [x1, y1, x2, y2],
+                "class_id":    class_id,
+                "label":       label,
+                "category":    category,
+                "confidence":  round(confidence, 4),
+                "bbox":        [x1, y1, x2, y2],
                 "is_motorcycle": class_id in MOTORCYCLE_CLASS_IDS,
             })
 
