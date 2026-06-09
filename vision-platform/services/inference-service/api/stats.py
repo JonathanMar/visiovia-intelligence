@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+import os
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse
@@ -22,7 +23,7 @@ def get_db():
 @router.get("/stats")
 def get_stats(db: Session = Depends(get_db)):
     """Métricas gerais para o dashboard."""
-    today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = datetime.now(tz=timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
 
     total = db.query(func.count(DetectionModel.id)).scalar() or 0
     today_count = db.query(func.count(DetectionModel.id)).filter(
@@ -79,7 +80,7 @@ def get_stats(db: Session = Depends(get_db)):
 @router.get("/timeline")
 def get_timeline(hours: int = Query(default=24, ge=1, le=168), db: Session = Depends(get_db)):
     """Detecções agrupadas por hora nas últimas N horas."""
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(tz=timezone.utc) - timedelta(hours=hours)
 
     rows = db.execute(
         text("""
@@ -137,7 +138,6 @@ def get_frame(detection_id: str, db: Session = Depends(get_db)):
     if not detection or not detection.frame_path:
         return JSONResponse(status_code=404, content={"detail": "Frame não encontrado"})
 
-    import os
     if not os.path.exists(detection.frame_path):
         return JSONResponse(status_code=404, content={"detail": "Arquivo de frame não existe"})
 

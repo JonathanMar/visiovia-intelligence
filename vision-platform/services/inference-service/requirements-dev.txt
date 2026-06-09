@@ -5,7 +5,8 @@
 pytest>=7.4
 pytest-cov>=4.1
 pytest-asyncio>=0.23
-httpx>=0.26         # para testar endpoints FastAPI
+pytest-mock>=3.14      # para mockar dependências externas (ONNX session, etc.)
+httpx>=0.26            # para testar endpoints FastAPI
 
 # Qualidade de código
 ruff>=0.3           # linter + formatter (substitui flake8 + black)

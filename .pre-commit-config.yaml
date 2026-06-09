@@ -1,0 +1,52 @@
+# =============================================================
+# Pre-commit hooks — VisioVia Intelligence
+#
+# Instale com:
+#   pip install pre-commit
+#   pre-commit install
+#
+# Execute manualmente em todos os arquivos:
+#   pre-commit run --all-files
+# =============================================================
+
+repos:
+  # Ruff: linter + formatter (substitui flake8 + isort + black)
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.4.7
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  # Mypy: verificação de tipos estáticos
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.10.0
+    hooks:
+      - id: mypy
+        additional_dependencies:
+          - pydantic
+          - pydantic-settings
+          - sqlalchemy
+          - fastapi
+          - types-aiofiles
+        args: [--ignore-missing-imports, --no-strict-optional]
+
+  # Bandit: análise de vulnerabilidades de segurança
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.7.8
+    hooks:
+      - id: bandit
+        args: [-r, vision-platform/services/inference-service, -ll]
+        pass_filenames: false
+
+  # Hooks padrão (trailing whitespace, fim de arquivo, YAML válido, etc.)
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: [--maxkb=5120]  # bloqueia arquivos > 5MB (ex: pesos de modelo)
+      - id: check-merge-conflict
+      - id: detect-private-key
