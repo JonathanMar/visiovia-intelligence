@@ -1,5 +1,4 @@
 import time
-import gc
 import logging
 
 import numpy as np
@@ -98,7 +97,6 @@ def helmet_worker(moto_queue, detection_queue):
 
             if not detections:
                 del frame
-                gc.collect()
                 continue
 
             # Envia para persistência SEM o frame (já salvo pelo primary)
@@ -121,7 +119,6 @@ def helmet_worker(moto_queue, detection_queue):
             detection_queue.put_nowait(payload)
 
             del frame
-            gc.collect()
 
         except Exception as e:
             logger.error("[HELMET] Erro: %s", e)

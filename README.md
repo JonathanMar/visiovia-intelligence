@@ -78,21 +78,25 @@ vision-platform/
 
 ### Pipeline de Inferência (inference-service)
 
-O `inference-service` é o único serviço implementado e em funcionamento. Ele opera com três processos paralelos via `multiprocessing`:
+O `inference-service` é o único serviço implementado. Ele opera com **4 processos paralelos** via `multiprocessing`:
 
 ```
-[FFmpeg/RTSP Stream]
+[Câmera IP / RTSP]
        │
        ▼
-[capture_worker]  ─── frame_queue (maxsize=1) ──►  [inference_worker]
-                                                            │
-                                              detection_queue (maxsize=100)
-                                                            │
-                                                            ▼
-                                                  [persistence_worker]
-                                                            │
-                                                            ▼
-                                                    [SQLite / visiovia.db]
+[capture_worker]  ── frame_queue (maxsize=2) ─►  [primary_worker]
+                                                      │ (YOLOv8n COCO)
+                            ┌───────────────────────────────────────┤
+                            │ (se moto detectada)   │ (todas detecções)
+                            ▼                       ▼
+                    [helmet_worker]         detection_queue
+                    (modelo custom)                 │
+                            │                       │
+                            ▼                       ▼
+                         detection_queue ───► [persistence_worker]
+                                                     │
+                                                     ▼
+                                            [SQLite / visiovia.db]
 ```
 
 ---
@@ -133,13 +137,15 @@ O `inference-service` é o único serviço implementado e em funcionamento. Ele 
 
 ```
 inference-service/
-├── main.py                    # Entrypoint: FastAPI + 3 processos paralelos
+├── main.py                    # Entrypoint: FastAPI + 4 processos paralelos
 ├── Dockerfile
 ├── requirements.txt
+├── requirements-dev.txt
 ├── .env                       # Variáveis de ambiente (não commitado)
 │
 ├── api/
-│   └── health.py              # Endpoints /health/live e /health/ready
+│   ├── health.py              # /health/live e /health/ready (readiness real)
+│   └── stats.py               # /api/stats, /api/timeline, /api/detections
 │
 ├── core/
 │   ├── settings.py            # Configurações via pydantic-settings
@@ -147,20 +153,24 @@ inference-service/
 │
 ├── infrastructure/
 │   ├── database/
-│   │   ├── database.py        # Engine SQLAlchemy + WAL mode
+│   │   ├── database.py        # Engine SQLAlchemy + WAL mode + migrate
 │   │   └── models.py          # Modelo ORM: DetectionModel
 │   ├── detectors/
-│   │   └── onnx_detector.py   # Detector ONNX: preprocess + predict
-│   └── rtsp/
-│       └── ffmpeg_stream.py   # Captura RTSP via subprocess FFmpeg
+│   │   ├── coco_detector.py   # Detector COCO: YOLOv8n ONNX
+│   │   └── onnx_detector.py   # Detector genérico ONNX com type hints
+│   ├── rtsp/
+│   │   └── ffmpeg_stream.py   # Captura RTSP com timeout e stop() correto
+│   └── storage/
+│       └── frame_storage.py   # Persistência de frames JPEG
 │
 ├── workers/
-│   ├── capture_worker.py      # Processo: captura frames da câmera
-│   ├── inference_worker.py    # Processo: executa inferência ONNX
-│   └── persistence_worker.py  # Processo: salva detecções no SQLite
+│   ├── capture_worker.py      # Processo 1: captura frames da câmera
+│   ├── primary_worker.py      # Processo 2: YOLOv8n COCO (veículos, pessoas, motos)
+│   ├── helmet_worker.py       # Processo 3: detector de capacete (frames com moto)
+│   └── persistence_worker.py  # Processo 4: salva frames e detecções no SQLite
 │
 └── app/
-    └── main.py                # Rotas legadas (camera/test, camera/start, /predict)
+    └── main.py                # Módulo legado — NÃO utilizado (stub documentado)
 ```
 
 ---
@@ -260,36 +270,17 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 | `GET` | `/health/live` | Liveness probe — verifica se o serviço está vivo |
 | `GET` | `/health/ready` | Readiness probe — verifica se o serviço está pronto |
 
-### Câmera (Legado — `app/main.py`)
+### Endpoints Ativos
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `GET` | `/camera/test` | Testa conexão com a câmera RTSP |
-| `GET` | `/camera/predict` | Executa uma predição a partir da câmera |
-| `POST` | `/camera/start` | Inicia o worker de inferência contínua |
-| `POST` | `/camera/stop` | Para o worker de inferência |
-
-### Inferência por Upload
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| `POST` | `/predict` | Envia uma imagem e recebe as detecções |
-
-**Exemplo de resposta do `/predict`:**
-```json
-{
-  "detections": [
-    {
-      "label": "no_helmet",
-      "confidence": 0.87,
-      "bbox": [120.5, 45.2, 200.3, 180.1]
-    }
-  ],
-  "count": 1,
-  "alert": true,
-  "latency_ms": 42.3
-}
-```
+| `GET` | `/health/live` | Liveness probe — verifica se o processo está vivo |
+| `GET` | `/health/ready` | Readiness probe — verifica banco de dados e modelos ONNX |
+| `GET` | `/api/stats` | Métricas gerais para o dashboard |
+| `GET` | `/api/timeline` | Detecções agrupadas por hora (param: `hours`, default 24) |
+| `GET` | `/api/detections` | Últimas detecções com filtro por categoria |
+| `GET` | `/api/frames/{id}` | Retorna frame JPEG de uma detecção |
+| `GET` | `/` | Dashboard web (arquivo `static/index.html`) |
 
 ### Documentação Interativa
 

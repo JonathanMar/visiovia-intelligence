@@ -1,5 +1,4 @@
 import time
-import gc
 import logging
 
 from infrastructure.detectors.coco_detector import COCODetector
@@ -76,7 +75,6 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
                 moto_queue.put_nowait(moto_payload)
 
             del frame
-            gc.collect()
 
         except Exception as e:
             logger.error("[PRIMARY] Erro: %s", e)

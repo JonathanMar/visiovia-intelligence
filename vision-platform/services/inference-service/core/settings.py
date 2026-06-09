@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     RTSP_URL: str = Field(...)
     CAMERA_ID: str = "camera-01"
 
+    # Resolução de captura do stream RTSP (entrada do pipeline, antes do resize do modelo)
+    STREAM_WIDTH: int = 640
+    STREAM_HEIGHT: int = 360
+
     # --- Modelo Capacete (ONNX customizado) ---
     MODEL_PATH: str = "/models/helmet.onnx"
     INPUT_WIDTH: int = 416
