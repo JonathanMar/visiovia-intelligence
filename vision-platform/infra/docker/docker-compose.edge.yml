@@ -1,16 +1,21 @@
-version: "3.9"
-
 services:
-
   inference-service:
-
     build:
       context: ../../services/inference-service
+      dockerfile: Dockerfile
 
-    restart: unless-stopped
+    image: visiovia/inference-service:latest
+
+    container_name: visiovia-inference
+
+    restart: on-failure:5
 
     env_file:
       - .env
+
+    environment:
+      # Sobrescreve defaults do .env se necessário
+      LOG_LEVEL: INFO
 
     volumes:
       - ./data:/data          # banco SQLite + frames salvos
@@ -19,8 +24,24 @@ services:
     ports:
       - "8000:8000"
 
+    # Healthcheck usando o readiness probe real implementado na API
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s   # tempo para modelos ONNX carregarem
+
     deploy:
       resources:
         limits:
           cpus: "2"
-          memory: 1G
+          memory: 1500M
+        reservations:
+          memory: 512M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"

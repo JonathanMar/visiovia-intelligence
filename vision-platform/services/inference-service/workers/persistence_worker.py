@@ -2,6 +2,7 @@ import time
 import logging
 from collections import deque
 
+from core.retry import ExponentialBackoff
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
 from infrastructure.storage.frame_storage import save_frame, build_frame_path
@@ -50,6 +51,7 @@ def persistence_worker(detection_queue):
     e persiste cada detecção individualmente no SQLite.
     Reconecta automaticamente em caso de falha na sessão.
     """
+    backoff = ExponentialBackoff(base=1.0, cap=60.0, logger=logger, context="PERSISTENCE")
     db = _create_session()
 
     while True:
@@ -82,6 +84,8 @@ def persistence_worker(detection_queue):
 
             db.commit()
 
+            backoff.reset()
+
             logger.debug(
                 "[PERSISTENCE] %d detecção(ões) | modelo=%s | câmera=%s",
                 len(detections), source_model, camera_id,
@@ -97,5 +101,5 @@ def persistence_worker(detection_queue):
                 db.close()
             except Exception:
                 pass
-            time.sleep(1)
+            backoff.wait(e)
             db = _create_session()

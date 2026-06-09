@@ -1,6 +1,7 @@
 import time
 import logging
 
+from core.retry import ExponentialBackoff
 from infrastructure.detectors.coco_detector import COCODetector
 from infrastructure.storage.frame_storage import generate_frame_id
 from core.settings import settings
@@ -17,7 +18,10 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
     3. Executa YOLOv8n COCO para detectar veículos, pessoas e motos
     4. Se moto detectada → envia frame para moto_queue (helmet_worker)
     5. Sempre envia detecções COCO para detection_queue (persistência)
+
+    Reconecta com backoff exponencial (máx. 30s) em caso de erro de inferência.
     """
+    backoff = ExponentialBackoff(base=0.5, cap=30.0, logger=logger, context="PRIMARY")
     detector = COCODetector()
     frame_count = 0
 
@@ -37,17 +41,19 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
             detections = detector.detect(frame)
             latency_ms = round((time.time() - start) * 1000, 2)
 
+            backoff.reset()
+
             has_motorcycle = any(d["is_motorcycle"] for d in detections)
 
             # Payload para persistência (sempre enviado)
             payload = {
-                "frame_id":   frame_id,
-                "frame":      frame,      # frame salvo pelo persistence_worker
-                "detections": detections,
-                "count":      len(detections),
-                "latency_ms": latency_ms,
-                "timestamp":  time.time(),
-                "camera_id":  settings.CAMERA_ID,
+                "frame_id":     frame_id,
+                "frame":        frame,
+                "detections":   detections,
+                "count":        len(detections),
+                "latency_ms":   latency_ms,
+                "timestamp":    time.time(),
+                "camera_id":    settings.CAMERA_ID,
                 "source_model": "coco",
             }
 
@@ -62,7 +68,7 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
             # Se há moto → envia para análise de capacete
             if has_motorcycle:
                 moto_payload = {
-                    "frame_id":  frame_id,   # mesmo frame_id (frame já será salvo)
+                    "frame_id":  frame_id,
                     "frame":     frame,
                     "timestamp": time.time(),
                     "camera_id": settings.CAMERA_ID,
@@ -77,5 +83,4 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
             del frame
 
         except Exception as e:
-            logger.error("[PRIMARY] Erro: %s", e)
-            time.sleep(1)
+            backoff.wait(e)

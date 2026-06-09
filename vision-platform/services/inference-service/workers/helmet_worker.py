@@ -3,6 +3,7 @@ import logging
 
 import numpy as np
 
+from core.retry import ExponentialBackoff
 from infrastructure.detectors.onnx_detector import ONNXDetector
 from core.settings import settings
 
@@ -73,6 +74,7 @@ def helmet_worker(moto_queue, detection_queue):
 
     O frame NÃO é re-salvo aqui (já foi salvo pelo primary_worker com o mesmo frame_id).
     """
+    backoff = ExponentialBackoff(base=0.5, cap=30.0, logger=logger, context="HELMET")
     detector = ONNXDetector()
 
     logger.info("[HELMET] Worker iniciado com modelo de capacete.")
@@ -89,6 +91,7 @@ def helmet_worker(moto_queue, detection_queue):
             start = time.time()
             raw_outputs = detector.predict(frame)
             latency_ms = round((time.time() - start) * 1000, 2)
+            backoff.reset()
 
             detections = postprocess_helmet(
                 raw_outputs,
@@ -122,4 +125,4 @@ def helmet_worker(moto_queue, detection_queue):
 
         except Exception as e:
             logger.error("[HELMET] Erro: %s", e)
-            time.sleep(1)
+            backoff.wait(e)
