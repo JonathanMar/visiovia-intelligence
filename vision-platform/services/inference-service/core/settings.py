@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     INPUT_HEIGHT: int = 416
     CONFIDENCE_THRESHOLD: float = 0.5
 
+    # --- Modelo Cinto de Segurança (ONNX customizado) ---
+    SEATBELT_MODEL_PATH: str = "/models/seatbelt.onnx"
+    SEATBELT_INPUT_WIDTH: int = 640
+    SEATBELT_INPUT_HEIGHT: int = 640
+    SEATBELT_QUEUE_SIZE: int = 4
+
+
     # --- Modelo Geral (YOLOv8n COCO) ---
     COCO_MODEL_PATH: str = "/models/yolov8n.onnx"
     COCO_INPUT_WIDTH: int = 640

@@ -566,6 +566,7 @@
           <div class="pill" onclick="setFilter(this,'motorcycle')">Motos</div>
           <div class="pill" onclick="setFilter(this,'speed_violation')">Velocidade</div>
           <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
+          <div class="pill" onclick="setFilter(this,'seatbelt_violation')">Cinto</div>
         </div>
         <button class="btn danger" onclick="resetDatabase()" style="padding:.3rem .7rem;font-size:.75rem;">Zerar Tabela</button>
       </div>
@@ -631,7 +632,8 @@
 
   function tagHTML(cat) {
     const m = { vehicle:['Veículo','tag-v'], motorcycle:['Moto','tag-m'], person:['Pessoa','tag-p'],
-                 speed_violation:['⚡ Excesso Vel.','tag-d'], helmet_violation:['🪖 S/ Capacete','tag-d'] };
+                 speed_violation:['⚡ Excesso Vel.','tag-d'], helmet_violation:['🪖 S/ Capacete','tag-d'],
+                 seatbelt_violation:['🚗 S/ Cinto','tag-d'], seatbelt_ok:['🚗 Cinto OK','tag-v'] };
     const [lbl, cls] = m[cat] || [cat||'Outro','tag-o'];
     return `<span class="tag ${cls}">${lbl}</span>`;
   }
@@ -660,8 +662,8 @@
     }}
   });
 
-  const COLORS = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', other:'#4b5563' };
-  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Capacete', other:'Outros' };
+  const COLORS = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', other:'#4b5563' };
+  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', other:'Outros' };
 
   const donutChart = new Chart(document.getElementById('donutChart'), {
     type: 'doughnut',

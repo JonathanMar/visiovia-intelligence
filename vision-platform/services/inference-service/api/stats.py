@@ -90,10 +90,12 @@ def get_stats(db: Session = Depends(get_db)):
             "total_validated": total_validated,
         },
         "summary": {
-            "vehicles":         by_category.get("vehicle", 0),
-            "persons":          by_category.get("person", 0),
-            "motorcycles":      by_category.get("motorcycle", 0),
-            "helmet_violations": by_category.get("helmet_violation", 0),
+            "vehicles":            by_category.get("vehicle", 0),
+            "persons":             by_category.get("person", 0),
+            "motorcycles":         by_category.get("motorcycle", 0),
+            "helmet_violations":   by_category.get("helmet_violation", 0),
+            "seatbelt_violations": by_category.get("seatbelt_violation", 0),
+            "seatbelt_ok":         by_category.get("seatbelt_ok", 0),
         },
     }
 

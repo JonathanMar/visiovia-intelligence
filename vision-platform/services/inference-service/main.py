@@ -15,6 +15,7 @@ from api.live import router as live_router
 from workers.capture_worker import capture_worker
 from workers.primary_worker import primary_worker
 from workers.helmet_worker import helmet_worker
+from workers.seatbelt_worker import seatbelt_worker
 from workers.persistence_worker import persistence_worker
 from core.logging import setup_logging
 from core.settings import settings
@@ -41,14 +42,16 @@ async def lifespan(application: FastAPI):
     # ── Filas de comunicação ──
     frame_queue     = mp.Queue(maxsize=settings.MAX_QUEUE_SIZE)
     moto_queue      = mp.Queue(maxsize=settings.MOTO_QUEUE_SIZE)
+    vehicle_queue   = mp.Queue(maxsize=settings.SEATBELT_QUEUE_SIZE)
     detection_queue = mp.Queue(maxsize=settings.DETECTION_QUEUE_SIZE)
 
     # ── Processos ──
     processes = [
-        mp.Process(target=capture_worker,     args=(frame_queue,),                       name="capture",     daemon=True),
-        mp.Process(target=primary_worker,     args=(frame_queue, moto_queue, detection_queue), name="primary", daemon=True),
-        mp.Process(target=helmet_worker,      args=(moto_queue, detection_queue),         name="helmet",      daemon=True),
-        mp.Process(target=persistence_worker, args=(detection_queue,),                    name="persistence", daemon=True),
+        mp.Process(target=capture_worker,     args=(frame_queue,),                                   name="capture",     daemon=True),
+        mp.Process(target=primary_worker,     args=(frame_queue, moto_queue, detection_queue, vehicle_queue), name="primary", daemon=True),
+        mp.Process(target=helmet_worker,      args=(moto_queue, detection_queue),                     name="helmet",      daemon=True),
+        mp.Process(target=seatbelt_worker,    args=(vehicle_queue, detection_queue),                   name="seatbelt",    daemon=True),
+        mp.Process(target=persistence_worker, args=(detection_queue,),                                name="persistence", daemon=True),
     ]
 
     for p in processes:

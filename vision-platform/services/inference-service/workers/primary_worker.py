@@ -8,15 +8,16 @@ from core.settings import settings
 logger = logging.getLogger(__name__)
 
 
-def primary_worker(frame_queue, moto_queue, detection_queue):
+def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None):
     """
-    Worker principal — Etapa 1 do pipeline dual-model.
+    Worker principal — Etapa 1 do pipeline multi-model.
 
     1. Captura frames da frame_queue
     2. Aplica FRAME_SKIP para controle de FPS de inferência
     3. Executa YOLOv8n COCO para detectar veículos, pessoas e motos
     4. Se moto detectada → envia frame para moto_queue (helmet_worker)
-    5. Sempre envia detecções COCO para detection_queue (persistência)
+    5. Se veículo detectado → envia frame para vehicle_queue (seatbelt_worker)
+    6. Sempre envia detecções COCO para detection_queue (persistência)
     """
     detector = COCODetector()
     frame_count = 0
@@ -38,6 +39,9 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
             latency_ms = round((time.time() - start) * 1000, 2)
 
             has_motorcycle = any(d["is_motorcycle"] for d in detections)
+            has_vehicle = any(
+                d.get("category") == "vehicle" for d in detections
+            )
 
             # Payload para persistência (sempre enviado)
             payload = {
@@ -74,8 +78,24 @@ def primary_worker(frame_queue, moto_queue, detection_queue):
                         pass
                 moto_queue.put_nowait(moto_payload)
 
+            # Se há veículo → envia para análise de cinto de segurança
+            if has_vehicle and vehicle_queue is not None:
+                seatbelt_payload = {
+                    "frame_id":  frame_id,
+                    "frame":     frame,
+                    "timestamp": time.time(),
+                    "camera_id": settings.CAMERA_ID,
+                }
+                if vehicle_queue.full():
+                    try:
+                        vehicle_queue.get_nowait()
+                    except Exception:
+                        pass
+                vehicle_queue.put_nowait(seatbelt_payload)
+
             del frame
 
         except Exception as e:
             logger.error("[PRIMARY] Erro: %s", e)
             time.sleep(1)
+
