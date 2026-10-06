@@ -4,110 +4,228 @@ import onnxruntime as ort
 
 from core.settings import settings
 
-# Classes COCO relevantes para monitoramento de tráfego
+# ── Classes COCO relevantes para monitoramento de tráfego ─────────────────────
+# Removemos airplane, boat, train que nunca aparecem em câmeras de rodovia
 COCO_CLASSES: dict[int, str] = {
     0: "person",
     1: "bicycle",
     2: "car",
     3: "motorcycle",
-    4: "airplane",
     5: "bus",
-    6: "train",
     7: "truck",
-    8: "boat",
     9: "traffic light",
     11: "stop sign",
 }
 
 # Mapeamento label → categoria semântica
 CATEGORY_MAP: dict[str, str] = {
-    "person":     "person",
-    "bicycle":    "vehicle",
-    "car":        "vehicle",
-    "motorcycle": "motorcycle",
-    "bus":        "vehicle",
-    "truck":      "vehicle",
+    "person":        "person",
+    "bicycle":       "vehicle",
+    "car":           "vehicle",
+    "motorcycle":    "motorcycle",
+    "bus":           "vehicle",
+    "truck":         "vehicle",
     "traffic light": "other",
-    "stop sign":  "other",
+    "stop sign":     "other",
+}
+
+# Threshold por classe — pessoas em rodovia exigem confiança maior
+# para evitar falsos positivos com placas, sombras e postes
+CLASS_THRESHOLDS: dict[int, float] = {
+    0: 0.40,   # person
+    1: 0.25,   # bicycle
+    2: 0.25,   # car
+    3: 0.25,   # motorcycle
+    5: 0.25,   # bus
+    7: 0.25,   # truck
+    9: 0.40,   # traffic light
+    11: 0.40,  # stop sign
 }
 
 # IDs que devem ser repassados para o detector de capacete
 MOTORCYCLE_CLASS_IDS = {settings.MOTORCYCLE_CLASS}  # 3
 
+# NMS IoU threshold — quanto sobreposição de bbox é tolerada antes de suprimir
+NMS_IOU_THRESHOLD = 0.45
+
+
+def _iou(box_a: list, box_b: list) -> float:
+    """Calcula IoU entre dois bboxes no formato [x1, y1, x2, y2]."""
+    xa = max(box_a[0], box_b[0])
+    ya = max(box_a[1], box_b[1])
+    xb = min(box_a[2], box_b[2])
+    yb = min(box_a[3], box_b[3])
+    inter = max(0.0, xb - xa) * max(0.0, yb - ya)
+    if inter == 0:
+        return 0.0
+    area_a = (box_a[2] - box_a[0]) * (box_a[3] - box_a[1])
+    area_b = (box_b[2] - box_b[0]) * (box_b[3] - box_b[1])
+    return inter / (area_a + area_b - inter)
+
+
+def _nms(detections: list[dict], iou_threshold: float) -> list[dict]:
+    """
+    Non-Maximum Suppression sobre lista de detecções.
+    Remove caixas redundantes de mesma classe ordenando por confiança.
+    """
+    if not detections:
+        return []
+
+    # Ordena por confiança decrescente
+    detections = sorted(detections, key=lambda d: d["confidence"], reverse=True)
+    kept = []
+    suppressed = set()
+
+    for i, det in enumerate(detections):
+        if i in suppressed:
+            continue
+        kept.append(det)
+        for j in range(i + 1, len(detections)):
+            if j in suppressed:
+                continue
+            # Suprime somente mesma classe
+            if detections[j]["class_id"] != det["class_id"]:
+                continue
+            if _iou(det["bbox"], detections[j]["bbox"]) > iou_threshold:
+                suppressed.add(j)
+
+    return kept
+
 
 class COCODetector:
     """
     Detector geral baseado em YOLOv8n com pesos COCO.
-    Filtra apenas as classes relevantes para monitoramento de tráfego.
+    Filtra apenas as classes relevantes para monitoramento de tráfego
+    e aplica NMS + thresholds por classe para maximizar precisão.
     """
 
     def __init__(self):
-        self.session = ort.InferenceSession(
-            settings.COCO_MODEL_PATH,
-            providers=["CPUExecutionProvider"],
-        )
-        self.input_name = self.session.get_inputs()[0].name
+        try:
+            self.session = ort.InferenceSession(
+                settings.COCO_MODEL_PATH,
+                providers=["CPUExecutionProvider"],
+            )
+            self.input_name = self.session.get_inputs()[0].name
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Modelo COCO não encontrado ({e}). Entrando em MOCK mode."
+            )
+            self.session = None
+            self.input_name = None
+
         self.width = settings.COCO_INPUT_WIDTH
         self.height = settings.COCO_INPUT_HEIGHT
+        # threshold global (fallback se a classe não tiver threshold próprio)
         self.conf_threshold = settings.COCO_CONFIDENCE_THRESHOLD
 
     def preprocess(self, frame: np.ndarray) -> np.ndarray:
-        resized = cv2.resize(frame, (self.width, self.height))
-        blob = resized.astype(np.float32) / 255.0
-        blob = np.transpose(blob, (2, 0, 1))     # HWC → CHW
-        blob = np.expand_dims(blob, axis=0)       # → [1, C, H, W]
+        """
+        Converte frame BGR OpenCV no tensor de entrada do YOLOv8 ONNX.
+        Usa letterbox para preservar aspect ratio e evitar distorção.
+        """
+        h0, w0 = frame.shape[:2]
+        target = self.width  # quadrado (640x640)
+
+        # Calcula escala para caber sem distorção
+        scale = min(target / h0, target / w0)
+        nh, nw = int(h0 * scale), int(w0 * scale)
+
+        resized = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
+
+        # Padding cinza para completar até 640x640
+        padded = np.full((target, target, 3), 114, dtype=np.uint8)
+        padded[:nh, :nw] = resized
+
+        blob = padded.astype(np.float32) / 255.0
+        blob = np.transpose(blob, (2, 0, 1))   # HWC → CHW
+        blob = np.expand_dims(blob, axis=0)     # → [1, 3, 640, 640]
+
+        # Salva metadados do letterbox para desnormalizar bboxes depois
+        self._scale = scale
+        self._pad_x = 0
+        self._pad_y = 0
+        self._orig_w = w0
+        self._orig_h = h0
+
         return blob
 
     def postprocess(self, outputs: list) -> list[dict]:
         """
-        YOLOv8 ONNX output: [1, num_classes+4, num_anchors]
-        Retorna lista de detecções com label, category, confidence, bbox [0-1].
-        Filtra apenas classes relevantes (COCO_CLASSES).
+        YOLOv8 ONNX output: [1, 84, 8400]  (4 bbox + 80 classes)
+        Aplica threshold por classe + NMS para máxima precisão.
         """
         raw = outputs[0]
         if raw.ndim == 3:
-            raw = raw[0]
-        raw = raw.T  # [num_anchors, num_classes+4]
+            raw = raw[0]   # → [84, 8400]
+        raw = raw.T        # → [8400, 84]
 
-        detections = []
+        W, H = self.width, self.height
+        scale = getattr(self, "_scale", 1.0)
+        orig_w = getattr(self, "_orig_w", W)
+        orig_h = getattr(self, "_orig_h", H)
+
+        detections_raw = []
+        relevant_ids = [i for i in COCO_CLASSES if i < raw.shape[1] - 4]
+
         for row in raw:
-            bbox_raw = row[:4]
+            cx, cy, bw, bh = row[:4]
             scores = row[4:]
 
-            # Filtra apenas classes conhecidas
-            relevant_ids = [i for i in COCO_CLASSES if i < len(scores)]
-            if not relevant_ids:
+            # Avalia apenas as classes relevantes
+            best_conf = -1.0
+            best_id = -1
+            for cid in relevant_ids:
+                s = float(scores[cid])
+                if s > best_conf:
+                    best_conf = s
+                    best_id = cid
+
+            if best_id < 0:
                 continue
 
-            relevant_scores = scores[relevant_ids]
-            best_local_idx = int(np.argmax(relevant_scores))
-            confidence = float(relevant_scores[best_local_idx])
-
-            if confidence < self.conf_threshold:
+            # Threshold por classe
+            thr = CLASS_THRESHOLDS.get(best_id, self.conf_threshold)
+            if best_conf < thr:
                 continue
 
-            class_id = relevant_ids[best_local_idx]
-            label = COCO_CLASSES[class_id]
+            label = COCO_CLASSES[best_id]
             category = CATEGORY_MAP.get(label, "other")
 
-            cx, cy, w, h = bbox_raw
-            x1 = max(0.0, min(1.0, float((cx - w / 2) / self.width)))
-            y1 = max(0.0, min(1.0, float((cy - h / 2) / self.height)))
-            x2 = max(0.0, min(1.0, float((cx + w / 2) / self.width)))
-            y2 = max(0.0, min(1.0, float((cy + h / 2) / self.height)))
+            # Converte de coordenadas do tensor letterboxado → imagem original [0-1]
+            # cx, cy, bw, bh estão em pixels do tensor 640x640
+            x1_px = float(cx - bw / 2)
+            y1_px = float(cy - bh / 2)
+            x2_px = float(cx + bw / 2)
+            y2_px = float(cy + bh / 2)
 
-            detections.append({
-                "class_id":  class_id,
-                "label":     label,
-                "category":  category,
-                "confidence": round(confidence, 4),
-                "bbox":      [x1, y1, x2, y2],
-                "is_motorcycle": class_id in MOTORCYCLE_CLASS_IDS,
+            # Remove o padding e desfaz o scale do letterbox
+            x1 = max(0.0, min(1.0, float(x1_px / (orig_w * scale))))
+            y1 = max(0.0, min(1.0, float(y1_px / (orig_h * scale))))
+            x2 = max(0.0, min(1.0, float(x2_px / (orig_w * scale))))
+            y2 = max(0.0, min(1.0, float(y2_px / (orig_h * scale))))
+
+            # Ignora caixas degeneradas (área mínima)
+            if (x2 - x1) < 0.005 or (y2 - y1) < 0.005:
+                continue
+
+            detections_raw.append({
+                "class_id":     best_id,
+                "label":        label,
+                "category":     category,
+                "confidence":   round(float(best_conf), 4),
+                "bbox":         [x1, y1, x2, y2],
+                "is_motorcycle": best_id in MOTORCYCLE_CLASS_IDS,
             })
 
-        return detections
+        # Aplica NMS para eliminar detecções duplicadas
+        return _nms(detections_raw, NMS_IOU_THRESHOLD)
 
     def detect(self, frame: np.ndarray) -> list[dict]:
+        if self.session is None:
+            # Fallback para heurística mock caso o modelo não exista
+            from api.live import _synthetic_detect
+            return _synthetic_detect(frame)
         blob = self.preprocess(frame)
         outputs = self.session.run(None, {self.input_name: blob})
         return self.postprocess(outputs)

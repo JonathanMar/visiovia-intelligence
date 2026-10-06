@@ -17,13 +17,16 @@ Base = declarative_base()
 
 
 def enable_sqlite_wal():
-    """Ativa WAL mode para melhor concorrência entre leituras e escritas."""
+    """Ativa WAL mode e PRAGMAs de alto desempenho para o SQLite."""
     @event.listens_for(engine, "connect")
     def _set_wal_mode(dbapi_connection, _):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
-        cursor.execute("PRAGMA cache_size=-32000")  # 32MB cache
+        cursor.execute("PRAGMA cache_size=-64000")   # 64MB RAM cache
+        cursor.execute("PRAGMA temp_store=MEMORY")    # Temp tables na memória
+        cursor.execute("PRAGMA mmap_size=268435456")  # 256MB MMAP I/O
+        cursor.execute("PRAGMA busy_timeout=5000")    # Timeout de 5s para lock contention
         cursor.close()
 
 
@@ -36,6 +39,7 @@ def migrate_database():
         "frame_path":   "ALTER TABLE detections ADD COLUMN frame_path TEXT",
         "category":     "ALTER TABLE detections ADD COLUMN category TEXT",
         "source_model": "ALTER TABLE detections ADD COLUMN source_model TEXT",
+        "is_correct":   "ALTER TABLE detections ADD COLUMN is_correct BOOLEAN",
     }
     try:
         with engine.connect() as conn:

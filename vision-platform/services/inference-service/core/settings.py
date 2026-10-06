@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     COCO_MODEL_PATH: str = "/models/yolov8n.onnx"
     COCO_INPUT_WIDTH: int = 640
     COCO_INPUT_HEIGHT: int = 640
-    COCO_CONFIDENCE_THRESHOLD: float = 0.45
+    COCO_CONFIDENCE_THRESHOLD: float = 0.25
 
     # --- Pipeline ---
     TARGET_FPS: int = 5

@@ -3,604 +3,972 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VisioVia Intelligence — Dashboard</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <title>VisioVia Intelligence — Dashboard & Validação TCC</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg:        #050810;
-      --surface:   #0d1117;
-      --surface2:  #161b22;
-      --border:    rgba(255,255,255,0.07);
-      --cyan:      #00d4ff;
-      --cyan-dim:  rgba(0,212,255,0.12);
-      --purple:    #8b5cf6;
-      --purple-dim:rgba(139,92,246,0.12);
-      --green:     #10b981;
-      --green-dim: rgba(16,185,129,0.12);
-      --orange:    #f59e0b;
-      --orange-dim:rgba(245,158,11,0.12);
-      --red:       #ef4444;
-      --red-dim:   rgba(239,68,68,0.12);
-      --text:      #e2e8f0;
-      --text-muted:#64748b;
+      --bg:          #0a0f1e;
+      --surface:     #111827;
+      --surface2:    #1c2333;
+      --border:      rgba(255,255,255,0.08);
+      --text:        #f3f4f6;
+      --muted:       #6b7280;
+      --primary:     #4f6ef7;
+      --success:     #10b981;
+      --danger:      #f43f5e;
+      --warning:     #f59e0b;
+      --purple:      #8b5cf6;
     }
-
-    * { margin:0; padding:0; box-sizing:border-box; }
-
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
     body {
       font-family: 'Inter', sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
-      overflow-x: hidden;
     }
 
-    /* Background animated gradient */
-    body::before {
-      content:'';
-      position:fixed;
-      inset:0;
-      background:
-        radial-gradient(ellipse 60% 40% at 10% 10%, rgba(0,212,255,0.05) 0%, transparent 60%),
-        radial-gradient(ellipse 50% 50% at 90% 80%, rgba(139,92,246,0.06) 0%, transparent 60%);
-      pointer-events:none;
-      z-index:0;
+    /* ─── TOAST ─────────────────────────────── */
+    #toasts {
+      position: fixed; bottom: 1.5rem; right: 1.5rem;
+      z-index: 9999; display: flex; flex-direction: column; gap: .75rem;
+      pointer-events: none;
     }
+    .toast {
+      background: var(--surface2); border: 1px solid var(--border);
+      padding: .9rem 1.25rem; border-radius: 8px; min-width: 240px;
+      box-shadow: 0 20px 40px rgba(0,0,0,.5);
+      opacity: 0; transform: translateY(16px);
+      transition: opacity .25s, transform .25s;
+      display: flex; align-items: center; gap: .6rem; font-size: .875rem;
+      pointer-events: all;
+    }
+    .toast.show  { opacity: 1; transform: translateY(0); }
+    .toast.ok    { border-left: 3px solid var(--success); }
+    .toast.err   { border-left: 3px solid var(--danger); }
+    .toast.warn  { border-left: 3px solid var(--warning); }
 
-    /* ── HEADER ── */
+    /* ─── HEADER ────────────────────────────── */
     header {
-      position:relative; z-index:10;
-      display:flex; align-items:center; justify-content:space-between;
-      padding:1.25rem 2rem;
-      border-bottom:1px solid var(--border);
-      background:rgba(13,17,23,0.8);
-      backdrop-filter:blur(12px);
+      position: sticky; top: 0; z-index: 100;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between;
     }
-
     .logo {
-      display:flex; align-items:center; gap:.75rem;
+      display: flex; align-items: center; gap: .7rem;
+      font-weight: 700; font-size: 1.125rem; letter-spacing: -.02em;
     }
     .logo-icon {
-      width:36px; height:36px;
-      background:linear-gradient(135deg, var(--cyan), var(--purple));
-      border-radius:10px;
-      display:flex; align-items:center; justify-content:center;
-      font-size:1.1rem;
+      width: 34px; height: 34px; background: var(--primary);
+      border-radius: 8px; display: flex; align-items: center; justify-content: center;
     }
-    .logo h1 { font-size:1.2rem; font-weight:700; letter-spacing:-.02em; }
-    .logo span { color:var(--cyan); }
+    .h-right { display: flex; align-items: center; gap: .875rem; }
+    #clock { font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-    .header-right { display:flex; align-items:center; gap:1.5rem; }
-
-    .live-badge {
-      display:flex; align-items:center; gap:.5rem;
-      background:var(--green-dim);
-      border:1px solid rgba(16,185,129,0.3);
-      padding:.35rem .75rem; border-radius:20px;
-      font-size:.75rem; font-weight:600; color:var(--green);
+    .badge-live {
+      display: flex; align-items: center; gap: .4rem;
+      background: rgba(16,185,129,.1); border: 1px solid rgba(16,185,129,.25);
+      padding: .3rem .7rem; border-radius: 9999px;
+      font-size: .75rem; font-weight: 600; color: var(--success);
     }
     .live-dot {
-      width:7px; height:7px; border-radius:50%;
-      background:var(--green);
-      animation:pulse 1.4s ease infinite;
+      width: 7px; height: 7px; border-radius: 50%; background: var(--success);
+      animation: livepulse 1.8s ease infinite;
     }
-    @keyframes pulse {
-      0%,100%{ opacity:1; transform:scale(1); }
-      50%{ opacity:.5; transform:scale(1.3); }
+    @keyframes livepulse {
+      0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(16,185,129,.6); }
+      50%      { opacity:.7; box-shadow: 0 0 0 5px rgba(16,185,129,0); }
     }
 
-    #clock { font-size:.85rem; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+    .btn {
+      display: inline-flex; align-items: center; gap: .4rem;
+      padding: .45rem .9rem; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text);
+      font-size: .8rem; font-weight: 600; font-family: inherit;
+      cursor: pointer; transition: all .2s; white-space: nowrap;
+    }
+    .btn:hover           { background: rgba(255,255,255,.05); }
+    .btn.primary         { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover   { background: #3b5bdb; }
+    .btn.danger          { background: rgba(244,63,94,.1); border-color: rgba(244,63,94,.3); color: var(--danger); }
+    .btn.danger:hover    { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .btn.academic        { background: transparent; border-color: var(--border); color: var(--muted); }
+    .btn.academic.active { background: rgba(245,158,11,.1); border-color: var(--warning); color: var(--warning); }
+    .btn.stop            { background: rgba(244,63,94,.15); border-color: rgba(244,63,94,.4); color: var(--danger); }
+    .btn.stop:hover      { background: var(--danger); color: #fff; }
 
-    /* ── LAYOUT ── */
+    /* ─── LAYOUT ────────────────────────────── */
     main {
-      position:relative; z-index:1;
-      max-width:1400px; margin:0 auto;
-      padding:2rem;
-      display:flex; flex-direction:column; gap:2rem;
+      max-width: 1600px; margin: 0 auto;
+      padding: 2rem; display: flex; flex-direction: column; gap: 2rem;
     }
 
-    /* ── CARDS GRID ── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    }
+    .card-body  { padding: 1.5rem; }
+    .card-title {
+      font-size: .75rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .07em; color: var(--muted); margin-bottom: 1rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .card-title::before {
+      content: ''; display: block; width: 3px; height: 13px;
+      border-radius: 2px; background: var(--primary);
+    }
+
+    /* ─── STAT CARDS ────────────────────────── */
     .stats-grid {
-      display:grid;
-      grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));
-      gap:1rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 1rem;
     }
-
-    .stat-card {
-      background:var(--surface);
-      border:1px solid var(--border);
-      border-radius:16px;
-      padding:1.5rem;
-      position:relative;
-      overflow:hidden;
-      transition:transform .2s, border-color .2s;
-    }
-    .stat-card:hover { transform:translateY(-2px); border-color:rgba(255,255,255,0.15); }
-
-    .stat-card::before {
-      content:'';
-      position:absolute; inset:0;
-      background:var(--accent-dim);
-      opacity:0;
-      transition:opacity .3s;
-    }
-    .stat-card:hover::before { opacity:1; }
-
-    .stat-card.cyan   { --accent-dim:var(--cyan-dim); }
-    .stat-card.purple { --accent-dim:var(--purple-dim); }
-    .stat-card.green  { --accent-dim:var(--green-dim); }
-    .stat-card.orange { --accent-dim:var(--orange-dim); }
-    .stat-card.red    { --accent-dim:var(--red-dim); }
-    .stat-card.blue   { --accent-dim:rgba(59,130,246,0.12); }
-
+    .stat-card { padding: 1.25rem 1.5rem; border-radius: 12px; position: relative; overflow: hidden; }
     .stat-icon {
-      font-size:1.5rem; margin-bottom:.75rem;
-      display:inline-block;
-      filter:drop-shadow(0 0 8px var(--accent-color));
+      width: 36px; height: 36px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: .75rem;
     }
-    .stat-card.cyan   .stat-icon { --accent-color:var(--cyan); }
-    .stat-card.purple .stat-icon { --accent-color:var(--purple); }
-    .stat-card.green  .stat-icon { --accent-color:var(--green); }
-    .stat-card.orange .stat-icon { --accent-color:var(--orange); }
-    .stat-card.red    .stat-icon { --accent-color:var(--red); }
-    .stat-card.blue   .stat-icon { --accent-color:#3b82f6; }
+    .stat-label { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: .3rem; }
+    .stat-value { font-size: 2rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
+    .stat-sub   { font-size: .72rem; color: var(--muted); margin-top: .35rem; }
 
-    .stat-label {
-      font-size:.72rem; font-weight:600; text-transform:uppercase;
-      letter-spacing:.08em; color:var(--text-muted); margin-bottom:.4rem;
-    }
-    .stat-value {
-      font-size:2.2rem; font-weight:800; letter-spacing:-.04em;
-      line-height:1;
-      transition:all .4s;
-    }
-    .stat-card.cyan   .stat-value { color:var(--cyan); }
-    .stat-card.purple .stat-value { color:var(--purple); }
-    .stat-card.green  .stat-value { color:var(--green); }
-    .stat-card.orange .stat-value { color:var(--orange); }
-    .stat-card.red    .stat-value { color:var(--red); }
-    .stat-card.blue   .stat-value { color:#3b82f6; }
+    .c-primary { color: var(--primary); }
+    .c-success { color: var(--success); }
+    .c-danger  { color: var(--danger); }
+    .c-warning { color: var(--warning); }
+    .c-purple  { color: var(--purple); }
 
-    .stat-sub { font-size:.75rem; color:var(--text-muted); margin-top:.5rem; }
+    /* ─── ANALYTICS GRID ────────────────────── */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr) 2fr 1.5fr;
+      gap: 1rem;
+    }
+    @media (max-width: 1200px) { .analytics-grid { grid-template-columns: repeat(3, 1fr); } }
+    .chart-wrap { height: 220px; position: relative; }
+    .analytics-infer { padding: 1.5rem; border-radius: 12px; }
+    .los-badge {
+      font-size: 3rem; font-weight: 700; letter-spacing: -.05em;
+      display: inline-block;
+    }
+    .anomaly-indicator {
+      display: flex; align-items: center; gap: .5rem;
+      padding: .5rem .75rem; border-radius: 8px;
+      font-size: .875rem; font-weight: 600;
+      transition: all .4s;
+    }
+    .anomaly-normal  { background: rgba(16,185,129,.1); color: var(--success); }
+    .anomaly-alert   { background: rgba(244,63,94,.1); color: var(--danger); animation: blinkAlert .8s ease infinite; }
+    @keyframes blinkAlert { 0%,100%{opacity:1} 50%{opacity:.5} }
 
-    /* ── CHARTS ROW ── */
-    .charts-row {
-      display:grid;
-      grid-template-columns:2fr 1fr;
-      gap:1rem;
+    /* ─── LIVE CAMERA ───────────────────────── */
+    .live-grid {
+      display: grid; grid-template-columns: 1fr 360px; gap: 1rem;
     }
-    @media(max-width:900px) { .charts-row { grid-template-columns:1fr; } }
+    @media (max-width: 900px) { .live-grid { grid-template-columns: 1fr; } }
 
-    .chart-card {
-      background:var(--surface);
-      border:1px solid var(--border);
-      border-radius:16px;
-      padding:1.5rem;
+    .controls-bar {
+      display: flex; align-items: center; gap: .75rem;
+      padding: 1rem 1.5rem; border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
     }
-    .chart-title {
-      font-size:.85rem; font-weight:600;
-      color:var(--text-muted); text-transform:uppercase;
-      letter-spacing:.07em; margin-bottom:1.25rem;
-      display:flex; align-items:center; gap:.5rem;
+    .controls-bar label { font-size: .8rem; color: var(--muted); font-weight: 500; }
+    .controls-bar input, .controls-bar select {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: .4rem .6rem; border-radius: 6px;
+      font-family: inherit; font-size: .8rem; outline: none;
     }
-    .chart-title::before {
-      content:''; display:block;
-      width:3px; height:14px; border-radius:2px;
-      background:linear-gradient(var(--cyan), var(--purple));
-    }
+    .controls-bar select:focus, .controls-bar input:focus { border-color: var(--primary); }
 
-    .chart-wrap { position:relative; height:220px; }
-
-    /* ── TABLE ── */
-    .table-card {
-      background:var(--surface);
-      border:1px solid var(--border);
-      border-radius:16px;
-      overflow:hidden;
+    .player-wrap {
+      position: relative; background: #000; border-radius: 8px;
+      overflow: hidden; aspect-ratio: 4/3; border: 1px solid var(--border);
     }
+    #live-canvas  { width: 100%; height: 100%; object-fit: contain; display: block; }
+    #placeholder  {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: .75rem;
+      color: var(--muted); font-size: .875rem;
+    }
+    .fps-badge {
+      position: absolute; top: .75rem; left: .75rem;
+      padding: .2rem .5rem; border-radius: 4px;
+      font-size: .75rem; font-weight: 700; display: none;
+      backdrop-filter: blur(4px); background: rgba(0,0,0,.6);
+    }
+    .fps-good { color: var(--success); }
+    .fps-ok   { color: var(--warning); }
+    .fps-bad  { color: var(--danger); }
+    .live-ovl-badge {
+      position: absolute; top: .75rem; right: .75rem;
+      display: none; align-items: center; gap: .4rem;
+      background: rgba(244,63,94,.85); color: #fff;
+      padding: .25rem .6rem; border-radius: 9999px;
+      font-size: .7rem; font-weight: 700;
+    }
+    .live-ovl-badge.visible { display: flex; }
+    .btn-fs {
+      position: absolute; bottom: .75rem; right: .75rem;
+      background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.15);
+      color: #fff; padding: .25rem .5rem; border-radius: 5px;
+      font-size: .7rem; font-weight: 600; cursor: pointer;
+      transition: all .2s; backdrop-filter: blur(4px);
+    }
+    .btn-fs:hover { background: var(--primary); }
+
+    /* Live metrics */
+    .live-metrics {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 0;
+    }
+    .lm-cell {
+      padding: .9rem 1rem; text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .lm-cell:nth-child(odd) { border-right: 1px solid var(--border); }
+    .lm-val { font-size: 1.375rem; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums; }
+    .lm-lbl { font-size: .65rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-top: .15rem; }
+
+    .feed-title { padding: .75rem 1rem; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); border-bottom: 1px solid var(--border); }
+    .feed-list  { flex: 1; overflow-y: auto; padding: .5rem; display: flex; flex-direction: column; gap: .35rem; max-height: 300px; }
+    .feed-list::-webkit-scrollbar { width: 3px; }
+    .feed-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    .feed-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: .45rem .65rem; background: var(--surface2); border-radius: 6px;
+      font-size: .8rem; border-left: 2px solid transparent;
+      animation: feedSlide .25s ease;
+    }
+    @keyframes feedSlide { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:none} }
+    .fi-vehicle     { border-left-color: var(--primary); }
+    .fi-motorcycle  { border-left-color: var(--warning); }
+    .fi-person      { border-left-color: var(--purple); }
+    .fi-violation   { border-left-color: var(--danger); background: rgba(244,63,94,.06); }
+    .speed-pill {
+      padding: .1rem .4rem; border-radius: 4px;
+      font-size: .7rem; font-weight: 700;
+    }
+    .speed-ok  { background: rgba(16,185,129,.15); color: var(--success); }
+    .speed-err { background: rgba(244,63,94,.2); color: var(--danger); }
+
+    /* Line preset */
+    .preset-bar { padding: .5rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .preset-lbl { font-size: .7rem; color: var(--muted); font-weight: 600; }
+    .btn-preset {
+      padding: .2rem .55rem; border-radius: 5px;
+      border: 1px solid var(--border); background: var(--surface2);
+      color: var(--muted); font-size: .7rem; font-weight: 600; cursor: pointer;
+      transition: all .2s;
+    }
+    .btn-preset:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* Academic panel */
+    .academic-panel {
+      margin: 1rem 1.5rem; display: none;
+      background: rgba(245,158,11,.04); border: 1px solid rgba(245,158,11,.3);
+      border-radius: 8px; padding: 1rem;
+    }
+    .academic-panel.active { display: block; }
+    .academic-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--warning); margin-bottom: .6rem; }
+    .formula { font-family: 'Courier New', monospace; font-size: .85rem; line-height: 1.8; color: #d1d5db; }
+    .formula span { color: var(--warning); font-weight: 700; }
+
+    /* Status bar */
+    #status-bar { padding: .5rem 1rem; font-size: .75rem; color: var(--muted); border-top: 1px solid var(--border); }
+
+    /* ─── TABLE ─────────────────────────────── */
     .table-header {
-      padding:1.25rem 1.5rem;
-      border-bottom:1px solid var(--border);
-      display:flex; align-items:center; justify-content:space-between;
+      padding: 1rem 1.5rem; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem;
     }
-    .table-title {
-      font-size:.85rem; font-weight:600; color:var(--text-muted);
-      text-transform:uppercase; letter-spacing:.07em;
-      display:flex; align-items:center; gap:.5rem;
-    }
-    .table-title::before {
-      content:''; display:block;
-      width:3px; height:14px; border-radius:2px;
-      background:linear-gradient(var(--cyan), var(--purple));
-    }
-
-    .filter-pills { display:flex; gap:.5rem; flex-wrap:wrap; }
+    .pills { display: flex; gap: .4rem; flex-wrap: wrap; }
     .pill {
-      padding:.3rem .75rem; border-radius:20px;
-      font-size:.72rem; font-weight:600; cursor:pointer;
-      border:1px solid transparent; transition:all .2s;
-      background:var(--surface2);
-      color:var(--text-muted);
+      padding: .25rem .65rem; border-radius: 9999px;
+      font-size: .72rem; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface2); color: var(--muted);
+      transition: all .2s;
     }
-    .pill:hover { border-color:var(--cyan); color:var(--cyan); }
-    .pill.active { background:var(--cyan-dim); border-color:var(--cyan); color:var(--cyan); }
+    .pill:hover  { border-color: var(--primary); color: var(--primary); }
+    .pill.active { background: rgba(79,110,247,.12); border-color: var(--primary); color: var(--primary); }
 
-    table { width:100%; border-collapse:collapse; }
+    table { width: 100%; border-collapse: collapse; }
     thead th {
-      padding:.75rem 1.5rem;
-      text-align:left; font-size:.7rem; font-weight:600;
-      text-transform:uppercase; letter-spacing:.08em;
-      color:var(--text-muted);
-      border-bottom:1px solid var(--border);
+      padding: .75rem 1.25rem; text-align: left;
+      font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
+      color: var(--muted); border-bottom: 1px solid var(--border);
     }
-    tbody tr {
-      border-bottom:1px solid var(--border);
-      transition:background .15s;
-    }
-    tbody tr:last-child { border-bottom:none; }
-    tbody tr:hover { background:rgba(255,255,255,0.03); }
-    tbody td {
-      padding:.85rem 1.5rem;
-      font-size:.82rem; color:var(--text);
-      vertical-align:middle;
-    }
-    td.timestamp { color:var(--text-muted); font-size:.75rem; font-variant-numeric:tabular-nums; }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: rgba(255,255,255,.025); }
+    tbody tr.row-viol { background: rgba(244,63,94,.04); }
+    tbody tr.row-viol:hover { background: rgba(244,63,94,.07); }
+    td { padding: .75rem 1.25rem; font-size: .82rem; vertical-align: middle; }
+    td.ts { color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
 
-    .badge {
-      display:inline-flex; align-items:center;
-      padding:.2rem .6rem; border-radius:20px;
-      font-size:.7rem; font-weight:600;
+    .tag {
+      display: inline-flex; align-items: center;
+      padding: .2rem .55rem; border-radius: 9999px;
+      font-size: .72rem; font-weight: 600;
     }
-    .badge-vehicle          { background:rgba(59,130,246,0.15);  color:#3b82f6; }
-    .badge-person           { background:var(--purple-dim);       color:var(--purple); }
-    .badge-motorcycle       { background:var(--orange-dim);       color:var(--orange); }
-    .badge-helmet_violation { background:var(--red-dim);          color:var(--red); }
-    .badge-other            { background:var(--surface2);         color:var(--text-muted); }
+    .tag-v  { background: rgba(79,110,247,.1); color: var(--primary); }
+    .tag-m  { background: rgba(245,158,11,.1); color: var(--warning); }
+    .tag-p  { background: rgba(139,92,246,.1); color: var(--purple); }
+    .tag-d  { background: rgba(244,63,94,.15); color: var(--danger); border: 1px solid rgba(244,63,94,.3); }
+    .tag-o  { background: var(--surface2); color: var(--muted); }
 
-    .conf-bar {
-      display:flex; align-items:center; gap:.5rem;
+    .conf-wrap { display: flex; align-items: center; gap: .4rem; }
+    .conf-bar  { flex: 1; height: 4px; background: var(--surface2); border-radius: 2px; overflow: hidden; }
+    .conf-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--purple)); border-radius: 2px; }
+
+    .thumb-btn {
+      display: inline-flex; align-items: center; gap: .3rem;
+      padding: .2rem .5rem; border-radius: 5px;
+      background: rgba(79,110,247,.1); border: 1px solid rgba(79,110,247,.25);
+      color: var(--primary); font-size: .72rem; font-weight: 600; cursor: pointer;
+      transition: all .2s;
     }
-    .conf-track {
-      flex:1; height:4px; border-radius:2px;
-      background:var(--surface2); overflow:hidden;
+    .thumb-btn:hover { background: var(--primary); color: #fff; }
+
+    .val-group { display: flex; gap: .35rem; }
+    .btn-val {
+      padding: .2rem .5rem; border-radius: 5px;
+      border: 1px solid var(--border); background: transparent;
+      color: var(--muted); font-size: .72rem; font-weight: 600; cursor: pointer;
+      transition: all .2s;
     }
-    .conf-fill {
-      height:100%; border-radius:2px;
-      background:linear-gradient(90deg, var(--cyan), var(--purple));
-      transition:width .4s;
+    .btn-val.c-ok:hover, .btn-val.c-ok.active { border-color: var(--success); color: var(--success); background: rgba(16,185,129,.1); }
+    .btn-val.c-err:hover, .btn-val.c-err.active { border-color: var(--danger); color: var(--danger); background: rgba(244,63,94,.1); }
+
+    /* ─── MODAL ─────────────────────────────── */
+    #img-modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,.9);
+      z-index: 1000; display: none; align-items: center; justify-content: center;
+      padding: 2rem; backdrop-filter: blur(6px);
+    }
+    #img-modal.active { display: flex; }
+    .modal-box { position: relative; max-width: 90vw; }
+    .modal-box img { max-width: 100%; max-height: 85vh; border-radius: 8px; }
+    .modal-close {
+      position: absolute; top: -.75rem; right: -.75rem;
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--danger); border: none; color: #fff;
+      font-size: 1rem; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
     }
 
-    .thumb-link {
-      display:inline-flex; align-items:center; gap:.4rem;
-      color:var(--cyan); font-size:.75rem;
-      text-decoration:none; opacity:.8;
-      transition:opacity .2s;
-    }
-    .thumb-link:hover { opacity:1; }
-
-    /* ── EMPTY STATE ── */
-    .empty-state {
-      padding:3rem; text-align:center; color:var(--text-muted);
-      font-size:.9rem;
-    }
-
-    /* ── FOOTER ── */
+    /* ─── FOOTER ────────────────────────────── */
     footer {
-      position:relative; z-index:1;
-      text-align:center; padding:1.5rem;
-      color:var(--text-muted); font-size:.75rem;
-      border-top:1px solid var(--border);
+      text-align: center; padding: 1.25rem;
+      border-top: 1px solid var(--border); color: var(--muted); font-size: .75rem;
     }
   </style>
 </head>
 <body>
 
+<div id="toasts"></div>
+
+<!-- HEADER -->
 <header>
   <div class="logo">
-    <div class="logo-icon">👁️</div>
-    <h1>Visio<span>Via</span> Intelligence</h1>
+    <div class="logo-icon">
+      <svg width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+    </div>
+    VisioVia<span style="color:var(--primary);">Intelligence</span>
   </div>
-  <div class="header-right">
-    <div class="live-badge"><div class="live-dot"></div> AO VIVO</div>
+  <div class="h-right">
     <span id="clock">--:--:--</span>
+    <div class="badge-live"><div class="live-dot"></div> AO VIVO</div>
+    <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+      Modo Banca (TCC)
+    </button>
+    <button class="btn danger" onclick="resetDatabase()">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+      Zerar Dados
+    </button>
   </div>
 </header>
 
 <main>
 
-  <!-- STAT CARDS -->
+  <!-- ── STAT CARDS ── -->
   <div class="stats-grid">
-    <div class="stat-card cyan">
-      <div class="stat-icon">📊</div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(79,110,247,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--primary)" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+      </div>
       <div class="stat-label">Total de Detecções</div>
-      <div class="stat-value" id="s-total">—</div>
+      <div class="stat-value c-primary" id="s-total">—</div>
       <div class="stat-sub" id="s-today">— hoje</div>
     </div>
-    <div class="stat-card blue">
-      <div class="stat-icon">🚗</div>
-      <div class="stat-label">Veículos</div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(255,255,255,.06)">
+        <svg width="18" height="18" fill="none" stroke="var(--text)" stroke-width="2" viewBox="0 0 24 24"><path d="M7 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/><path d="M17 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/><path d="M5 17H3V6a1 1 0 0 1 1-1h12l4 4v8h-2"/><path d="M9 17h6"/></svg>
+      </div>
+      <div class="stat-label">Veículos Rastreados</div>
       <div class="stat-value" id="s-vehicles">—</div>
-      <div class="stat-sub">carros, ônibus, bicicletas, caminhões</div>
+      <div class="stat-sub">Volume total consolidado</div>
     </div>
-    <div class="stat-card purple">
-      <div class="stat-icon">🚶</div>
-      <div class="stat-label">Pessoas</div>
-      <div class="stat-value" id="s-persons">—</div>
-      <div class="stat-sub">pedestres detectados</div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(16,185,129,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--success)" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      </div>
+      <div class="stat-label">Acurácia Validada</div>
+      <div class="stat-value c-success" id="s-accuracy">—</div>
+      <div class="stat-sub" id="s-acc-sub">Sem validações humanas</div>
     </div>
-    <div class="stat-card orange">
-      <div class="stat-icon">🏍️</div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(245,158,11,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+      </div>
       <div class="stat-label">Motocicletas</div>
-      <div class="stat-value" id="s-motos">—</div>
-      <div class="stat-sub">encaminhadas ao modelo de capacete</div>
+      <div class="stat-value c-warning" id="s-motos">—</div>
+      <div class="stat-sub">Detectadas com modelo</div>
     </div>
-    <div class="stat-card red">
-      <div class="stat-icon">⛑️</div>
-      <div class="stat-label">Violações de Capacete</div>
-      <div class="stat-value" id="s-helmet">—</div>
-      <div class="stat-sub">sem capacete detectado</div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(244,63,94,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 14.14 14.14"/></svg>
+      </div>
+      <div class="stat-label">Infrações (Radar)</div>
+      <div class="stat-value c-danger" id="s-speed-viol">—</div>
+      <div class="stat-sub">Excesso de velocidade</div>
     </div>
-    <div class="stat-card green">
-      <div class="stat-icon">📷</div>
-      <div class="stat-label">Última Detecção</div>
-      <div class="stat-value" style="font-size:1rem;padding-top:.4rem" id="s-last">—</div>
-      <div class="stat-sub" id="s-cameras">câmeras ativas: —</div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(139,92,246,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--purple)" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </div>
+      <div class="stat-label">Pedestres</div>
+      <div class="stat-value c-purple" id="s-persons">—</div>
+      <div class="stat-sub">Detectados na cena</div>
     </div>
   </div>
 
-  <!-- CHARTS -->
-  <div class="charts-row">
-    <div class="chart-card">
-      <div class="chart-title">Detecções por Hora (últimas 24h)</div>
-      <div class="chart-wrap">
-        <canvas id="timelineChart"></canvas>
+  <!-- ── ANALYTICS + CHARTS ── -->
+  <div class="analytics-grid">
+    <!-- LOS -->
+    <div class="card analytics-infer">
+      <div class="card-title">Nível de Serviço (LOS)</div>
+      <div class="los-badge c-success" id="a-los-grade">A</div>
+      <div class="stat-sub" id="a-los-desc">Tráfego Livre</div>
+      <div style="margin-top:.75rem; font-size:.72rem; color:var(--muted);">Baseado em volume/min estimado</div>
+    </div>
+    <!-- CO2 -->
+    <div class="card analytics-infer">
+      <div class="card-title">Emissão CO₂ Estimada</div>
+      <div class="stat-value c-success" id="a-co2">0 kg</div>
+      <div class="stat-sub">~150 g/km por veículo leve</div>
+      <div style="margin-top:.75rem; font-size:.72rem; color:var(--muted);">Dado: CETESB (referência)</div>
+    </div>
+    <!-- Anomaly -->
+    <div class="card analytics-infer" id="a-anomaly-card">
+      <div class="card-title" id="a-anomaly-title">Status da Via</div>
+      <div style="margin-top:.5rem;">
+        <div class="anomaly-indicator anomaly-normal" id="a-anomaly-ind">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Fluxo Normal</span>
+        </div>
+      </div>
+      <div class="stat-sub" style="margin-top:.75rem;" id="a-anomaly-sub">Sem violações detectadas</div>
+    </div>
+    <!-- Timeline Chart -->
+    <div class="card" style="padding:1.25rem;">
+      <div class="card-title">Fluxo Temporal — Últimas 24h</div>
+      <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+    </div>
+    <!-- Donut Chart -->
+    <div class="card" style="padding:1.25rem;">
+      <div class="card-title">Distribuição por Classe</div>
+      <div class="chart-wrap"><canvas id="donutChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ── LIVE CAMERA ── -->
+  <div class="card">
+    <!-- Controls -->
+    <div class="controls-bar">
+      <svg width="16" height="16" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+      <strong style="font-size:.875rem;">Câmera ao Vivo</strong>
+      <div style="width:1px;height:20px;background:var(--border);"></div>
+      <select id="cam-select"><option value="">Carregando câmeras...</option></select>
+      <button class="btn primary" id="btn-start" onclick="startLive()">▶ Iniciar</button>
+      <button class="btn stop" id="btn-stop" style="display:none" onclick="stopLive()">⏹ Parar</button>
+      <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
+      <label>V-Máx (km/h):</label>
+      <input type="number" id="inp-max-speed" value="60" min="20" max="140" style="width:65px" onchange="onSpeedConfigChange()">
+      <label>Dist. Pista (m):</label>
+      <input type="number" id="inp-dist-meters" value="20" min="5" max="100" style="width:60px" onchange="onSpeedConfigChange()">
+      <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
+    </div>
+    <!-- Presets -->
+    <div class="preset-bar">
+      <span class="preset-lbl">Linha de Contagem:</span>
+      <button class="btn-preset" onclick="setPreset(0.0,0.50,1.0,0.50)">— Horizontal Centro</button>
+      <button class="btn-preset" onclick="setPreset(0.0,0.75,1.0,0.75)">— Horizontal Baixo</button>
+      <button class="btn-preset" onclick="setPreset(0.1,0.85,0.9,0.25)">⟋ Inclinada 1</button>
+      <button class="btn-preset" onclick="setPreset(0.1,0.25,0.9,0.85)">⟋ Inclinada 2</button>
+      <button class="btn-preset" onclick="setPreset(0.5,0.0,0.5,1.0)">| Vertical Centro</button>
+      <div style="display:flex;align-items:center;gap:.4rem;margin-left:auto">
+        <span class="preset-lbl">A(X1,Y1):</span>
+        <input type="range" id="sl-x1" min="0" max="100" value="0" style="width:55px;accent-color:var(--primary)" oninput="onSliderChange()">
+        <input type="range" id="sl-y1" min="0" max="100" value="50" style="width:55px;accent-color:var(--primary)" oninput="onSliderChange()">
+        <span class="preset-lbl">B(X2,Y2):</span>
+        <input type="range" id="sl-x2" min="0" max="100" value="100" style="width:55px;accent-color:var(--primary)" oninput="onSliderChange()">
+        <input type="range" id="sl-y2" min="0" max="100" value="50" style="width:55px;accent-color:var(--primary)" oninput="onSliderChange()">
       </div>
     </div>
-    <div class="chart-card">
-      <div class="chart-title">Distribuição por Categoria</div>
-      <div class="chart-wrap">
-        <canvas id="donutChart"></canvas>
+    <!-- Academic Panel -->
+    <div class="academic-panel" id="academic-panel">
+      <div class="academic-title">⬛ Validação Algorítmica — Modo Banca (TCC)</div>
+      <div class="formula" id="academic-formula">
+        Processamento não iniciado.<br>
+        Inicie a câmera para visualizar os cálculos em tempo real.
+      </div>
+    </div>
+    <!-- Live body -->
+    <div class="live-grid" style="padding:1rem;gap:1rem;">
+      <div>
+        <div class="player-wrap" id="player-wrap">
+          <div class="fps-badge" id="fps-badge">0 FPS</div>
+          <div class="live-ovl-badge" id="ovl-live"><div class="live-dot"></div> AO VIVO</div>
+          <canvas id="live-canvas"></canvas>
+          <div id="placeholder">
+            <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span>Selecione uma câmera e clique em Iniciar</span>
+          </div>
+        </div>
+        <div id="status-bar">Pronto para iniciar.</div>
+      </div>
+      <!-- Sidebar -->
+      <div class="card" style="display:flex;flex-direction:column;background:var(--surface2);border:none;">
+        <div class="live-metrics">
+          <div class="lm-cell"><div class="lm-val" id="lv-frames">0</div><div class="lm-lbl">Frames</div></div>
+          <div class="lm-cell"><div class="lm-val" id="lv-fps">0.0</div><div class="lm-lbl">FPS</div></div>
+          <div class="lm-cell"><div class="lm-val" id="lv-vehicles">0</div><div class="lm-lbl">Únicos</div></div>
+          <div class="lm-cell"><div class="lm-val" id="lv-uptime">0s</div><div class="lm-lbl">Uptime</div></div>
+        </div>
+        <div class="feed-title">Eventos em Tempo Real</div>
+        <div class="feed-list" id="live-feed">
+          <div style="text-align:center;color:var(--muted);font-size:.8rem;padding:1.5rem 0">Aguardando stream...</div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- DETECTIONS TABLE -->
-  <div class="table-card">
+  <!-- ── DETECTIONS TABLE ── -->
+  <div class="card">
     <div class="table-header">
-      <div class="table-title">Últimas Detecções</div>
-      <div class="filter-pills">
-        <div class="pill active" onclick="setFilter(this,null)">Todas</div>
-        <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
-        <div class="pill" onclick="setFilter(this,'person')">Pessoas</div>
-        <div class="pill" onclick="setFilter(this,'motorcycle')">Motos</div>
-        <div class="pill" onclick="setFilter(this,'helmet_violation')">Violações</div>
+      <div style="font-weight:700;font-size:.875rem;">Últimas Detecções &amp; Validação TCC</div>
+      <div style="display:flex;align-items:center;gap:.75rem;">
+        <div class="pills">
+          <div class="pill active" onclick="setFilter(this,null)">Todas</div>
+          <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
+          <div class="pill" onclick="setFilter(this,'person')">Pessoas</div>
+          <div class="pill" onclick="setFilter(this,'motorcycle')">Motos</div>
+          <div class="pill" onclick="setFilter(this,'speed_violation')">Velocidade</div>
+          <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
+        </div>
+        <button class="btn danger" onclick="resetDatabase()" style="padding:.3rem .7rem;font-size:.75rem;">Zerar Tabela</button>
       </div>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Horário</th>
-          <th>Label</th>
-          <th>Categoria</th>
-          <th>Confiança</th>
-          <th>Câmera</th>
-          <th>Modelo</th>
-          <th>Frame</th>
-        </tr>
-      </thead>
-      <tbody id="detections-body">
-        <tr><td colspan="7" class="empty-state">Aguardando dados...</td></tr>
-      </tbody>
-    </table>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Horário</th>
+            <th>Label</th>
+            <th>Categoria</th>
+            <th>Confiança</th>
+            <th>Câmera</th>
+            <th>Snapshot</th>
+            <th>Validação (TCC)</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Aguardando dados...</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
 </main>
 
+<!-- MODAL -->
+<div id="img-modal" onclick="closeModal()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">×</button>
+    <img id="modal-img" src="" alt="Frame de detecção">
+  </div>
+</div>
+
 <footer>VisioVia Intelligence &mdash; IFSULDEMINAS Campus Muzambinho &mdash; TCC Ciência da Computação</footer>
 
 <script>
-  // ── Clock ──
-  function updateClock() {
-    const now = new Date();
-    document.getElementById('clock').textContent = now.toLocaleTimeString('pt-BR');
-  }
-  setInterval(updateClock, 1000);
-  updateClock();
-
-  // ── Charts ──
-  const ctxLine = document.getElementById('timelineChart').getContext('2d');
-  const ctxDonut = document.getElementById('donutChart').getContext('2d');
-
-  const lineChart = new Chart(ctxLine, {
-    type: 'line',
-    data: { labels: [], datasets: [{
-      label: 'Detecções',
-      data: [],
-      borderColor: '#00d4ff',
-      backgroundColor: 'rgba(0,212,255,0.08)',
-      borderWidth: 2,
-      pointRadius: 3,
-      pointBackgroundColor: '#00d4ff',
-      tension: 0.4,
-      fill: true,
-    }]},
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: {
-          ticks: { color: '#64748b', font: { size: 10 },
-            callback: (_, i, vals) => {
-              const lbl = lineChart.data.labels[i];
-              if (!lbl) return '';
-              return lbl.split('T')[1] || lbl;
-            }
-          },
-          grid: { color: 'rgba(255,255,255,0.04)' },
-        },
-        y: {
-          ticks: { color: '#64748b', font: { size: 10 } },
-          grid: { color: 'rgba(255,255,255,0.04)' },
-          beginAtZero: true,
-        },
-      },
-    },
-  });
-
-  const CATEGORY_COLORS = {
-    vehicle:          '#3b82f6',
-    person:           '#8b5cf6',
-    motorcycle:       '#f59e0b',
-    helmet_violation: '#ef4444',
-    other:            '#475569',
-  };
-  const CATEGORY_LABELS = {
-    vehicle: 'Veículos', person: 'Pessoas',
-    motorcycle: 'Motos', helmet_violation: 'Violações', other: 'Outros',
-  };
-
-  const donutChart = new Chart(ctxDonut, {
-    type: 'doughnut',
-    data: { labels: [], datasets: [{
-      data: [],
-      backgroundColor: [],
-      borderWidth: 0,
-      hoverOffset: 6,
-    }]},
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      cutout: '65%',
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: { color: '#94a3b8', font: { size: 11 }, padding: 12 },
-        },
-      },
-    },
-  });
-
-  // ── Filter state ──
-  let currentFilter = null;
-
-  function setFilter(el, cat) {
-    document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
-    el.classList.add('active');
-    currentFilter = cat;
-    fetchDetections();
+  /* ── Utilities ─────────────────────────────────────────── */
+  function toast(msg, type = 'ok') {
+    const c = document.getElementById('toasts');
+    const t = document.createElement('div');
+    const icons = { ok: '✅', err: '❌', warn: '⚠️' };
+    t.className = `toast ${type}`;
+    t.innerHTML = `<span>${icons[type]||'ℹ'}</span><span>${msg}</span>`;
+    c.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('show'));
+    setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
   }
 
-  // ── Animating numbers ──
   function animateValue(el, to) {
-    const from = parseInt(el.textContent.replace(/\D/g,'')) || 0;
+    if (!el || to == null) return;
+    const from = parseFloat(el.textContent.replace(/[^0-9.-]/g,'')) || 0;
     if (from === to) return;
-    const duration = 600;
-    const start = performance.now();
-    const update = (now) => {
-      const t = Math.min((now - start) / duration, 1);
-      const ease = t < .5 ? 2*t*t : -1+(4-2*t)*t;
-      el.textContent = Math.round(from + (to - from) * ease).toLocaleString('pt-BR');
-      if (t < 1) requestAnimationFrame(update);
+    const dur = 500, start = performance.now();
+    const run = now => {
+      const t = Math.min((now-start)/dur, 1);
+      const ease = t<.5 ? 2*t*t : -1+(4-2*t)*t;
+      el.textContent = Math.round(from+(to-from)*ease).toLocaleString('pt-BR');
+      if (t<1) requestAnimationFrame(run);
     };
-    requestAnimationFrame(update);
+    requestAnimationFrame(run);
   }
 
-  // ── Fetch stats ──
+  function tagHTML(cat) {
+    const m = { vehicle:['Veículo','tag-v'], motorcycle:['Moto','tag-m'], person:['Pessoa','tag-p'],
+                 speed_violation:['⚡ Excesso Vel.','tag-d'], helmet_violation:['🪖 S/ Capacete','tag-d'] };
+    const [lbl, cls] = m[cat] || [cat||'Outro','tag-o'];
+    return `<span class="tag ${cls}">${lbl}</span>`;
+  }
+
+  /* ── Clock ─────────────────────────────────────────────── */
+  setInterval(() => document.getElementById('clock').textContent = new Date().toLocaleTimeString('pt-BR'), 1000);
+
+  /* ── Academic Mode ─────────────────────────────────────── */
+  let academicMode = false;
+  function toggleAcademic() {
+    academicMode = !academicMode;
+    document.getElementById('btn-academic').classList.toggle('active', academicMode);
+    document.getElementById('academic-panel').classList.toggle('active', academicMode);
+  }
+
+  /* ── Charts ─────────────────────────────────────────────── */
+  Chart.defaults.color = '#6b7280';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+
+  const lineChart = new Chart(document.getElementById('timelineChart'), {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'Detecções', data: [], borderColor: '#4f6ef7', backgroundColor: 'rgba(79,110,247,.12)', borderWidth: 2, fill: true, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#4f6ef7' }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', font: { size: 10 } } },
+      y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', font: { size: 10 } } }
+    }}
+  });
+
+  const COLORS = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', other:'#4b5563' };
+  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Capacete', other:'Outros' };
+
+  const donutChart = new Chart(document.getElementById('donutChart'), {
+    type: 'doughnut',
+    data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right', labels: { color: '#9ca3af', padding: 12, font: { size: 11 } } } } }
+  });
+
+  /* ── Fetch Stats ─────────────────────────────────────────── */
+  let currentFilter = null;
+  function setFilter(el, val) {
+    document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+    el.classList.add('active'); currentFilter = val; fetchDetections();
+  }
+
   async function fetchStats() {
     try {
-      const r = await fetch('/api/stats');
-      const d = await r.json();
+      const d = await fetch('/api/stats').then(r => r.json());
 
-      animateValue(document.getElementById('s-total'),   d.total_detections);
-      animateValue(document.getElementById('s-vehicles'),d.summary.vehicles);
-      animateValue(document.getElementById('s-persons'), d.summary.persons);
-      animateValue(document.getElementById('s-motos'),   d.summary.motorcycles);
-      animateValue(document.getElementById('s-helmet'),  d.summary.helmet_violations);
+      animateValue(document.getElementById('s-total'), d.total_detections);
+      document.getElementById('s-today').textContent = `${(d.detections_today||0).toLocaleString('pt-BR')} hoje`;
+      animateValue(document.getElementById('s-vehicles'), d.vehicle_counter);
+      animateValue(document.getElementById('s-motos'), d.summary?.motorcycles || 0);
+      animateValue(document.getElementById('s-persons'), d.summary?.persons || 0);
+      animateValue(document.getElementById('s-speed-viol'), d.by_category?.speed_violation || 0);
 
-      document.getElementById('s-today').textContent = `${d.detections_today.toLocaleString('pt-BR')} hoje`;
-
-      if (d.last_detection) {
-        const dt = new Date(d.last_detection + 'Z');
-        document.getElementById('s-last').textContent = dt.toLocaleTimeString('pt-BR');
+      const val = d.validation;
+      if (val?.accuracy_percentage !== null && val?.accuracy_percentage !== undefined) {
+        document.getElementById('s-accuracy').textContent = `${val.accuracy_percentage}%`;
+        document.getElementById('s-acc-sub').textContent = `${val.correct_count} corretos / ${val.incorrect_count} incorretos`;
+      } else {
+        document.getElementById('s-accuracy').textContent = '—';
+        document.getElementById('s-acc-sub').textContent = 'Sem validações humanas';
       }
 
-      const cams = d.cameras.length ? d.cameras.join(', ') : '—';
-      document.getElementById('s-cameras').textContent = `câmeras: ${cams}`;
+      // Analytics Inference
+      const vc = d.vehicle_counter || 0;
+      const losEl = document.getElementById('a-los-grade');
+      const losDesc = document.getElementById('a-los-desc');
+      let los = 'A', losColor = 'var(--success)', desc = 'Tráfego Livre';
+      if (vc > 8000) { los='F'; losColor='var(--danger)'; desc='Colapso (Engarrafamento)'; }
+      else if (vc > 5000) { los='E'; losColor='#ff6b6b'; desc='Instável'; }
+      else if (vc > 3000) { los='D'; losColor='var(--warning)'; desc='Próximo ao Limite'; }
+      else if (vc > 1500) { los='C'; losColor='#fbbf24'; desc='Tráfego Moderado'; }
+      else if (vc > 500)  { los='B'; losColor='#34d399'; desc='Tráfego Razoável'; }
+      losEl.textContent = los; losEl.style.color = losColor; losDesc.textContent = desc;
 
-      // Donut
-      const cats = Object.entries(d.by_category).filter(([k]) => k !== 'null' && k !== null);
-      donutChart.data.labels = cats.map(([k]) => CATEGORY_LABELS[k] || k);
+      document.getElementById('a-co2').textContent = `${(vc * 0.15).toFixed(1)} kg`;
+
+      const hasViol = (d.by_category?.speed_violation || 0) > 0;
+      const ind = document.getElementById('a-anomaly-ind');
+      const sub = document.getElementById('a-anomaly-sub');
+      if (hasViol) {
+        ind.className = 'anomaly-indicator anomaly-alert';
+        ind.innerHTML = '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Infrações Detectadas!</span>';
+        sub.textContent = `${d.by_category.speed_violation} veículo(s) acima do limite`;
+      } else {
+        ind.className = 'anomaly-indicator anomaly-normal';
+        ind.innerHTML = '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg><span>Fluxo Normal</span>';
+        sub.textContent = 'Nenhuma violação detectada';
+      }
+
+      // Charts
+      const cats = Object.entries(d.by_category || {}).filter(([k]) => k && k !== 'null');
+      donutChart.data.labels = cats.map(([k]) => LABELS[k]||k);
       donutChart.data.datasets[0].data = cats.map(([,v]) => v);
-      donutChart.data.datasets[0].backgroundColor = cats.map(([k]) => CATEGORY_COLORS[k] || '#475569');
+      donutChart.data.datasets[0].backgroundColor = cats.map(([k]) => COLORS[k]||'#4b5563');
       donutChart.update('none');
-
-    } catch(e) { console.warn('fetchStats:', e); }
+    } catch(e) { console.warn('[stats]', e); }
   }
 
-  // ── Fetch timeline ──
   async function fetchTimeline() {
     try {
-      const r = await fetch('/api/timeline?hours=24');
-      const d = await r.json();
-      lineChart.data.labels = d.labels;
+      const d = await fetch('/api/timeline?hours=24').then(r => r.json());
+      lineChart.data.labels = d.labels.map(l => (l.split('T')[1]||l).slice(0,5));
       lineChart.data.datasets[0].data = d.data;
       lineChart.update('none');
-    } catch(e) { console.warn('fetchTimeline:', e); }
+    } catch(e) {}
   }
 
-  // ── Badge helper ──
-  function badge(cat) {
-    const labels = { vehicle:'Veículo', person:'Pessoa', motorcycle:'Moto', helmet_violation:'⚠ Sem Capacete', other:'Outro' };
-    return `<span class="badge badge-${cat||'other'}">${labels[cat]||cat||'?'}</span>`;
-  }
-
-  // ── Fetch detections table ──
   async function fetchDetections() {
     try {
-      const url = currentFilter
-        ? `/api/detections?limit=30&category=${currentFilter}`
-        : `/api/detections?limit=30`;
-      const r = await fetch(url);
-      const d = await r.json();
-      const tbody = document.getElementById('detections-body');
-
-      if (!d.items.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Nenhuma detecção encontrada.</td></tr>';
+      const url = currentFilter ? `/api/detections?limit=30&category=${currentFilter}` : '/api/detections?limit=30';
+      const d = await fetch(url).then(r => r.json());
+      const tbody = document.getElementById('table-body');
+      if (!d.items?.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Nenhuma detecção registrada.</td></tr>';
         return;
       }
-
-      tbody.innerHTML = d.items.map(item => {
-        const ts = item.timestamp ? new Date(item.timestamp+'Z').toLocaleString('pt-BR') : '—';
-        const conf = Math.round((item.confidence||0)*100);
-        const frame = item.has_frame
-          ? `<a class="thumb-link" href="/api/frames/${item.id}" target="_blank">🖼 ver</a>`
-          : '<span style="color:var(--text-muted);font-size:.75rem">—</span>';
-        return `
-          <tr>
-            <td class="timestamp">${ts}</td>
-            <td><strong>${item.label||'—'}</strong></td>
-            <td>${badge(item.category)}</td>
-            <td>
-              <div class="conf-bar">
-                <div class="conf-track"><div class="conf-fill" style="width:${conf}%"></div></div>
-                <span style="font-size:.72rem;color:var(--text-muted);min-width:32px">${conf}%</span>
-              </div>
-            </td>
-            <td>${item.camera_id||'—'}</td>
-            <td><span style="font-size:.72rem;color:var(--text-muted)">${item.source_model||'—'}</span></td>
-            <td>${frame}</td>
-          </tr>`;
+      tbody.innerHTML = d.items.map(i => {
+        const isViol = i.category === 'speed_violation' || i.category === 'helmet_violation';
+        const ts = i.timestamp ? new Date(i.timestamp+'Z').toLocaleString('pt-BR') : '—';
+        const conf = Math.round((i.confidence||0)*100);
+        const frame = i.has_frame ? `<button class="thumb-btn" onclick="openModal('/api/frames/${i.id}')">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+          ver imagem</button>` : '<span style="color:var(--muted)">—</span>';
+        const vOk  = i.is_correct === true  ? 'active' : '';
+        const vErr = i.is_correct === false ? 'active' : '';
+        return `<tr class="${isViol?'row-viol':''}">
+          <td class="ts">${ts}</td>
+          <td><strong>${i.label||'—'}</strong></td>
+          <td>${tagHTML(i.category)}</td>
+          <td>
+            <div class="conf-wrap">
+              <div class="conf-bar"><div class="conf-fill" style="width:${conf}%"></div></div>
+              <span style="font-size:.72rem;color:var(--muted);min-width:32px">${conf}%</span>
+            </div>
+          </td>
+          <td style="color:var(--muted);font-size:.75rem">${i.camera_id||'—'}</td>
+          <td>${frame}</td>
+          <td>
+            <div class="val-group">
+              <button class="btn-val c-ok ${vOk}"  onclick="submitFeedback('${i.id}',true)">✅ Correto</button>
+              <button class="btn-val c-err ${vErr}" onclick="submitFeedback('${i.id}',false)">❌ Incorreto</button>
+            </div>
+          </td>
+        </tr>`;
       }).join('');
-    } catch(e) { console.warn('fetchDetections:', e); }
+    } catch(e) { console.warn('[detections]', e); }
   }
 
-  // ── Polling ──
-  async function refresh() {
-    await Promise.all([fetchStats(), fetchTimeline(), fetchDetections()]);
+  async function submitFeedback(id, isCorrect) {
+    try {
+      const r = await fetch(`/api/detections/${id}/feedback`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct: isCorrect}) });
+      if (r.ok) { fetchDetections(); fetchStats(); }
+    } catch(e) {}
   }
 
+  async function resetDatabase() {
+    if (!confirm('⚠️ Zerar TODAS as detecções e métricas do banco?\nEsta ação não pode ser desfeita.')) return;
+    try {
+      const r = await fetch('/api/reset', { method:'POST' });
+      if (r.ok) { toast('Banco zerado com sucesso!', 'ok'); refresh(); }
+      else toast('Erro ao zerar dados.', 'err');
+    } catch(e) { toast('Sem conexão com o servidor.', 'err'); }
+  }
+
+  /* ── Live Camera ─────────────────────────────────────────── */
+  let liveES = null, liveRunning = false, uptimeTimer = null, uptimeStart = null;
+  const liveCanvas = document.getElementById('live-canvas');
+  const liveCtx    = liveCanvas.getContext('2d');
+  const feedEl     = document.getElementById('live-feed');
+
+  async function loadCameras() {
+    try {
+      const d = await fetch('/api/live/cameras').then(r => r.json());
+      document.getElementById('cam-select').innerHTML = d.cameras.map(c =>
+        `<option value="${c.id}">${c.label}</option>`).join('');
+    } catch(e) {
+      document.getElementById('cam-select').innerHTML = '<option value="demo_synthetic">Câmera Demo</option>';
+    }
+  }
+  loadCameras();
+
+  function setStatus(msg, color='var(--muted)') {
+    document.getElementById('status-bar').innerHTML = `<span style="color:${color}">${msg}</span>`;
+  }
+
+  function updateFeedUI(dets) {
+    if (!dets || !dets.length) return;
+    const html = dets.map(d => {
+      const isViol = d.category === 'speed_violation' || d.category === 'helmet_violation';
+      const cat = isViol ? 'violation' : (d.category||'other');
+      const speedPill = d.speed_kmh != null
+        ? `<span class="speed-pill ${isViol ? 'speed-err' : 'speed-ok'}">${parseFloat(d.speed_kmh).toFixed(1)} km/h</span>`
+        : '';
+      return `<div class="feed-item fi-${cat}">
+        <span style="font-weight:600">${d.label||'—'}</span>
+        <div style="display:flex;align-items:center;gap:.3rem">
+          ${speedPill}
+          <span style="font-size:.72rem;color:var(--muted)">${((d.confidence||0)*100).toFixed(0)}%</span>
+        </div>
+      </div>`;
+    }).join('');
+    feedEl.insertAdjacentHTML('afterbegin', html);
+    const items = feedEl.querySelectorAll('.feed-item');
+    for (let i = 50; i < items.length; i++) items[i].remove();
+  }
+
+  function updateAcademic(data) {
+    if (!academicMode || !data.detections?.length) return;
+    const first = data.detections[0];
+    const maxS = document.getElementById('inp-max-speed').value;
+    const dist = document.getElementById('inp-dist-meters').value;
+    document.getElementById('academic-formula').innerHTML = `
+      <strong>Fórmula: v = (Δpx × d_m) / (Δt × h_frame)</strong><br><br>
+      Objeto em análise: <span>${first.label}</span><br>
+      Dist. configurada: <span>${dist} m</span> | V-limite: <span>${maxS} km/h</span><br>
+      Resultado do tracker: <span style="font-size:1.1rem;color:${first.speed_kmh > maxS ? 'var(--danger)' : 'var(--success)'}">
+        ${first.speed_kmh != null ? parseFloat(first.speed_kmh).toFixed(2) + ' km/h' : 'N/D'}
+      </span><br><br>
+      FPS atual: <span>${(data.fps||0).toFixed(1)}</span> | 
+      Frames processados: <span>${data.frames_processed||0}</span>
+    `;
+  }
+
+  async function startLive() {
+    if (liveRunning) return;
+    const camId = document.getElementById('cam-select').value;
+    if (!camId) { toast('Selecione uma câmera antes de iniciar.', 'warn'); return; }
+    try {
+      setStatus('Iniciando processamento...', 'var(--primary)');
+      const r = await fetch(`/api/live/start?camera_id=${encodeURIComponent(camId)}`, { method:'POST' });
+      const data = await r.json();
+      if (!r.ok) { setStatus(`Erro: ${data.detail||'falha ao iniciar'}`, 'var(--danger)'); return; }
+
+      liveRunning = true;
+      document.getElementById('placeholder').style.display = 'none';
+      document.getElementById('ovl-live').classList.add('visible');
+      document.getElementById('btn-start').style.display = 'none';
+      document.getElementById('btn-stop').style.display = '';
+      document.getElementById('cam-select').disabled = true;
+      document.getElementById('fps-badge').style.display = 'block';
+      feedEl.innerHTML = '';
+      setStatus(`Processando: ${data.label}`, 'var(--success)');
+
+      uptimeStart = Date.now();
+      uptimeTimer = setInterval(() => {
+        const s = Math.floor((Date.now() - uptimeStart) / 1000);
+        const m = Math.floor(s/60);
+        document.getElementById('lv-uptime').textContent = m > 0 ? `${m}m${s%60}s` : `${s}s`;
+      }, 1000);
+
+      onSliderChange(); onSpeedConfigChange();
+
+      liveES = new EventSource('/api/live/stream');
+      liveES.onmessage = evt => {
+        try {
+          const data = JSON.parse(evt.data);
+          if (data.frame) {
+            const img = new Image();
+            img.onload = () => { liveCanvas.width = img.naturalWidth||640; liveCanvas.height = img.naturalHeight||480; liveCtx.drawImage(img, 0, 0); };
+            img.src = 'data:image/jpeg;base64,' + data.frame;
+          }
+          if (data.fps !== undefined) {
+            const fps = parseFloat(data.fps).toFixed(1);
+            const badge = document.getElementById('fps-badge');
+            badge.textContent = `${fps} FPS`;
+            badge.className = 'fps-badge ' + (data.fps > 20 ? 'fps-good' : data.fps > 10 ? 'fps-ok' : 'fps-bad');
+          }
+          document.getElementById('lv-frames').textContent   = (data.frames_processed||0).toLocaleString('pt-BR');
+          document.getElementById('lv-fps').textContent      = (data.fps||0).toFixed(1);
+          document.getElementById('lv-vehicles').textContent = (data.vehicle_count_live||0).toLocaleString('pt-BR');
+
+          updateFeedUI(data.detections);
+          updateAcademic(data);
+        } catch(e) { console.warn('[SSE] parse error:', e); }
+      };
+      liveES.addEventListener('stopped', () => { setStatus('Stream encerrado pelo servidor.', 'var(--muted)'); stopLive(false); });
+      liveES.onerror = () => { if (liveRunning) setStatus('Reconectando...', 'var(--warning)'); };
+    } catch(e) { setStatus(`Erro: ${e.message}`, 'var(--danger)'); }
+  }
+
+  async function stopLive(callApi = true) {
+    liveRunning = false;
+    if (uptimeTimer) { clearInterval(uptimeTimer); uptimeTimer = null; }
+    if (liveES) { liveES.close(); liveES = null; }
+    if (callApi) try { await fetch('/api/live/stop', { method:'POST' }); } catch(_) {}
+    document.getElementById('ovl-live').classList.remove('visible');
+    document.getElementById('btn-start').style.display = '';
+    document.getElementById('btn-stop').style.display = 'none';
+    document.getElementById('cam-select').disabled = false;
+    document.getElementById('fps-badge').style.display = 'none';
+    setStatus('Processamento parado.', 'var(--muted)');
+  }
+
+  async function onSpeedConfigChange() {
+    try {
+      await fetch('/api/live/speed', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ max_speed: parseFloat(document.getElementById('inp-max-speed').value)||60, dist_meters: parseFloat(document.getElementById('inp-dist-meters').value)||20 })});
+    } catch(e) {}
+  }
+
+  function setPreset(x1,y1,x2,y2) {
+    ['sl-x1','sl-y1','sl-x2','sl-y2'].forEach((id,i)=>{
+      document.getElementById(id).value = Math.round([x1,y1,x2,y2][i]*100);
+    });
+    sendLine(x1,y1,x2,y2);
+  }
+
+  function onSliderChange() {
+    const v = id => parseFloat(document.getElementById(id).value)/100;
+    sendLine(v('sl-x1'), v('sl-y1'), v('sl-x2'), v('sl-y2'));
+  }
+
+  async function sendLine(x1,y1,x2,y2) {
+    try { await fetch('/api/live/line', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({x1,y1,x2,y2}) }); } catch(e) {}
+  }
+
+  function toggleFullscreen() {
+    const el = document.getElementById('live-canvas');
+    if (!document.fullscreenElement) el.requestFullscreen().catch(()=>{});
+    else document.exitFullscreen();
+  }
+
+  /* ── Modal ──────────────────────────────────────────────── */
+  function openModal(src) {
+    document.getElementById('modal-img').src = src;
+    document.getElementById('img-modal').classList.add('active');
+  }
+  function closeModal() { document.getElementById('img-modal').classList.remove('active'); }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  /* ── Polling ────────────────────────────────────────────── */
+  function refresh() { fetchStats(); fetchTimeline(); fetchDetections(); }
   refresh();
   setInterval(refresh, 3000);
+  window.addEventListener('beforeunload', () => stopLive());
 </script>
 </body>
 </html>

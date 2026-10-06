@@ -54,37 +54,52 @@ def persistence_worker(detection_queue):
 
     while True:
         try:
+            # Aguarda o primeiro item
             item = detection_queue.get()
+            batch_items = [item]
 
-            frame_id = item.get("frame_id")
-            frame = item.get("frame")
-            detections = item.get("detections", [])
-            camera_id = item.get("camera_id", "unknown")
-            source_model = item.get("source_model", "unknown")
+            # Drena os itens pendentes na fila para processamento em lote
+            while not detection_queue.empty() and len(batch_items) < 50:
+                try:
+                    batch_items.append(detection_queue.get_nowait())
+                except Exception:
+                    break
 
-            if not detections:
-                continue
+            records_to_add = []
+            for payload in batch_items:
+                frame_id = payload.get("frame_id")
+                frame = payload.get("frame")
+                detections = payload.get("detections", [])
+                camera_id = payload.get("camera_id", "unknown")
+                source_model = payload.get("source_model", "unknown")
 
-            # Salva frame (ou recupera path já salvo)
-            frame_path = _get_or_save_frame(frame_id, frame) if frame_id else None
+                if not detections:
+                    continue
 
-            for det in detections:
-                record = DetectionModel(
-                    label=det.get("label", "unknown"),
-                    category=det.get("category"),
-                    confidence=det.get("confidence", 0.0),
-                    bbox=det.get("bbox", []),
-                    camera_id=camera_id,
-                    source_model=source_model,
-                    frame_path=frame_path,
-                )
-                db.add(record)
+                frame_path = _get_or_save_frame(frame_id, frame) if frame_id else None
 
-            db.commit()
+                import uuid as _uuid
+                for det in detections:
+                    records_to_add.append(
+                        DetectionModel(
+                            id=str(_uuid.uuid4()),
+                            label=det.get("label", "unknown"),
+                            category=det.get("category"),
+                            confidence=det.get("confidence", 0.0),
+                            bbox=det.get("bbox", []),
+                            camera_id=camera_id,
+                            source_model=source_model,
+                            frame_path=frame_path,
+                        )
+                    )
+
+            if records_to_add:
+                db.add_all(records_to_add)
+                db.commit()
 
             logger.debug(
-                "[PERSISTENCE] %d detecção(ões) | modelo=%s | câmera=%s",
-                len(detections), source_model, camera_id,
+                "[PERSISTENCE] Batch salvo: %d detecção(ões) em %d frame(s)",
+                len(records_to_add), len(batch_items),
             )
 
         except Exception as e:

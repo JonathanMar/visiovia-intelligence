@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Float, DateTime
+from sqlalchemy import Column, String, Float, DateTime, Boolean
 from sqlalchemy.dialects.sqlite import JSON
 from datetime import datetime
 
@@ -16,7 +16,7 @@ class DetectionModel(Base):
 
     # Detecção
     label = Column(String, nullable=False)
-    category = Column(String, nullable=True)       # vehicle / person / motorcycle / helmet_violation
+    category = Column(String, nullable=True, index=True)   # vehicle / person / motorcycle / helmet_violation
     confidence = Column(Float, nullable=False)
     bbox = Column(JSON, nullable=False)            # [x1, y1, x2, y2] normalizado [0-1]
 
@@ -26,3 +26,6 @@ class DetectionModel(Base):
 
     # Frame salvo
     frame_path = Column(String, nullable=True)     # /data/frames/YYYY-MM-DD/{frame_id}.jpg
+
+    # Validação Humana / TCC (Feedback do Usuário)
+    is_correct = Column(Boolean, nullable=True)     # True = Correto, False = Incorreto, None = Pendente

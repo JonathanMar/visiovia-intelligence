@@ -16,353 +16,121 @@
 
 ## 📋 Sobre o Projeto
 
-O **VisioVia Intelligence** é uma plataforma de monitoramento de tráfego em tempo real desenvolvida como Trabalho de Conclusão de Curso (TCC) em Ciência da Computação no **IFSULDEMINAS — Campus Muzambinho**. A plataforma combina visão computacional, modelos de deep learning e infraestrutura baseada em microsserviços para analisar automaticamente o comportamento de veículos e pedestres em ambientes controlados como câmpus universitários.
+O **VisioVia Intelligence** é uma plataforma de monitoramento de tráfego em tempo real desenvolvida como Trabalho de Conclusão de Curso (TCC) em Ciência da Computação no **IFSULDEMINAS — Campus Muzambinho**. A plataforma combina visão computacional (YOLO), rastreamento de objetos (CentroidTracker), radar virtual de velocidade e validação humana para analisar automaticamente o comportamento de veículos e pedestres em vias e rodovias.
 
-O sistema realiza inferências em tempo real a partir de câmeras IP via RTSP, persistindo as detecções localmente via SQLite e expondo uma API REST para integração com dashboards e sistemas externos.
+O sistema realiza inferências em tempo real a partir de câmeras de vídeo e fluxos RTSP, persistindo as detecções em SQLite e expondo uma interface web moderna (Dashboard Enterprise) e API REST.
 
 ---
 
 ## 🎯 Objetivos
 
-- Apoiar a gestão institucional de tráfego com geração automática de insights em tempo real
-- Detectar comportamentos de risco de forma autônoma, sem intervenção humana contínua
-- Produzir dados estruturados para embasar decisões de segurança e planejamento de infraestrutura
-- Demonstrar viabilidade de uma solução de visão computacional de baixo custo em dispositivos de borda
+- Apoiar a gestão institucional de tráfego com geração automática de insights e inferências em tempo real (Nível de Serviço, CO₂ emitido, anomalias).
+- Estimar a velocidade de veículos por meio de **Radar Virtual** baseado em linhas de contagem e rastreamento visual.
+- Coletar dados e métricas com **Validação Humana (TCC)** para calcular acurácia, precisão e revocação do modelo.
+- Demonstrar viabilidade de uma solução de visão computacional de baixo custo e alta eficiência visual para banca acadêmica e uso real.
 
 ---
 
-## 🚀 Funcionalidades
+## 🚀 Funcionalidades Principalmente Atualizadas
 
 | Categoria | Funcionalidades |
 |---|---|
-| **Detecção** | Veículos e pedestres; motociclistas; capacetes |
-| **Comportamento** | Uso de celular ao volante; mãos fora do volante; ingestão de alimentos |
-| **Motocicletas** | Monitoramento de capacete; manobras inseguras |
-| **Tráfego** | Estacionamento irregular; pedestres em área de risco |
-| **Sistema** | Alertas em tempo real; persistência de detecções; health checks |
-| **API** | Upload de imagem para inferência; controle de câmera via RTSP; endpoints REST |
+| **Detecção & YOLO** | Veículos (carros, caminhões, ônibus), motocicletas, pedestres e capacete |
+| **Radar Virtual** | Estimativa de velocidade (km/h) via linha de contagem ajustável em tempo real |
+| **Câmera ao Vivo** | Stream SSE (Server-Sent Events) com player em tempo real e overlay de métricas (FPS, resolução) |
+| **Dashboard Enterprise** | Design Dark Mode profissional, gráficos temporais (Chart.js), alertas visuais e notificações Toast |
+| **Inferência Analítica** | Cálculo do Nível de Serviço da via (LOS A-F), estimativa de CO₂ emitido (g/km) e anomalias de tráfego |
+| **Modo Banca (TCC)** | Exibição algorítmica em tempo real da fórmula de velocidade e parâmetros para defesa acadêmica |
+| **Validação Humana** | Interface de feedback (Correto/Incorreto) por detecção para cálculo de acurácia validada |
+| **Sistema & API** | Endpoints REST para métricas, histórico de detecções, snapshots/frames salvos e reset de base |
 
 ---
 
 ## 🏗️ Arquitetura
 
-O projeto é estruturado como uma plataforma de microsserviços organizada em camadas:
+O projeto é estruturado em camadas e microsserviços:
 
 ```
 vision-platform/
 ├── services/
-│   ├── inference-service/     # Serviço principal de inferência (ATIVO)
+│   ├── inference-service/     # Serviço principal de inferência e API Web (ATIVO)
 │   ├── alert-service/         # Serviço de alertas (planejado)
 │   ├── analytics-service/     # Serviço de analytics (planejado)
 │   ├── api-gateway/           # Gateway de API (planejado)
 │   └── tracking-service/      # Serviço de rastreamento (planejado)
-├── ml/
-│   ├── models/
-│   │   └── helmet/weights/    # Pesos do modelo de detecção de capacete
-│   ├── datasets/              # Datasets para treinamento
-│   └── experiments/           # Experimentos e notebooks
-├── edge/
-│   ├── camera-agent/          # Agente de câmera (planejado)
-│   └── edge-inference/        # Inferência na borda (planejado)
-├── infra/
-│   ├── docker/                # Docker Compose (dev e edge)
-│   ├── kubernetes/            # Manifests Kubernetes (planejado)
-│   └── terraform/             # IaC Terraform (planejado)
-├── shared/                    # Schemas e utilitários compartilhados (pacote Python)
-├── pipelines/                 # Pipelines de preprocessamento/pós-processamento
-├── observability/             # Logging, métricas e tracing (planejado)
-├── data/                      # Dados persistentes
-├── tests/                     # Testes automatizados
-└── deploy/                    # Scripts e configurações de deploy
+├── ml/                        # Datasets, notebooks e scripts de validação TCC
+├── infra/                     # Configurações Docker e infraestrutura
+├── shared/                    # Schemas Pydantic compartilhados
+└── data/                      # Banco SQLite (visiovia.db) e frames salvos
 ```
 
 ### Pipeline de Inferência (inference-service)
 
-O `inference-service` é o único serviço implementado. Ele opera com **4 processos paralelos** via `multiprocessing`:
+O `inference-service` opera com processos paralelos via `multiprocessing` e servidor web FastAPI:
 
 ```
-[Câmera IP / RTSP]
+[Câmera RTSP / Vídeo / Live]
        │
        ▼
-[capture_worker]  ── frame_queue (maxsize=2) ─►  [primary_worker]
-                                                      │ (YOLOv8n COCO)
-                            ┌───────────────────────────────────────┤
-                            │ (se moto detectada)   │ (todas detecções)
-                            ▼                       ▼
-                    [helmet_worker]         detection_queue
-                    (modelo custom)                 │
-                            │                       │
-                            ▼                       ▼
-                         detection_queue ───► [persistence_worker]
-                                                     │
-                                                     ▼
-                                            [SQLite / visiovia.db]
+[capture_worker] ── frame_queue ──► [primary_worker (YOLOv8 COCO + Radar)]
+                                         │
+                   ┌─────────────────────┴─────────────────────┐
+                   ▼                                           ▼
+            [helmet_worker]                            detection_queue
+            (detecção capacete)                                │
+                   │                                           ▼
+                   └───────────────────────────────► [persistence_worker]
+                                                               │
+                                                               ▼
+                                                      [SQLite / visiovia.db]
 ```
 
 ---
 
-## 🧠 Tecnologias
-
-### Core
-| Tecnologia | Uso |
-|---|---|
-| **Python 3.10+** | Linguagem principal |
-| **FastAPI** | Framework REST API |
-| **Uvicorn** | Servidor ASGI |
-| **ONNX Runtime** | Inferência otimizada de modelos de ML (CPU) |
-| **OpenCV (headless)** | Processamento de imagens e frames |
-| **NumPy** | Computação numérica e manipulação de tensores |
-
-### Infraestrutura
-| Tecnologia | Uso |
-|---|---|
-| **FFmpeg** | Captura de stream RTSP em tempo real |
-| **SQLAlchemy** | ORM e abstração de banco de dados |
-| **SQLite (WAL mode)** | Persistência local de detecções |
-| **Pydantic / pydantic-settings** | Validação de dados e configuração via `.env` |
-| **structlog** | Logging estruturado em JSON |
-| **Docker** | Containerização |
-| **Docker Compose** | Orquestração local (dev e edge) |
-
-### ML
-| Tecnologia | Uso |
-|---|---|
-| **YOLOv8** | Arquitetura base de detecção de objetos |
-| **ONNX** | Formato de modelo portável e otimizado |
-| **INT8 Quantization** | Redução de tamanho e aumento de velocidade em edge |
-
----
-
-## 📂 Estrutura do inference-service
-
-```
-inference-service/
-├── main.py                    # Entrypoint: FastAPI + 4 processos paralelos
-├── Dockerfile
-├── requirements.txt
-├── requirements-dev.txt
-├── .env                       # Variáveis de ambiente (não commitado)
-│
-├── api/
-│   ├── health.py              # /health/live e /health/ready (readiness real)
-│   └── stats.py               # /api/stats, /api/timeline, /api/detections
-│
-├── core/
-│   ├── settings.py            # Configurações via pydantic-settings
-│   └── logging.py             # Setup de logging estruturado (structlog)
-│
-├── infrastructure/
-│   ├── database/
-│   │   ├── database.py        # Engine SQLAlchemy + WAL mode + migrate
-│   │   └── models.py          # Modelo ORM: DetectionModel
-│   ├── detectors/
-│   │   ├── coco_detector.py   # Detector COCO: YOLOv8n ONNX
-│   │   └── onnx_detector.py   # Detector genérico ONNX com type hints
-│   ├── rtsp/
-│   │   └── ffmpeg_stream.py   # Captura RTSP com timeout e stop() correto
-│   └── storage/
-│       └── frame_storage.py   # Persistência de frames JPEG
-│
-├── workers/
-│   ├── capture_worker.py      # Processo 1: captura frames da câmera
-│   ├── primary_worker.py      # Processo 2: YOLOv8n COCO (veículos, pessoas, motos)
-│   ├── helmet_worker.py       # Processo 3: detector de capacete (frames com moto)
-│   └── persistence_worker.py  # Processo 4: salva frames e detecções no SQLite
-│
-└── app/
-    └── main.py                # Módulo legado — NÃO utilizado (stub documentado)
-```
-
----
-
-## ⚙️ Configuração
-
-### Variáveis de Ambiente (`.env`)
-
-| Variável | Padrão | Descrição |
-|---|---|---|
-| `RTSP_URL` | *(obrigatório)* | URL RTSP da câmera IP |
-| `CAMERA_ID` | `camera-01` | Identificador da câmera |
-| `MODEL_PATH` | `/models/yolov8n_int8.onnx` | Caminho para o modelo ONNX |
-| `INPUT_WIDTH` | `416` | Largura de entrada do modelo |
-| `INPUT_HEIGHT` | `416` | Altura de entrada do modelo |
-| `CONFIDENCE_THRESHOLD` | `0.5` | Limiar de confiança para detecções |
-| `TARGET_FPS` | `5` | FPS alvo para captura via FFmpeg |
-| `FRAME_SKIP` | `2` | Frames a pular entre inferências |
-| `MAX_QUEUE_SIZE` | `1` | Tamanho máximo da fila de frames |
-| `SQLITE_PATH` | `/data/visiovia.db` | Caminho para o banco SQLite |
-| `LOG_LEVEL` | `INFO` | Nível de log |
-| `ENABLE_DEBUG` | `false` | Ativar modo debug |
-
-Crie o arquivo `.env` a partir do template:
-
-```bash
-cd vision-platform/services/inference-service
-cp .env.example .env
-# Edite .env com suas credenciais RTSP e configurações
-```
-
-> **⚠️ Segurança:** O arquivo `.env` está no `.gitignore` e **nunca deve ser commitado**.
-
----
-
-## 🐳 Como Executar
+## ⚙️ Como Executar
 
 ### Pré-requisitos
 
-- Docker 24+
-- Docker Compose v2+
-- Um modelo ONNX exportado (ex: `yolov8n_int8.onnx`)
-- Acesso a uma câmera IP com stream RTSP
+- Python 3.10+
+- FFmpeg (opcional, para streams RTSP/vídeo)
+- Dependências instaladas no ambiente virtual (`.venv`)
 
-### 1. Ambiente de Desenvolvimento (apenas banco de dados)
+### Execução Rápida do Dashboard
 
-```bash
-cd vision-platform/infra/docker
-docker compose -f docker-compose.dev.yml up -d
-```
-
-Isso inicializa um container PostgreSQL para uso em ambiente de desenvolvimento.
-
-### 2. Deploy no Edge (inference-service completo)
+Você pode iniciar o dashboard completo com o script utilitário:
 
 ```bash
-cd vision-platform/infra/docker
-
-# Coloque o modelo ONNX em:
-# vision-platform/infra/docker/models/yolov8n_int8.onnx
-
-docker compose -f docker-compose.edge.yml up --build
+./run_dashboard.sh
 ```
 
-O serviço ficará disponível em `http://localhost:8000`.
-
-### 3. Execução local (sem Docker)
-
-```bash
-cd vision-platform/services/inference-service
-
-# Criar e ativar ambiente virtual
-python -m venv env
-source env/bin/activate
-
-# Instalar o pacote compartilhado
-pip install -e ../../shared
-
-# Instalar dependências do serviço
-pip install -r requirements.txt
-
-# Configurar variáveis de ambiente
-cp .env.example .env  # edite com suas configurações
-
-# Executar
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
-```
+Acesse no seu navegador: **`http://localhost:8000`**
 
 ---
 
-## 🔌 API Reference
-
-### Health Checks
+## 🔌 Principais Endpoints da API
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `GET` | `/health/live` | Liveness probe — verifica se o serviço está vivo |
-| `GET` | `/health/ready` | Readiness probe — verifica se o serviço está pronto |
-
-### Endpoints Ativos
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| `GET` | `/health/live` | Liveness probe — verifica se o processo está vivo |
-| `GET` | `/health/ready` | Readiness probe — verifica banco de dados e modelos ONNX |
-| `GET` | `/api/stats` | Métricas gerais para o dashboard |
-| `GET` | `/api/timeline` | Detecções agrupadas por hora (param: `hours`, default 24) |
-| `GET` | `/api/detections` | Últimas detecções com filtro por categoria |
-| `GET` | `/api/frames/{id}` | Retorna frame JPEG de uma detecção |
-| `GET` | `/` | Dashboard web (arquivo `static/index.html`) |
-
-### Documentação Interativa
-
-Com o serviço em execução, acesse:
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+| `GET` | `/` | Dashboard Web interativo |
+| `GET` | `/api/stats` | Estatísticas consolidadas, categorias, acurácia TCC e resumo |
+| `GET` | `/api/timeline` | Histórico de detecções agrupadas por hora (últimas 24h) |
+| `GET` | `/api/detections` | Lista paginada de detecções com filtros por categoria |
+| `POST` | `/api/detections/{id}/feedback` | Registra validação humana (correto/incorreto) para TCC |
+| `GET` | `/api/frames/{id}` | Retorna a imagem do frame salvo da detecção |
+| `POST` | `/api/live/start` | Inicia o processamento ao vivo da câmera informada |
+| `POST` | `/api/live/stop` | Interrompe o processamento ao vivo |
+| `GET` | `/api/live/stream` | Endpoint SSE (Server-Sent Events) para transmissão do vídeo e métricas |
+| `POST` | `/api/live/line` | Atualiza coordenadas da linha virtual de contagem e radar |
+| `POST` | `/api/live/speed` | Atualiza parâmetros de velocidade (V-Máx e Distância da pista) |
+| `POST` | `/api/reset` | Limpa todas as detecções do banco de dados para nova demonstração |
 
 ---
 
-## 🗄️ Modelo de Dados
-
-### Tabela `detections` (SQLite)
-
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | `UUID` (PK) | Identificador único da detecção |
-| `timestamp` | `DateTime` | Data e hora da detecção (UTC) |
-| `label` | `String` | Classe detectada (ex: `no_helmet`) |
-| `confidence` | `Float` | Confiança do modelo (0.0 — 1.0) |
-| `bbox` | `JSON` | Bounding box `[x1, y1, x2, y2]` |
-| `camera_id` | `String` | Identificador da câmera de origem |
-
----
-
-## 📦 Pacote Compartilhado (`shared`)
-
-O módulo `shared` é um pacote Python instalável que expõe schemas Pydantic reutilizáveis entre serviços:
-
-```python
-from shared.schemas.prediction_response import PredictionResponse
-from shared.schemas.detection import Detection
-```
-
-Para instalar em modo editável:
-```bash
-pip install -e vision-platform/shared
-```
-
----
-
-## ⚠️ Estado Atual e Limitações
-
-> Este projeto está em desenvolvimento ativo. Os itens abaixo são limitações conhecidas:
-
-1. **Classes do modelo** — O mapeamento de índice de classe para rótulo em `inference_worker.py` (`CLASS_NAMES`) deve ser ajustado para refletir as classes do modelo ONNX utilizado.
-2. **`app/main.py` legado** — O módulo `app/main.py` contém rotas legadas que dependem de módulos (`app.services`, `app.repositories`, `app.infra`) ainda não migrados para a nova estrutura. Essas rotas existem para compatibilidade e não são parte do pipeline principal.
-3. **Serviços planejados** — `alert-service`, `analytics-service`, `api-gateway` e `tracking-service` estão como scaffolds vazios (apenas `.gitkeep`), aguardando implementação.
-
----
-
-## 🗺️ Roadmap
-
-- [x] Serviço de inferência com pipeline multiprocessing
-- [x] Captura de stream RTSP via FFmpeg
-- [x] Detector ONNX com pré-processamento
-- [x] Persistência em SQLite com WAL mode
-- [x] API REST com FastAPI + health checks
-- [x] Containerização com Docker e Docker Compose
-- [ ] Integração completa do `persistence_worker` com os resultados reais
-- [ ] Implementação do `alert-service` (notificações em tempo real)
-- [ ] Implementação do `analytics-service` (dashboard e agregações)
-- [ ] Implementação do `api-gateway`
-- [ ] Implementação do `tracking-service` (rastreamento multi-objeto)
-- [ ] Testes automatizados (unitários e de integração)
-- [ ] Pipelines de preprocessamento e pós-processamento
-- [ ] Configurações de observabilidade (métricas, tracing)
-- [ ] Suporte a múltiplas câmeras simultâneas
-- [ ] Exportação de modelos treinados para ONNX INT8
-
----
-
-## 🏫 Contexto Acadêmico
+## 🏫 Contexto Acadêmico (TCC)
 
 Desenvolvido como **Trabalho de Conclusão de Curso** em Ciência da Computação no **IFSULDEMINAS — Campus Muzambinho**.
 
-O projeto tem como objetivo demonstrar a viabilidade de uma solução completa de visão computacional aplicada à segurança de tráfego em ambientes institucionais, utilizando tecnologias de código aberto e hardware de baixo custo.
-
----
-
-## ⚖️ Disclaimer
-
-Este projeto é destinado a fins **acadêmicos e de pesquisa**. O uso em ambientes de produção requer revisão de segurança, adequação à LGPD (Lei Geral de Proteção de Dados) e conformidade com regulamentações locais de videomonitoramento.
+O sistema foi desenhado para validação científica, contando com métricas quantitativas de acurácia via feedback humano, visualização pedagógica da fórmula de radar virtual no **Modo Banca**, e inferência de impacto de tráfego.
 
 ---
 

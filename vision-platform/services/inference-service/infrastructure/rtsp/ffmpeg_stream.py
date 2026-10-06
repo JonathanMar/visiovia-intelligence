@@ -38,6 +38,10 @@ class FFmpegRTSPStream:
         ]
 
         logger.info("[RTSP] Iniciando stream: %s", settings.RTSP_URL)
+        if settings.RTSP_URL == "rtsp://dummy":
+            logger.info("[RTSP] Utilizando stream de MOCK (dummy mode).")
+            self.process = None
+            return
 
         self.process = subprocess.Popen(
             command,
@@ -51,6 +55,16 @@ class FFmpegRTSPStream:
         Lê um frame do stream. Lança RuntimeError se o pipe fechar,
         o tamanho do frame for inválido ou o timeout de leitura for atingido.
         """
+        if settings.RTSP_URL == "rtsp://dummy":
+            import time
+            from api.live import _make_synthetic_frame
+            time.sleep(1.0 / settings.TARGET_FPS)
+            # Retorna um frame aleatório animado com a resolução da câmera principal
+            import cv2
+            idx = int(time.time() * settings.TARGET_FPS) % 1000
+            frame = _make_synthetic_frame(idx)
+            return cv2.resize(frame, (self.width, self.height))
+
         if self.process is None or self.process.stdout is None:
             raise RuntimeError("[RTSP] Stream não iniciado.")
 

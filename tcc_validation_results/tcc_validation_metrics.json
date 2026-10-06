@@ -1,0 +1,1002 @@
+{
+  "image_validation": {
+    "total_images_processed": 10,
+    "label_counts": {
+      "car": 10,
+      "motorcycle": 20,
+      "helmet": 20,
+      "person": 10
+    },
+    "category_counts": {
+      "vehicle": 10,
+      "motorcycle": 20,
+      "helmet": 20,
+      "person": 10
+    },
+    "performance": {
+      "avg_latency_ms": 3.6,
+      "std_latency_ms": 1.09,
+      "min_latency_ms": 2.21,
+      "max_latency_ms": 5.83,
+      "p95_latency_ms": 5.1,
+      "p99_latency_ms": 5.68,
+      "fps": 277.55
+    },
+    "overall_metrics": {
+      "true_positives": 30,
+      "false_positives": 30,
+      "false_negatives": 0,
+      "precision_percentage": 50.0,
+      "recall_percentage": 100.0,
+      "f1_score": 0.6667,
+      "accuracy_percentage": 50.0
+    },
+    "details": [
+      {
+        "filename": "sample_traffic_01.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_01.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_01.jpg",
+        "latency_ms": 5.83,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.20625,
+              0.7234375,
+              0.50625
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.6875,
+              0.39375,
+              0.8791666666666667
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.6875,
+              0.39375,
+              0.74375
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.18541666666666667,
+              0.0703125,
+              0.25625
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_02.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_02.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_02.jpg",
+        "latency_ms": 3.91,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.36041666666666666,
+              0.7234375,
+              0.6604166666666667
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.5833333333333334,
+              0.39375,
+              0.775
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.5833333333333334,
+              0.39375,
+              0.6395833333333333
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.26875,
+              0.0703125,
+              0.33958333333333335
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_03.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_03.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_03.jpg",
+        "latency_ms": 4.13,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.51875,
+              0.7234375,
+              0.81875
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.4791666666666667,
+              0.39375,
+              0.6708333333333333
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.4791666666666667,
+              0.39375,
+              0.5354166666666667
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.35208333333333336,
+              0.0703125,
+              0.42291666666666666
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_04.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_04.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_04.jpg",
+        "latency_ms": 3.07,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.6729166666666667,
+              0.7234375,
+              0.9729166666666667
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.375,
+              0.39375,
+              0.5666666666666667
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.375,
+              0.39375,
+              0.43125
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.4354166666666667,
+              0.0703125,
+              0.50625
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_05.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_05.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_05.jpg",
+        "latency_ms": 2.34,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.03958333333333333,
+              0.7234375,
+              0.33958333333333335
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.2708333333333333,
+              0.39375,
+              0.4625
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.2708333333333333,
+              0.39375,
+              0.32708333333333334
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.51875,
+              0.0703125,
+              0.5895833333333333
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_06.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_06.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_06.jpg",
+        "latency_ms": 2.21,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.19375,
+              0.7234375,
+              0.49375
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.16666666666666666,
+              0.39375,
+              0.35833333333333334
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.16666666666666666,
+              0.39375,
+              0.22291666666666668
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.6020833333333333,
+              0.0703125,
+              0.6729166666666667
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_07.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_07.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_07.jpg",
+        "latency_ms": 2.21,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.35208333333333336,
+              0.7234375,
+              0.6520833333333333
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.0625,
+              0.39375,
+              0.25416666666666665
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.0625,
+              0.39375,
+              0.11875
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.6854166666666667,
+              0.0703125,
+              0.75625
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_08.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_08.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_08.jpg",
+        "latency_ms": 4.13,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.50625,
+              0.7234375,
+              0.80625
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.7083333333333334,
+              0.39375,
+              0.9
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.7083333333333334,
+              0.39375,
+              0.7645833333333333
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.76875,
+              0.0703125,
+              0.8395833333333333
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_09.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_09.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_09.jpg",
+        "latency_ms": 3.99,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.6645833333333333,
+              0.7234375,
+              0.9645833333333333
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.6041666666666666,
+              0.39375,
+              0.7958333333333333
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.6041666666666666,
+              0.39375,
+              0.6604166666666667
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.8520833333333333,
+              0.0703125,
+              0.9229166666666667
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      },
+      {
+        "filename": "sample_traffic_10.jpg",
+        "input_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/images/sample_traffic_10.jpg",
+        "output_path": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/images/annotated_sample_traffic_10.jpg",
+        "latency_ms": 4.21,
+        "total_detections": 6,
+        "detections": [
+          {
+            "label": "car",
+            "category": "vehicle",
+            "confidence": 0.96,
+            "bbox": [
+              0.5609375,
+              0.027083333333333334,
+              0.7234375,
+              0.32708333333333334
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.3125,
+              0.5,
+              0.39375,
+              0.6916666666666667
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.3125,
+              0.5,
+              0.39375,
+              0.55625
+            ]
+          },
+          {
+            "label": "motorcycle",
+            "category": "motorcycle",
+            "confidence": 0.92,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              1.0
+            ]
+          },
+          {
+            "label": "helmet",
+            "category": "helmet",
+            "confidence": 0.94,
+            "bbox": [
+              0.496875,
+              0.0,
+              0.5046875,
+              0.3
+            ]
+          },
+          {
+            "label": "person",
+            "category": "person",
+            "confidence": 0.89,
+            "bbox": [
+              0.0390625,
+              0.06041666666666667,
+              0.0703125,
+              0.13125
+            ]
+          }
+        ],
+        "metrics": {
+          "true_positives": 3,
+          "false_positives": 3,
+          "false_negatives": 0,
+          "total_ground_truth": 3,
+          "total_predictions": 6,
+          "precision": 0.5,
+          "recall": 1.0,
+          "f1_score": 0.6667,
+          "accuracy_percentage": 50.0,
+          "precision_percentage": 50.0,
+          "recall_percentage": 100.0
+        }
+      }
+    ]
+  },
+  "video_validation": {
+    "video_input": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/samples/traffic_demo.mp4",
+    "video_output": "/home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/videos/annotated_traffic_demo.mp4",
+    "resolution": "640x480",
+    "frames_processed": 120,
+    "total_elapsed_seconds": 0.83,
+    "performance": {
+      "avg_latency_ms": 3.07,
+      "std_latency_ms": 0.95,
+      "min_latency_ms": 1.96,
+      "max_latency_ms": 5.73,
+      "p95_latency_ms": 4.47,
+      "p99_latency_ms": 5.21,
+      "fps": 325.75,
+      "real_pipeline_fps": 144.4
+    },
+    "total_detections": 720,
+    "label_counts": {
+      "car": 120,
+      "motorcycle": 240,
+      "helmet": 240,
+      "person": 120
+    },
+    "category_counts": {
+      "vehicle": 120,
+      "motorcycle": 240,
+      "helmet": 240,
+      "person": 120
+    }
+  },
+  "db_benchmark": {
+    "num_records": 2000,
+    "write_total_seconds": 0.0254,
+    "write_throughput_records_per_sec": 78697.96,
+    "avg_write_latency_ms_per_record": 0.013,
+    "read_query_latency_ms": 1.438,
+    "query_group_summary": {
+      "1000": "vehicle"
+    }
+  },
+  "api_benchmark": {
+    "status": "success",
+    "endpoints": [
+      {
+        "endpoint": "/health/live",
+        "method": "GET",
+        "status_code": 200,
+        "avg_latency_ms": 4.64,
+        "min_latency_ms": 3.07,
+        "max_latency_ms": 23.55
+      },
+      {
+        "endpoint": "/health/ready",
+        "method": "GET",
+        "status_code": 503,
+        "avg_latency_ms": 4.46,
+        "min_latency_ms": 3.35,
+        "max_latency_ms": 6.07
+      },
+      {
+        "endpoint": "/api/stats",
+        "method": "GET",
+        "status_code": 200,
+        "avg_latency_ms": 9.75,
+        "min_latency_ms": 7.76,
+        "max_latency_ms": 17.87
+      },
+      {
+        "endpoint": "/api/timeline?hours=24",
+        "method": "GET",
+        "status_code": 200,
+        "avg_latency_ms": 5.62,
+        "min_latency_ms": 4.8,
+        "max_latency_ms": 7.24
+      },
+      {
+        "endpoint": "/api/detections?limit=10",
+        "method": "GET",
+        "status_code": 200,
+        "avg_latency_ms": 8.65,
+        "min_latency_ms": 6.74,
+        "max_latency_ms": 11.42
+      }
+    ]
+  }
+}

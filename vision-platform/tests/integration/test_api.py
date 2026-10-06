@@ -21,10 +21,14 @@ sys.path.insert(
     os.path.join(os.path.dirname(__file__), "../../services/inference-service"),
 )
 
-os.environ.setdefault("RTSP_URL", "rtsp://test:test@localhost/stream")
+os.environ["RTSP_URL"] = "rtsp://test:test@localhost/stream"
+os.environ["SQLITE_PATH"] = "/tmp/visiovia_test_api.db"
 
 # Importa o app sem o lifespan completo (workers não são iniciados pelo TestClient)
 from main import app  # noqa: E402
+from infrastructure.database.database import engine, Base, migrate_database
+Base.metadata.create_all(bind=engine)
+migrate_database()
 
 client = TestClient(app, raise_server_exceptions=False)
 
@@ -162,3 +166,40 @@ class TestDetectionsEndpoint:
         """limit=0 deve retornar 422."""
         response = client.get("/api/detections?limit=0")
         assert response.status_code == 422
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Testes: /api/detections/{id}/feedback (Validação Humana / TCC)
+# ──────────────────────────────────────────────────────────────────────────────
+
+class TestFeedbackEndpoint:
+
+    def test_feedback_retorna_404_se_nao_existe(self):
+        response = client.post("/api/detections/id_inexistente/feedback", json={"is_correct": True})
+        assert response.status_code == 404
+
+    def test_feedback_atualiza_status_de_acerto(self):
+        # Insere uma detecção de teste
+        from infrastructure.database.database import SessionLocal
+        from infrastructure.database.models import DetectionModel
+
+        db = SessionLocal()
+        det = DetectionModel(
+            label="car", category="vehicle", confidence=0.9, bbox=[0.1, 0.1, 0.5, 0.5], camera_id="cam1"
+        )
+        db.add(det)
+        db.commit()
+        det_id = det.id
+        db.close()
+
+        # Envia feedback positivo
+        r = client.post(f"/api/detections/{det_id}/feedback", json={"is_correct": True})
+        assert r.status_code == 200
+        assert r.json()["is_correct"] is True
+
+        # Verifica estatísticas de acurácia
+        r_stats = client.get("/api/stats")
+        assert r_stats.status_code == 200
+        val = r_stats.json()["validation"]
+        assert val["correct_count"] >= 1
+        assert val["accuracy_percentage"] is not None

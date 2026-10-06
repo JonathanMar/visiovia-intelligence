@@ -1,0 +1,812 @@
+"""
+Endpoints de processamento de câmera ao vivo para o dashboard.
+
+Fluxo:
+  POST /api/live/start          → inicia processamento de uma URL de câmera (RTSP ou HTTP-HLS/MJPEG público)
+  POST /api/live/stop           → para o processamento
+  GET  /api/live/status         → retorna estado atual e métricas
+  GET  /api/live/stream         → SSE com frames anotados em base64 + lista de detecções JSON
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import logging
+import time
+import threading
+import uuid as _uuid
+from typing import AsyncGenerator, Optional
+
+import cv2
+import numpy as np
+from fastapi import APIRouter, BackgroundTasks
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from infrastructure.database.database import SessionLocal
+from infrastructure.database.models import DetectionModel
+from infrastructure.storage.frame_storage import save_frame, generate_frame_id
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/live")
+
+# ── Câmeras públicas de tráfego pré-configuradas ────────────────────────────
+# Fontes HTTP com baixa latência e sem autenticação.
+# Nota: streams RTSP de câmeras públicas reais precisam de ffmpeg instalado.
+# Aqui usamos fontes abertas que funcionam via OpenCV VideoCapture diretamente.
+PUBLIC_CAMERAS = {
+    "br101_itajai": {
+        "label": "BR-101 SUL - Itajaí (Real)",
+        "url": "youtube:NwbOe1Mb__M",
+        "description": "Câmera ao vivo da rodovia BR-101 (Viaduto Reinaldo Schmithausen)",
+    },
+    "br101_saojose": {
+        "label": "BR-101 KM 210 - São José (Real)",
+        "url": "youtube:5T4VVezfafo",
+        "description": "Câmera ao vivo BR-101 Km 210 Sentido Sul",
+    },
+    "tamoios_sp": {
+        "label": "Chegada Rod. Tamoios (Real)",
+        "url": "youtube:KxHrK0fnXdo",
+        "description": "Trevo do Indaiá - Chegada da Rodovia dos Tamoios, SP",
+    },
+    "demo_synthetic": {
+        "label": "Câmera Sintética (Demo TCC)",
+        "url": "synthetic",
+        "description": "Gera frames de tráfego sintético",
+    },
+}
+
+from pydantic import BaseModel
+
+class LineConfigRequest(BaseModel):
+    x1: float = 0.0
+    y1: float = 0.5
+    x2: float = 1.0
+    y2: float = 0.5
+
+
+# ── Estado global da sessão ao vivo ──────────────────────────────────────────
+_live_state: dict = {
+    "running": False,
+    "camera_id": None,
+    "camera_label": None,
+    "url": None,
+    "thread": None,
+    "started_at": None,
+    "frames_processed": 0,
+    "total_detections_live": 0,
+    "vehicle_count_live": 0,
+    "resolution": "640x480",
+    "line_coords": [0.0, 0.5, 1.0, 0.5],  # [x1, y1, x2, y2] normalizados [0-1]
+    "max_speed": 60.0,                    # limite de velocidade em km/h
+    "dist_meters": 20.0,                  # calibração física em metros (altura da tela)
+    "fps": 0.0,
+    "last_frame_b64": None,        # JPEG base64 do último frame anotado
+    "last_detections": [],          # lista de dicts das últimas detecções
+    "error": None,
+}
+
+_state_lock = threading.Lock()
+
+
+def _get_detector():
+    """Tenta carregar o COCODetector real; usa o adaptador de demo se os modelos não existem."""
+    try:
+        import sys, os
+        service_dir = os.path.dirname(os.path.abspath(__file__))
+        if service_dir not in sys.path:
+            sys.path.insert(0, service_dir)
+        from infrastructure.detectors.coco_detector import COCODetector
+        return COCODetector()
+    except Exception as e:
+        logger.warning("[LIVE] Detector real indisponível (%s). Usando adaptador demo.", e)
+        return None
+
+
+def _ccw(A: tuple[int, int], B: tuple[int, int], C: tuple[int, int]) -> bool:
+    """Verifica se três pontos estão ordenados no sentido anti-horário (Counter-Clockwise)."""
+    return (C[1] - A[1]) * (B[0] - A[0]) > (B[1] - A[1]) * (C[0] - A[0])
+
+
+def _line_segments_intersect(P1: tuple[int, int], P2: tuple[int, int], Q1: tuple[int, int], Q2: tuple[int, int]) -> bool:
+    """
+    Verifica se o segmento de reta P1->P2 (Linha de Contagem) cruza com Q1->Q2 (Trajetória do Veículo).
+    Funciona para QUALQUER ângulo ou orientação da linha (horizontal, vertical, diagonal ou inclinada).
+    """
+    return (_ccw(P1, Q1, Q2) != _ccw(P2, Q1, Q2)) and (_ccw(P1, P2, Q1) != _ccw(P1, P2, Q2))
+
+
+class SpeedConfigRequest(BaseModel):
+    max_speed: float = 60.0    # limite em km/h
+    dist_meters: float = 20.0  # distância física equivalente à altura da tela (m)
+
+
+class CentroidTracker:
+    """
+    Rastreador de Centróides com Radar Virtual (Medição de Velocidade) e Linha Angulada.
+    Estima velocidade em km/h e identifica infrações de excesso de velocidade.
+    """
+
+    def __init__(self, max_disappeared: int = 15, max_distance: int = 90):
+        self.next_object_id = 1
+        self.objects: dict[int, tuple[int, int]] = {}           # id -> (cx, cy)
+        self.timestamps: dict[int, float] = {}                   # id -> timestamp (s)
+        self.speeds: dict[int, float] = {}                       # id -> velocidade estimada (km/h)
+        self.categories: dict[int, str] = {}                     # id -> category
+        self.disappeared: dict[int, int] = {}                    # id -> frames desaparecido
+        self.counted_ids: set[int] = set()                       # ids já contados ao cruzar a linha
+        self.max_disappeared = max_disappeared
+        self.max_distance = max_distance
+        self.unique_vehicle_count = 0
+        self.last_cross_event_time = 0
+
+    def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, dist_meters: float = 20.0) -> list[dict]:
+        """
+        Atualiza rastreamento, calcula velocidade em km/h e verifica cruzamento da linha.
+        """
+        now = time.time()
+        lx1, ly1, lx2, ly2 = line_coords
+        P1 = (int(lx1 * frame_w), int(ly1 * frame_h))
+        P2 = (int(lx2 * frame_w), int(ly2 * frame_h))
+
+        input_centroids = []
+        input_dets = []
+        for det in detections:
+            bbox = det.get("bbox", [0, 0, 1, 1])
+            x1, y1 = int(bbox[0] * frame_w), int(bbox[1] * frame_h)
+            x2, y2 = int(bbox[2] * frame_w), int(bbox[3] * frame_h)
+            cx = (x1 + x2) // 2
+            cy = (y1 + y2) // 2
+            input_centroids.append((cx, cy))
+            input_dets.append(det)
+
+        # Se não houver detecções no frame atual
+        if len(input_centroids) == 0:
+            for obj_id in list(self.objects.keys()):
+                self.disappeared[obj_id] += 1
+                if self.disappeared[obj_id] > self.max_disappeared:
+                    self.objects.pop(obj_id, None)
+                    self.timestamps.pop(obj_id, None)
+                    self.speeds.pop(obj_id, None)
+                    self.categories.pop(obj_id, None)
+                    self.disappeared.pop(obj_id, None)
+            return input_dets
+
+        # Se não há objetos rastreados no momento
+        if len(self.objects) == 0:
+            for i, (cx, cy) in enumerate(input_centroids):
+                obj_id = self.next_object_id
+                self.objects[obj_id] = (cx, cy)
+                self.timestamps[obj_id] = now
+                self.speeds[obj_id] = 0.0
+                self.categories[obj_id] = input_dets[i].get("category", "other")
+                self.disappeared[obj_id] = 0
+                self.next_object_id += 1
+                input_dets[i]["track_id"] = obj_id
+                input_dets[i]["speed_kmh"] = 0.0
+            return input_dets
+
+        object_ids = list(self.objects.keys())
+        object_centroids = list(self.objects.values())
+
+        # Matriz de Distâncias Euclidianas
+        D = np.zeros((len(object_centroids), len(input_centroids)), dtype=np.float32)
+        for i, (ox, oy) in enumerate(object_centroids):
+            for j, (cx, cy) in enumerate(input_centroids):
+                D[i, j] = np.hypot(ox - cx, oy - cy)
+
+        rows = D.min(axis=1).argsort()
+        cols = D.argmin(axis=1)[rows]
+
+        used_rows = set()
+        used_cols = set()
+
+        for (row, col) in zip(rows, cols):
+            if row in used_rows or col in used_cols:
+                continue
+
+            if D[row, col] > self.max_distance:
+                continue
+
+            obj_id = object_ids[row]
+            prev_pt = self.objects[obj_id]
+            prev_time = self.timestamps.get(obj_id, now - 0.1)
+            curr_pt = input_centroids[col]
+
+            # ── Estimação de Velocidade (Radar Virtual) ──
+            dt = max(0.001, now - prev_time)
+            pixel_dist = np.hypot(curr_pt[0] - prev_pt[0], curr_pt[1] - prev_pt[1])
+            meters_dist = pixel_dist * (dist_meters / float(frame_h))
+            speed_ms = meters_dist / dt
+            calc_speed_kmh = speed_ms * 3.6
+
+            # Suavização com Média Móvel Exponencial (EMA)
+            prev_speed = self.speeds.get(obj_id, calc_speed_kmh)
+            speed_kmh = round(0.4 * calc_speed_kmh + 0.6 * prev_speed, 1)
+
+            # Filtra ruídos extremos de tracking
+            speed_kmh = min(speed_kmh, 180.0)
+            self.speeds[obj_id] = speed_kmh
+            self.objects[obj_id] = curr_pt
+            self.timestamps[obj_id] = now
+            self.categories[obj_id] = input_dets[col].get("category", "other")
+            self.disappeared[obj_id] = 0
+
+            input_dets[col]["track_id"] = obj_id
+            input_dets[col]["speed_kmh"] = speed_kmh
+
+            # Checa Infração de Velocidade
+            cat = input_dets[col].get("category")
+            if cat in ("vehicle", "motorcycle") and speed_kmh > max_speed:
+                input_dets[col]["is_speed_violation"] = True
+                input_dets[col]["category"] = "speed_violation"
+                orig_label = input_dets[col].get("label", "vehicle")
+                input_dets[col]["label"] = f"{orig_label} [EXCESSO {speed_kmh:.0f}km/h]"
+
+            # ── Verificação de Cruzamento da Linha Angulada ──
+            if cat in ("vehicle", "motorcycle", "speed_violation") and obj_id not in self.counted_ids:
+                if _line_segments_intersect(P1, P2, prev_pt, curr_pt):
+                    self.counted_ids.add(obj_id)
+                    self.unique_vehicle_count += 1
+                    self.last_cross_event_time = now
+                    input_dets[col]["just_crossed"] = True
+                    logger.info(f"[RADAR] 🚗 Veículo #{obj_id} a {speed_kmh}km/h cruzou o gatilho! Total único: {self.unique_vehicle_count}")
+
+            used_rows.add(row)
+            used_cols.add(col)
+
+        # Trata objetos que sumiram
+        unused_rows = set(range(0, len(object_centroids))) - used_rows
+        for row in unused_rows:
+            obj_id = object_ids[row]
+            self.disappeared[obj_id] += 1
+            if self.disappeared[obj_id] > self.max_disappeared:
+                self.objects.pop(obj_id, None)
+                self.timestamps.pop(obj_id, None)
+                self.speeds.pop(obj_id, None)
+                self.categories.pop(obj_id, None)
+                self.disappeared.pop(obj_id, None)
+
+        # Registra novos objetos
+        unused_cols = set(range(0, len(input_centroids))) - used_cols
+        for col in unused_cols:
+            (cx, cy) = input_centroids[col]
+            obj_id = self.next_object_id
+            self.objects[obj_id] = (cx, cy)
+            self.timestamps[obj_id] = now
+            self.speeds[obj_id] = 0.0
+            self.categories[obj_id] = input_dets[col].get("category", "other")
+            self.disappeared[obj_id] = 0
+            self.next_object_id += 1
+            input_dets[col]["track_id"] = obj_id
+            input_dets[col]["speed_kmh"] = 0.0
+
+        return input_dets
+
+
+def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optional[CentroidTracker] = None, line_coords: Optional[list[float]] = None) -> np.ndarray:
+    """Desenha bounding boxes, IDs rastreados e a Linha de Contagem Virtuais Personalizada."""
+    h, w = frame.shape[:2]
+
+    coords = line_coords or [0.0, 0.5, 1.0, 0.5]
+    P1 = (int(coords[0] * w), int(coords[1] * h))
+    P2 = (int(coords[2] * w), int(coords[3] * h))
+
+    # Desenha Linha Virtual de Contagem
+    just_crossed = tracker and (time.time() - tracker.last_cross_event_time < 0.8)
+    line_color = (0, 255, 0) if just_crossed else (255, 212, 0)  # Verde se cruzou, senão Ciano
+    line_thickness = 3 if just_crossed else 2
+
+    cv2.line(frame, P1, P2, line_color, line_thickness)
+    cv2.circle(frame, P1, 5, line_color, -1)
+    cv2.circle(frame, P2, 5, line_color, -1)
+
+    # Texto alinhado ao meio da linha
+    mid_x = (P1[0] + P2[0]) // 2
+    mid_y = (P1[1] + P2[1]) // 2
+    line_text = f"GATILHO  |  CONTAGEM: {tracker.unique_vehicle_count if tracker else 0}"
+    cv2.putText(frame, line_text, (max(10, mid_x - 80), max(20, mid_y - 8)),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.45, line_color, 1, cv2.LINE_AA)
+
+    # Categorias de infração → destaque vermelho
+    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet"}
+
+    COLOR_MAP = {
+        "vehicle":          (255, 140,   0),   # laranja
+        "person":           (  0, 200,  80),   # verde
+        "motorcycle":       (  0, 165, 255),   # azul-claro
+        "helmet":           ( 50, 100, 255),   # azul
+        "helmet_violation": (  0,   0, 230),   # vermelho-escuro
+        "no_helmet":        (  0,   0, 230),
+        "speed_violation":  (  0,   0, 255),   # vermelho puro
+        "other":            (160, 160, 160),
+    }
+
+    # Cor pulsante para infrações (alterna entre vermelho vivo e amarelo)
+    pulse = int(time.time() * 4) % 2 == 0
+    VIOLATION_COLOR     = (0,  30, 255) if pulse else (0, 200, 255)   # BGR: vermelho / amarelo
+    VIOLATION_BG_COLOR  = (0,  20, 180) if pulse else (0, 140, 200)
+
+    for det in detections:
+        label    = det.get("label", "?")
+        category = det.get("category", "other")
+        conf     = det.get("confidence", 0.0)
+        bbox     = det.get("bbox", [0, 0, 1, 1])
+        track_id = det.get("track_id")
+        is_viol  = (
+            category in VIOLATION_CATEGORIES
+            or det.get("is_speed_violation")
+            or det.get("helmet_violation")
+        )
+
+        x1 = int(bbox[0] * w)
+        y1 = int(bbox[1] * h)
+        x2 = int(bbox[2] * w)
+        y2 = int(bbox[3] * h)
+        cx = (x1 + x2) // 2
+        cy = (y1 + y2) // 2
+
+        if is_viol:
+            # ── Destaque de infração: borda dupla vermelha pulsante ──────────
+            box_color = VIOLATION_COLOR
+            # Sombra externa (caixa maior)
+            cv2.rectangle(frame, (x1 - 3, y1 - 3), (x2 + 3, y2 + 3), VIOLATION_BG_COLOR, 2)
+            # Borda principal grossa
+            cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 3)
+            # Badge ⚠ no canto superior direito da caixa
+            warn_x = max(x1, x2 - 22)
+            warn_y = max(0,  y1 -  2)
+            cv2.rectangle(frame, (warn_x, warn_y), (warn_x + 22, warn_y + 18), box_color, -1)
+            cv2.putText(frame, "!", (warn_x + 7, warn_y + 14),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
+            # Centróide vermelho maior
+            cv2.circle(frame, (cx, cy), 6, box_color, -1)
+        else:
+            box_color = COLOR_MAP.get(category, (160, 160, 160))
+            cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 2)
+            cv2.circle(frame, (cx, cy), 4, (0, 0, 255), -1)
+
+        id_str    = f" #{track_id}" if track_id is not None else ""
+        speed_val = det.get("speed_kmh", 0)
+        speed_str = f" {speed_val:.0f}km/h" if speed_val > 1 else ""
+        text = f"{label}{id_str}{speed_str} {conf*100:.0f}%"
+        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.46, 1)
+        lbl_y1 = max(0, y1 - th - 6)
+        cv2.rectangle(frame, (x1, lbl_y1), (x1 + tw + 6, y1), box_color, -1)
+        cv2.putText(frame, text, (x1 + 3, max(10, y1 - 3)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.46, (255, 255, 255), 1, cv2.LINE_AA)
+
+    # Overlay de status no topo
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (0, 0), (w, 32), (0, 0, 0), -1)
+    cv2.addWeighted(overlay, 0.55, frame, 0.45, 0, frame)
+    n_det  = len(detections)
+    n_viol = sum(1 for d in detections if d.get("category") in VIOLATION_CATEGORIES or d.get("is_speed_violation"))
+    ts      = time.strftime("%H:%M:%S")
+    v_count = tracker.unique_vehicle_count if tracker else 0
+    status_txt = f"VisioVia Live  |  {v_count} unicos  |  {n_det} na tela"
+    if n_viol:
+        status_txt += f"  |  {n_viol} INFRACOES"
+    cv2.putText(frame, status_txt, (8, 21),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.46, (0, 212, 255), 1, cv2.LINE_AA)
+    return frame
+
+
+def _make_synthetic_frame(frame_idx: int) -> np.ndarray:
+    """Gera um frame sintético de tráfego animado."""
+    W, H = 640, 480
+    img = np.zeros((H, W, 3), dtype=np.uint8)
+    img[:] = (55, 60, 65)
+
+    # Pista e calçada
+    cv2.rectangle(img, (0, 0), (70, H), (110, 110, 115), -1)
+    cv2.line(img, (W // 2, 0), (W // 2, H), (0, 200, 240), 3)
+    cv2.line(img, (15, 0), (15, H), (240, 240, 240), 2)
+    cv2.line(img, (W - 15, 0), (W - 15, H), (240, 240, 240), 2)
+
+    # Carro (vermelho-escuro)
+    cy = (80 + frame_idx * 6) % (H - 100)
+    cv2.rectangle(img, (W // 2 + 30, cy), (W // 2 + 140, cy + 110), (30, 30, 180), -1)
+    cv2.rectangle(img, (W // 2 + 42, cy + 18), (W // 2 + 128, cy + 80), (170, 170, 200), -1)
+
+    # Moto (laranja)
+    my = (H - 130 - frame_idx * 5) % (H - 100)
+    cv2.rectangle(img, (W // 2 - 105, my), (W // 2 - 58, my + 80), (0, 130, 245), -1)
+    cv2.circle(img, (W // 2 - 81, my + 12), 11, (230, 50, 50), -1)  # capacete
+
+    # Pedestre (verde)
+    py = (70 + frame_idx * 4) % (H - 55)
+    cv2.circle(img, (35, py), 9, (210, 210, 215), -1)
+    cv2.rectangle(img, (27, py + 9), (43, py + 40), (0, 185, 75), -1)
+
+    return img
+
+
+def _synthetic_detect(frame: np.ndarray) -> list[dict]:
+    """Heurística de detecção por cor para frames sintéticos."""
+    h, w = frame.shape[:2]
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    dets = []
+
+    # Vermelho → carro
+    for (lo, hi, lbl, cat) in [
+        ([0, 60, 80],  [12, 255, 255], "car",        "vehicle"),
+        ([10, 80, 100],[25, 255, 255], "motorcycle",  "motorcycle"),
+        ([40, 60, 60], [85, 255, 255], "person",      "person"),
+    ]:
+        mask = cv2.inRange(hsv, np.array(lo), np.array(hi))
+        cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for c in cnts:
+            if cv2.contourArea(c) < 400:
+                continue
+            x, y, bw, bh = cv2.boundingRect(c)
+            dets.append({
+                "label": lbl, "category": cat, "confidence": 0.92,
+                "bbox": [x/w, y/h, (x+bw)/w, (y+bh)/h], "is_motorcycle": lbl == "motorcycle",
+            })
+    return dets
+
+
+def _live_processing_loop(url: str, camera_id: str):
+    """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais."""
+    global _live_state
+
+    detector = _get_detector()
+    tracker = CentroidTracker(max_disappeared=15, max_distance=90)
+    is_synthetic = (url == "synthetic")
+
+    cap = None
+    if not is_synthetic:
+        actual_url = url
+        if url.startswith("youtube:"):
+            import subprocess
+            video_id = url.split("youtube:")[1]
+            try:
+                logger.info(f"[LIVE] Resolvendo URL do YouTube (ID {video_id}) via yt-dlp...")
+                import sys
+                venv_python = sys.executable
+                yt_dlp_cmd = [venv_python, "-m", "yt_dlp", "-g", f"https://www.youtube.com/watch?v={video_id}"]
+                output = subprocess.check_output(yt_dlp_cmd, text=True, stderr=subprocess.DEVNULL)
+                actual_url = next((line for line in output.split("\n") if line.startswith("http")), None)
+                if not actual_url:
+                    raise ValueError("Nenhuma URL extraída do yt-dlp")
+            except Exception as e:
+                logger.error(f"[LIVE] Erro ao extrair link do YouTube: {e}")
+                with _state_lock:
+                    _live_state["error"] = f"Falha ao carregar YouTube ID {video_id}"
+                    _live_state["running"] = False
+                return
+
+        cap = cv2.VideoCapture(actual_url)
+        if not cap.isOpened():
+            with _state_lock:
+                _live_state["error"] = f"Não foi possível abrir câmera: {url}"
+                _live_state["running"] = False
+            return
+
+    frame_idx = 0
+    fps_counter = 0
+    fps_start = time.time()
+    JPEG_QUALITY = 75
+    _last_saved_time: dict = {}   # track_id → timestamp da última vez que foi salvo no DB
+
+    logger.info("[LIVE] Loop iniciado com Linha de Contagem: camera=%s url=%s", camera_id, url[:40])
+
+    while True:
+        with _state_lock:
+            if not _live_state["running"]:
+                break
+
+        try:
+            if is_synthetic:
+                frame = _make_synthetic_frame(frame_idx)
+                time.sleep(0.033)  # ~30 FPS sintético
+            else:
+                ret, frame = cap.read()
+                if not ret:
+                    time.sleep(0.1)
+                    continue
+                # Redimensiona mantendo proporção apenas se a imagem for maior que 1280px
+                h_orig, w_orig = frame.shape[:2]
+                if w_orig > 1280:
+                    new_h = int(h_orig * (1280 / w_orig))
+                    frame = cv2.resize(frame, (1280, new_h))
+
+            frame_idx += 1
+            fps_counter += 1
+
+            # Inferência
+            if detector is not None:
+                try:
+                    detections = detector.detect(frame)
+                except Exception:
+                    detections = _synthetic_detect(frame) if is_synthetic else []
+            else:
+                detections = _synthetic_detect(frame)
+
+            with _state_lock:
+                current_line_coords = list(_live_state.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
+                max_spd = float(_live_state.get("max_speed", 60.0))
+                dst_m = float(_live_state.get("dist_meters", 20.0))
+
+            # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
+            detections = tracker.update(
+                detections, frame.shape[1], frame.shape[0], current_line_coords,
+                max_speed=max_spd, dist_meters=dst_m
+            )
+
+            # Anotações visuais (desenha bounding boxes + velocidade km/h + IDs + Linha de Contagem Virtuais)
+            annotated = _draw_detections(frame.copy(), detections, tracker=tracker, line_coords=current_line_coords)
+
+            # ── Salva no banco de dados ──────────────────────────────────────
+            # Infrações      → salva sempre
+            # Cruzamento     → salva sempre
+            # Veículo/moto/pedestre → salva 1x a cada SAVE_COOLDOWN_S por track_id
+            SAVE_COOLDOWN_S = 3.0
+            SAVE_CATEGORIES = {"vehicle", "car", "bus", "truck", "motorcycle",
+                               "person", "bicycle", "speed_violation",
+                               "helmet_violation", "no_helmet"}
+
+            now_save = time.time()
+            to_save = []
+            for d in detections:
+                cat = d.get("category", "other")
+                if cat not in SAVE_CATEGORIES:
+                    continue
+
+                tid = d.get("track_id")
+                key = tid if tid is not None else d.get("label", "det")
+
+                is_critical = (
+                    d.get("is_speed_violation")
+                    or d.get("just_crossed")
+                    or cat in {"speed_violation", "helmet_violation", "no_helmet"}
+                )
+
+                if is_critical:
+                    to_save.append(d)
+                    _last_saved_time[key] = now_save
+                elif now_save - _last_saved_time.get(key, 0) >= SAVE_COOLDOWN_S:
+                    to_save.append(d)
+                    _last_saved_time[key] = now_save
+
+            if to_save:
+                try:
+                    fid = generate_frame_id()
+                    saved_path = save_frame(annotated, fid)
+
+                    db = SessionLocal()
+                    try:
+                        for d in to_save:
+                            db.add(
+                                DetectionModel(
+                                    id=str(_uuid.uuid4()),
+                                    label=d.get("label", "unknown"),
+                                    category=d.get("category"),
+                                    confidence=d.get("confidence", 0.0),
+                                    bbox=d.get("bbox", []),
+                                    camera_id=camera_id,
+                                    source_model="radar-virtual",
+                                    frame_path=saved_path,
+                                )
+                            )
+                        db.commit()
+                        logger.debug(f"[LIVE] Salvou {len(to_save)} detecção(ões) no DB (frame {fid})")
+                    finally:
+                        db.close()
+                except Exception as ex_db:
+                    import traceback
+                    logger.error(f"[LIVE] Erro ao salvar no DB: {ex_db}\n{traceback.format_exc()}")
+
+            # Codifica como JPEG base64
+            ret2, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+            if not ret2:
+                continue
+            b64 = base64.b64encode(buf).decode("ascii")
+
+            # Atualiza FPS a cada segundo
+            now = time.time()
+            elapsed = now - fps_start
+            if elapsed >= 1.0:
+                fps_val = fps_counter / elapsed
+                fps_counter = 0
+                fps_start = now
+            else:
+                fps_val = _live_state.get("fps", 0.0)
+
+            with _state_lock:
+                _live_state["frames_processed"] = frame_idx
+                _live_state["total_detections_live"] += len(detections)
+                _live_state["vehicle_count_live"] = tracker.unique_vehicle_count
+                _live_state["fps"] = round(fps_val, 1)
+                _live_state["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
+                _live_state["last_frame_b64"] = b64
+                _live_state["last_detections"] = [
+                    {
+                        "label": f"{d.get('label', '?')} #{d.get('track_id', '')}",
+                        "category": d.get("category", "other"),
+                        "confidence": round(d.get("confidence", 0.0) * 100),
+                    }
+                    for d in detections
+                ]
+
+        except Exception as e:
+            logger.error("[LIVE] Erro no loop: %s", e)
+            time.sleep(0.5)
+
+    if cap is not None:
+        cap.release()
+    logger.info("[LIVE] Loop encerrado: camera=%s", camera_id)
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+
+@router.get("/cameras")
+def list_cameras():
+    """Retorna as câmeras pré-configuradas disponíveis."""
+    return {"cameras": [
+        {"id": k, "label": v["label"], "description": v["description"]}
+        for k, v in PUBLIC_CAMERAS.items()
+    ]}
+
+
+@router.post("/start")
+def start_live(camera_id: str = "demo_synthetic"):
+    """Inicia o processamento ao vivo de uma câmera."""
+    global _live_state
+
+    with _state_lock:
+        if _live_state["running"]:
+            return JSONResponse(status_code=409, content={"detail": "Câmera já está em processamento. Pare primeiro."})
+
+        cam = PUBLIC_CAMERAS.get(camera_id)
+        if not cam:
+            return JSONResponse(status_code=404, content={"detail": f"Câmera '{camera_id}' não encontrada."})
+
+        _live_state.update({
+            "running": True,
+            "camera_id": camera_id,
+            "camera_label": cam["label"],
+            "url": cam["url"],
+            "started_at": time.time(),
+            "frames_processed": 0,
+            "total_detections_live": 0,
+            "vehicle_count_live": 0,
+            "resolution": "640x480",
+            "fps": 0.0,
+            "last_frame_b64": None,
+            "last_detections": [],
+            "error": None,
+        })
+
+    t = threading.Thread(
+        target=_live_processing_loop,
+        args=(cam["url"], camera_id),
+        daemon=True,
+        name=f"live-{camera_id}",
+    )
+    with _state_lock:
+        _live_state["thread"] = t
+    t.start()
+
+    logger.info("[LIVE] Iniciado: camera_id=%s", camera_id)
+    return {"status": "started", "camera_id": camera_id, "label": cam["label"]}
+
+
+@router.post("/line")
+def update_line_config(req: LineConfigRequest):
+    """Atualiza as coordenadas da linha de contagem virtual em tempo real sem parar a câmera."""
+    global _live_state
+    with _state_lock:
+        _live_state["line_coords"] = [req.x1, req.y1, req.x2, req.y2]
+
+    logger.info(f"[LIVE] Linha de contagem atualizada: P1=({req.x1:.2f}, {req.y1:.2f}) -> P2=({req.x2:.2f}, {req.y2:.2f})")
+    return {
+        "status": "updated",
+        "line_coords": [req.x1, req.y1, req.x2, req.y2]
+    }
+
+
+@router.post("/speed")
+def update_speed_config(req: SpeedConfigRequest):
+    """Atualiza a velocidade máxima permitida e calibração de distância do Radar Virtual."""
+    global _live_state
+    with _state_lock:
+        _live_state["max_speed"] = req.max_speed
+        _live_state["dist_meters"] = req.dist_meters
+
+    logger.info(f"[RADAR] Configuração atualizada: Vmax={req.max_speed}km/h | Dist={req.dist_meters}m")
+    return {
+        "status": "updated",
+        "max_speed": req.max_speed,
+        "dist_meters": req.dist_meters,
+    }
+
+
+@router.post("/stop")
+def stop_live():
+    """Para o processamento ao vivo."""
+    with _state_lock:
+        if not _live_state["running"]:
+            return {"status": "not_running"}
+        _live_state["running"] = False
+
+    logger.info("[LIVE] Parado pelo usuário.")
+    return {"status": "stopped"}
+
+
+@router.get("/status")
+def live_status():
+    """Retorna estado atual da câmera ao vivo e métricas."""
+    with _state_lock:
+        s = _live_state
+        uptime = round(time.time() - s["started_at"], 1) if s["started_at"] and s["running"] else 0
+        return {
+            "running": s["running"],
+            "camera_id": s["camera_id"],
+            "camera_label": s["camera_label"],
+            "frames_processed": s["frames_processed"],
+            "total_detections_live": s["total_detections_live"],
+            "vehicle_count_live": s.get("vehicle_count_live", 0),
+            "resolution": s.get("resolution", "640x480"),
+            "fps": s["fps"],
+            "uptime_seconds": uptime,
+            "error": s["error"],
+        }
+
+
+@router.get("/stream")
+async def live_stream():
+    """
+    SSE: envia a cada frame disponível um evento JSON com:
+      - frame: JPEG em base64
+      - detections: lista de {label, category, confidence}
+      - fps, frames_processed, total_detections_live, vehicle_count_live, resolution
+    """
+    async def event_generator() -> AsyncGenerator[str, None]:
+        last_frame_sent = None
+        while True:
+            await asyncio.sleep(0.1)  # polling a 10 Hz (frames chegam mais rápido no state)
+
+            with _state_lock:
+                running = _live_state["running"]
+                b64 = _live_state["last_frame_b64"]
+                dets = _live_state["last_detections"]
+                fps = _live_state["fps"]
+                frames = _live_state["frames_processed"]
+                total_dets = _live_state["total_detections_live"]
+                v_count = _live_state.get("vehicle_count_live", 0)
+                res = _live_state.get("resolution", "640x480")
+
+            if not running and b64 is None:
+                # Envia evento de parada e encerra o stream
+                yield "event: stopped\ndata: {}\n\n"
+                break
+
+            if b64 is None or b64 == last_frame_sent:
+                continue  # sem frame novo
+
+            last_frame_sent = b64
+
+            import json
+            payload = json.dumps({
+                "frame": b64,
+                "detections": dets,
+                "fps": fps,
+                "frames_processed": frames,
+                "total_detections_live": total_dets,
+                "vehicle_count_live": v_count,
+                "resolution": res,
+            })
+            yield f"data: {payload}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
