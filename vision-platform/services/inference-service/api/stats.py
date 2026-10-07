@@ -300,27 +300,38 @@ def get_frame(detection_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/reset")
-def reset_all_data(db: Session = Depends(get_db)):
-    """Limpa todas as detecções do banco de dados e reseta contadores para o TCC."""
+def reset_data(
+    camera_id: str | None = Query(default=None),
+    db: Session = Depends(get_db)
+):
+    """Limpa detecções do banco de dados (de todas as câmeras ou de uma câmera específica)."""
     try:
-        num_deleted = db.query(DetectionModel).delete()
+        query = db.query(DetectionModel)
+        if camera_id:
+            query = query.filter(DetectionModel.camera_id == camera_id)
+
+        num_deleted = query.delete(synchronize_session=False)
         db.commit()
 
-        # Reseta estado do ao vivo se estiver importado
+        # Reseta estado do ao vivo se for da câmera atual ou reset global
         try:
             from api.live import _live_state, _state_lock
             with _state_lock:
-                _live_state["frames_processed"] = 0
-                _live_state["total_detections_live"] = 0
-                _live_state["vehicle_count_live"] = 0
-                _live_state["last_detections"] = []
+                if not camera_id or _live_state.get("camera_id") == camera_id:
+                    _live_state["frames_processed"] = 0
+                    _live_state["total_detections_live"] = 0
+                    _live_state["vehicle_count_live"] = 0
+                    _live_state["last_detections"] = []
         except Exception:
             pass
 
+        msg = f"Dados da câmera '{camera_id}' zerados com sucesso." if camera_id else "Todos os dados de todas as câmeras foram zerados com sucesso."
+
         return {
             "status": "reset_success",
+            "camera_id": camera_id,
             "deleted_records": num_deleted,
-            "message": "Dados zerados com sucesso para demonstração do TCC.",
+            "message": msg,
         }
     except Exception as e:
         db.rollback()

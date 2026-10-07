@@ -611,7 +611,7 @@
           <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
           <div class="pill" onclick="setFilter(this,'seatbelt_violation')">Cinto</div>
         </div>
-        <button class="btn danger" onclick="resetDatabase()" style="padding:.3rem .7rem;font-size:.75rem;">Zerar Tabela</button>
+        <button class="btn danger" onclick="resetDatabase(false)" style="padding:.3rem .7rem;font-size:.75rem;">Zerar Câmera / Tabela</button>
       </div>
     </div>
     <div style="overflow-x:auto;">
@@ -872,12 +872,26 @@
     } catch(e) {}
   }
 
-  async function resetDatabase() {
-    if (!confirm('⚠️ Zerar TODAS as detecções e métricas do banco?\nEsta ação não pode ser desfeita.')) return;
+  async function resetDatabase(resetAll = true) {
+    let url = '/api/reset';
+    let msg = '⚠️ Zerar TODAS as detecções e métricas de TODAS as câmeras?\nEsta ação não pode ser desfeita.';
+
+    if (!resetAll && selectedCameraId) {
+      url = `/api/reset?camera_id=${encodeURIComponent(selectedCameraId)}`;
+      msg = `⚠️ Zerar apenas as detecções da câmera '${selectedCameraId}'?\nEsta ação não afetará as outras câmeras.`;
+    }
+
+    if (!confirm(msg)) return;
+
     try {
-      const r = await fetch('/api/reset', { method:'POST' });
-      if (r.ok) { toast('Banco zerado com sucesso!', 'ok'); refresh(); }
-      else toast('Erro ao zerar dados.', 'err');
+      const r = await fetch(url, { method: 'POST' });
+      const d = await r.json();
+      if (r.ok) {
+        toast(d.message || 'Dados zerados com sucesso!', 'ok');
+        refresh();
+      } else {
+        toast('Erro ao zerar dados.', 'err');
+      }
     } catch(e) { toast('Sem conexão com o servidor.', 'err'); }
   }
 
