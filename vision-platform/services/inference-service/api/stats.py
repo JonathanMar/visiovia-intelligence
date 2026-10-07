@@ -1,8 +1,10 @@
 import os
+import uuid
+import shutil
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
@@ -10,8 +12,13 @@ import numpy as np
 
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
+from core.settings import settings
 
 router = APIRouter(prefix="/api")
+
+# Diretório para uploads de teste
+UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 class FeedbackRequest(BaseModel):

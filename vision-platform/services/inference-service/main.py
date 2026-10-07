@@ -12,6 +12,7 @@ from infrastructure.database.database import (
 from api.health import router as health_router
 from api.stats import router as stats_router
 from api.live import router as live_router
+from api.upload import router as upload_router
 from workers.capture_worker import capture_worker
 from workers.primary_worker import primary_worker
 from workers.helmet_worker import helmet_worker
@@ -80,6 +81,7 @@ app = FastAPI(
 app.include_router(health_router)
 app.include_router(stats_router)
 app.include_router(live_router)
+app.include_router(upload_router)
 
 # Serve arquivos estáticos (CSS, JS, imagens futuras)
 if os.path.isdir(STATIC_DIR):
