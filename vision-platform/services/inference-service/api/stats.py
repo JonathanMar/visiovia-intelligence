@@ -122,6 +122,27 @@ def get_timeline(hours: int = Query(default=24, ge=1, le=168), db: Session = Dep
     return {"labels": labels, "data": data}
 
 
+@router.get("/heatmap")
+def get_heatmap(db: Session = Depends(get_db)):
+    """Agrega a contagem de detecções por dia da semana (0=Dom, 6=Sáb) e hora do dia (0-23)."""
+    rows = db.execute(
+        text("""
+            SELECT 
+                CAST(strftime('%w', timestamp) AS INTEGER) AS day_of_week,
+                CAST(strftime('%H', timestamp) AS INTEGER) AS hour_of_day,
+                COUNT(*) AS cnt
+            FROM detections
+            GROUP BY day_of_week, hour_of_day
+            ORDER BY day_of_week, hour_of_day
+        """)
+    ).fetchall()
+
+    # Formato para Apache ECharts Heatmap: [[hour, day, count], ...]
+    data = [[r[1], r[0], r[2]] for r in rows]
+    return {"data": data}
+
+
+
 @router.get("/detections")
 def get_detections(
     limit: int = Query(default=30, ge=1, le=200),

@@ -6,6 +6,7 @@
   <title>VisioVia Intelligence — Dashboard & Validação TCC</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
   <style>
     :root {
       --bg:          #0a0f1e;
@@ -479,6 +480,11 @@
     <div class="card" style="padding:1.25rem;">
       <div class="card-title">Distribuição por Classe</div>
       <div class="chart-wrap"><canvas id="donutChart"></canvas></div>
+    </div>
+    <!-- Heatmap ECharts -->
+    <div class="card" style="padding:1.25rem; grid-column: 1 / -1;">
+      <div class="card-title">🔥 Mapa de Calor 24x7 — Horários de Pico × Dias da Semana</div>
+      <div id="heatmapChart" style="height:250px; width:100%;"></div>
     </div>
   </div>
 
@@ -966,8 +972,49 @@
   function closeModal() { document.getElementById('img-modal').classList.remove('active'); }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
+  /* ── Heatmap ECharts ───────────────────────────────────── */
+  const heatmapDom = document.getElementById('heatmapChart');
+  const heatmapChart = echarts.init(heatmapDom, 'dark');
+  const heatmapHours = ['00h','01h','02h','03h','04h','05h','06h','07h','08h','09h','10h','11h','12h','13h','14h','15h','16h','17h','18h','19h','20h','21h','22h','23h'];
+  const heatmapDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+  async function fetchHeatmap() {
+    try {
+      const d = await fetch('/api/heatmap').then(r => r.json());
+      const maxVal = Math.max(10, ...(d.data||[]).map(item => item[2]));
+      heatmapChart.setOption({
+        backgroundColor: 'transparent',
+        tooltip: {
+          position: 'top',
+          formatter: p => `${heatmapDays[p.data[1]]} às ${heatmapHours[p.data[0]]}: <strong>${p.data[2]} detecções</strong>`
+        },
+        grid: { top: '8%', bottom: '15%', left: '4%', right: '4%' },
+        xAxis: { type: 'category', data: heatmapHours, splitArea: { show: true }, axisLabel: { color: '#6b7280', fontSize: 10 } },
+        yAxis: { type: 'category', data: heatmapDays, splitArea: { show: true }, axisLabel: { color: '#6b7280', fontSize: 10 } },
+        visualMap: {
+          min: 0,
+          max: maxVal,
+          calculable: true,
+          orient: 'horizontal',
+          left: 'center',
+          bottom: '0%',
+          textStyle: { color: '#9ca3af' },
+          inRange: { color: ['#111726', '#1c2333', '#4f6ef7', '#10b981', '#f59e0b', '#f43f5e'] }
+        },
+        series: [{
+          name: 'Detecções',
+          type: 'heatmap',
+          data: d.data || [],
+          label: { show: false },
+          emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0, 0, 0, 0.5)' } }
+        }]
+      });
+    } catch(e) { console.warn('[heatmap]', e); }
+  }
+  window.addEventListener('resize', () => heatmapChart.resize());
+
   /* ── Polling ────────────────────────────────────────────── */
-  function refresh() { fetchStats(); fetchTimeline(); fetchDetections(); }
+  function refresh() { fetchStats(); fetchTimeline(); fetchDetections(); fetchHeatmap(); }
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());

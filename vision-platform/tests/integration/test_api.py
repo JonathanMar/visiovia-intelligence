@@ -203,3 +203,18 @@ class TestFeedbackEndpoint:
         val = r_stats.json()["validation"]
         assert val["correct_count"] >= 1
         assert val["accuracy_percentage"] is not None
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Testes: /api/heatmap (Gráfico de calor 24x7)
+# ──────────────────────────────────────────────────────────────────────────────
+
+class TestHeatmapEndpoint:
+
+    def test_retorna_200_e_estrutura_valida(self):
+        response = client.get("/api/heatmap")
+        assert response.status_code == 200
+        data = response.json()
+        assert "data" in data
+        assert isinstance(data["data"], list)
+
