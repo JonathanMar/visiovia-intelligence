@@ -590,6 +590,8 @@ def _live_processing_loop(url: str, camera_id: str):
                                     camera_id=camera_id,
                                     source_model="radar-virtual",
                                     frame_path=saved_path,
+                                    track_id=str(d.get("track_id", "")),
+                                    speed_kmh=d.get("speed_kmh", 0.0),
                                 )
                             )
                         db.commit()
@@ -628,6 +630,9 @@ def _live_processing_loop(url: str, camera_id: str):
                         "label": f"{d.get('label', '?')} #{d.get('track_id', '')}",
                         "category": d.get("category", "other"),
                         "confidence": round(d.get("confidence", 0.0) * 100),
+                        "track_id": d.get("track_id"),
+                        "speed_kmh": d.get("speed_kmh", 0.0),
+                        "is_speed_violation": d.get("is_speed_violation", False),
                     }
                     for d in detections
                 ]

@@ -43,6 +43,8 @@ O sistema realiza inferências em tempo real a partir de câmeras de vídeo e fl
 | **Modo Banca (TCC)** | Exibição algorítmica em tempo real da fórmula de velocidade e parâmetros para defesa acadêmica |
 | **Validação Humana** | Interface de feedback (Correto/Incorreto) por detecção para cálculo de acurácia validada |
 | **Sistema & API** | Endpoints REST para métricas, histórico de detecções, snapshots/frames salvos e reset de base |
+| **Métricas de Velocidade** | Radar Virtual persistente: velocidade média/máxima/p95, veículos únicos por track_id, histograma de velocidade por hora |
+| **Comparativo de Câmeras** | Tabela comparativa entre câmeras (detecções, infrações, acurácia, confiança média) |
 
 ---
 
@@ -112,11 +114,14 @@ Acesse no seu navegador: **`http://localhost:8000`**
 | Método | Endpoint | Descrição |
 |---|---|---|
 | `GET` | `/` | Dashboard Web interativo |
-| `GET` | `/api/stats` | Estatísticas consolidadas, categorias, acurácia TCC e resumo |
+| `GET` | `/api/stats` | Estatísticas consolidadas, categorias, acurácia TCC, resumo, radar_metrics (velocidade média/máxima/p95, veículos únicos) e validação por categoria |
 | `GET` | `/api/timeline` | Histórico de detecções agrupadas por hora (últimas 24h) |
+| `GET` | `/api/timeline/speed` | Histórico de velocidade média por hora (últimas 24h) |
 | `GET` | `/api/detections` | Lista paginada de detecções com filtros por categoria |
 | `POST` | `/api/detections/{id}/feedback` | Registra validação humana (correto/incorreto) para TCC |
 | `GET` | `/api/frames/{id}` | Retorna a imagem do frame salvo da detecção |
+| `GET` | `/api/violations/speeders` | Top N veículos mais rápidos registrados (speed_kmh, track_id, frame) |
+| `GET` | `/api/cameras/comparison` | Comparativo de detecções, infrações e acurácia por câmera |
 | `POST` | `/api/live/start` | Inicia o processamento ao vivo da câmera informada |
 | `POST` | `/api/live/stop` | Interrompe o processamento ao vivo |
 | `GET` | `/api/live/stream` | Endpoint SSE (Server-Sent Events) para transmissão do vídeo e métricas |

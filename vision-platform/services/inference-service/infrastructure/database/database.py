@@ -40,6 +40,8 @@ def migrate_database():
         "category":     "ALTER TABLE detections ADD COLUMN category TEXT",
         "source_model": "ALTER TABLE detections ADD COLUMN source_model TEXT",
         "is_correct":   "ALTER TABLE detections ADD COLUMN is_correct BOOLEAN",
+        "track_id":     "ALTER TABLE detections ADD COLUMN track_id TEXT",
+        "speed_kmh":    "ALTER TABLE detections ADD COLUMN speed_kmh FLOAT",
     }
     try:
         with engine.connect() as conn:

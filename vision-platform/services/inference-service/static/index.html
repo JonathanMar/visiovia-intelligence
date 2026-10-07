@@ -445,6 +445,38 @@
       <div class="stat-value c-purple" id="s-persons">—</div>
       <div class="stat-sub">Detectados na cena</div>
     </div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(16,185,129,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--success)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+      </div>
+      <div class="stat-label">Velocidade Média</div>
+      <div class="stat-value c-success" id="s-avg-speed">—</div>
+      <div class="stat-sub" id="s-avg-speed-sub">km/h</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(79,110,247,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--primary)" stroke-width="2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="9" cy="18" r="2"/><circle cx="15" cy="18" r="2"/><path d="M8 6h8M6 6l3 12M18 6l-3 12M9 18h6"/></svg>
+      </div>
+      <div class="stat-label">Veículos Únicos</div>
+      <div class="stat-value c-primary" id="s-unique-vehicles">—</div>
+      <div class="stat-sub">Rastreados por track_id</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(245,158,11,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M12 8v4M12 16h.01"/></svg>
+      </div>
+      <div class="stat-label">P95 Velocidade</div>
+      <div class="stat-value c-warning" id="s-p95-speed">—</div>
+      <div class="stat-sub" id="s-p95-speed-sub">km/h</div>
+    </div>
+    <div class="card stat-card">
+      <div class="stat-icon" style="background:rgba(244,63,94,.15)">
+        <svg width="18" height="18" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+      </div>
+      <div class="stat-label">Feedback Pendente</div>
+      <div class="stat-value c-danger" id="s-pending">—</div>
+      <div class="stat-sub" id="s-pending-sub">Sem validação</div>
+    </div>
   </div>
 
   <!-- ── ANALYTICS + CHARTS ── -->
@@ -463,6 +495,32 @@
       <div class="stat-sub">~150 g/km por veículo leve</div>
       <div style="margin-top:.75rem; font-size:.72rem; color:var(--muted);">Dado: CETESB (referência)</div>
     </div>
+    <!-- Radar Speed -->
+    <div class="card analytics-infer">
+      <div class="card-title">⚡ Radar Virtual — Velocidade</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem;">
+        <div>
+          <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">Média</div>
+          <div style="font-size:1.5rem;font-weight:700;color:var(--success);" id="a-avg-speed">—</div>
+          <div style="font-size:.65rem;color:var(--muted);">km/h</div>
+        </div>
+        <div>
+          <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">Máxima</div>
+          <div style="font-size:1.5rem;font-weight:700;color:var(--danger);" id="a-max-speed">—</div>
+          <div style="font-size:.65rem;color:var(--muted);">km/h</div>
+        </div>
+        <div>
+          <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">P95</div>
+          <div style="font-size:1.5rem;font-weight:700;color:var(--warning);" id="a-p95-speed">—</div>
+          <div style="font-size:.65rem;color:var(--muted);">km/h</div>
+        </div>
+        <div>
+          <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">Veículos Únicos</div>
+          <div style="font-size:1.5rem;font-weight:700;color:var(--primary);" id="a-unique-vehicles">—</div>
+          <div style="font-size:.65rem;color:var(--muted);">track_id</div>
+        </div>
+      </div>
+    </div>
     <!-- Anomaly -->
     <div class="card analytics-infer" id="a-anomaly-card">
       <div class="card-title" id="a-anomaly-title">Status da Via</div>
@@ -478,6 +536,11 @@
     <div class="card" style="padding:1.25rem;">
       <div class="card-title">Fluxo Temporal — Últimas 24h</div>
       <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+    </div>
+    <!-- Speed Timeline Chart -->
+    <div class="card" style="padding:1.25rem;">
+      <div class="card-title">⚡ Velocidade Média por Hora</div>
+      <div class="chart-wrap"><canvas id="speedTimelineChart"></canvas></div>
     </div>
     <!-- Donut Chart -->
     <div class="card" style="padding:1.25rem;">
@@ -714,6 +777,48 @@
     options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right', labels: { color: '#9ca3af', padding: 12, font: { size: 11 } } } } }
   });
 
+  const speedTimelineChart = new Chart(document.getElementById('speedTimelineChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Velocidade Média (km/h)',
+          data: [],
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16,185,129,.12)',
+          borderWidth: 2,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 3,
+          pointBackgroundColor: '#10b981',
+          yAxisID: 'y',
+        },
+        {
+          label: 'Contagem',
+          data: [],
+          borderColor: '#4f6ef7',
+          backgroundColor: 'rgba(79,110,247,.06)',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          tension: 0.4,
+          pointRadius: 0,
+          yAxisID: 'y1',
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { color: '#9ca3af', font: { size: 10 } } } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', font: { size: 10 } } },
+        y: { beginAtZero: true, position: 'left', grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#10b981', font: { size: 10 } } },
+        y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { color: '#4f6ef7', font: { size: 10 } } }
+      }
+    }
+  });
+
   /* ── Camera Filter State ──────────────────────────────── */
   let selectedCameraId = "";
   function onGlobalCameraChange() {
@@ -750,6 +855,38 @@
       animateValue(document.getElementById('s-motos'), d.summary?.motorcycles || 0);
       animateValue(document.getElementById('s-persons'), d.summary?.persons || 0);
       animateValue(document.getElementById('s-speed-viol'), d.by_category?.speed_violation || 0);
+
+      // ── Radar Metrics ──────────────────────────────────────────────
+      const radar = d.radar_metrics || {};
+      if (radar.avg_speed_kmh) {
+        document.getElementById('s-avg-speed').textContent = `${radar.avg_speed_kmh}`;
+        document.getElementById('s-avg-speed-sub').textContent = `Máx: ${radar.max_speed_kmh} km/h`;
+      } else {
+        document.getElementById('s-avg-speed').textContent = '—';
+        document.getElementById('s-avg-speed-sub').textContent = 'Sem dados de radar';
+      }
+      if (radar.unique_vehicles) {
+        animateValue(document.getElementById('s-unique-vehicles'), radar.unique_vehicles);
+      } else {
+        document.getElementById('s-unique-vehicles').textContent = '—';
+      }
+      if (radar.p95_speed_kmh) {
+        document.getElementById('s-p95-speed').textContent = `${radar.p95_speed_kmh}`;
+        document.getElementById('s-p95-speed-sub').textContent = `Min: ${radar.min_speed_kmh} km/h`;
+      } else {
+        document.getElementById('s-p95-speed').textContent = '—';
+        document.getElementById('s-p95-speed-sub').textContent = 'Sem dados de radar';
+      }
+
+      // ── Pending Feedback ───────────────────────────────────────────
+      const pending = d.validation?.pending_count || 0;
+      if (pending > 0) {
+        document.getElementById('s-pending').textContent = pending;
+        document.getElementById('s-pending-sub').textContent = 'Aguardando validação';
+      } else {
+        document.getElementById('s-pending').textContent = '0';
+        document.getElementById('s-pending-sub').textContent = 'Tudo validado';
+      }
 
       const val = d.validation;
       if (val?.accuracy_percentage !== null && val?.accuracy_percentage !== undefined) {
@@ -790,6 +927,19 @@
         document.getElementById('bm-headway').textContent = `${d.traffic_metrics.estimated_headway_sec}s`;
       }
 
+      // ── Radar Analytics Card ──────────────────────────────────────
+      if (radar.avg_speed_kmh) {
+        document.getElementById('a-avg-speed').textContent = `${radar.avg_speed_kmh}`;
+        document.getElementById('a-max-speed').textContent = `${radar.max_speed_kmh}`;
+        document.getElementById('a-p95-speed').textContent = `${radar.p95_speed_kmh}`;
+        document.getElementById('a-unique-vehicles').textContent = radar.unique_vehicles.toLocaleString('pt-BR');
+      } else {
+        document.getElementById('a-avg-speed').textContent = '—';
+        document.getElementById('a-max-speed').textContent = '—';
+        document.getElementById('a-p95-speed').textContent = '—';
+        document.getElementById('a-unique-vehicles').textContent = '—';
+      }
+
       const hasViol = (d.by_category?.speed_violation || 0) > 0;
       const ind = document.getElementById('a-anomaly-ind');
       const sub = document.getElementById('a-anomaly-sub');
@@ -822,6 +972,44 @@
     } catch(e) {}
   }
 
+  async function fetchSpeedTimeline() {
+    try {
+      const url = selectedCameraId
+        ? `/api/timeline/speed?hours=24&camera_id=${encodeURIComponent(selectedCameraId)}`
+        : '/api/timeline/speed?hours=24';
+      const d = await fetch(url).then(r => r.json());
+      speedTimelineChart.data.labels = d.labels.map(l => (l.split('T')[1]||l).slice(0,5));
+      speedTimelineChart.data.datasets[0].data = d.data;
+      speedTimelineChart.data.datasets[1].data = d.counts;
+      speedTimelineChart.update('none');
+    } catch(e) { console.warn('[speed-timeline]', e); }
+  }
+
+  async function fetchCameraComparison() {
+    try {
+      const d = await fetch('/api/cameras/comparison').then(r => r.json());
+      const tbody = document.getElementById('camera-comparison-body');
+      if (!d.cameras?.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">Nenhuma câmera com dados.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = d.cameras.map(c => {
+        const acc = c.accuracy != null ? c.accuracy.toFixed(1) + '%' : '—';
+        const viol = (c.speed_violations || 0) + (c.helmet_violations || 0);
+        return `<tr>
+          <td><strong>${c.camera_id}</strong></td>
+          <td>${c.total.toLocaleString()}</td>
+          <td>${c.vehicles.toLocaleString()}</td>
+          <td>${c.motorcycles.toLocaleString()}</td>
+          <td>${c.persons.toLocaleString()}</td>
+          <td style="color:${viol > 0 ? 'var(--danger)' : 'var(--success)'}">${viol}</td>
+          <td>${(c.avg_confidence * 100).toFixed(1)}%</td>
+          <td>${acc}</td>
+        </tr>`;
+      }).join('');
+    } catch(e) { console.warn('[cameras]', e); }
+  }
+
   async function fetchDetections() {
     try {
       let url = '/api/detections?limit=30';
@@ -842,6 +1030,9 @@
           ver imagem</button>` : '<span style="color:var(--muted)">—</span>';
         const vOk  = i.is_correct === true  ? 'active' : '';
         const vErr = i.is_correct === false ? 'active' : '';
+        const speedPill = i.speed_kmh != null
+          ? `<span class="speed-pill ${i.speed_kmh > 60 ? 'speed-err' : 'speed-ok'}">${parseFloat(i.speed_kmh).toFixed(1)} km/h</span>`
+          : '';
         return `<tr class="${isViol?'row-viol':''}">
           <td class="ts">${ts}</td>
           <td><strong>${i.label||'—'}</strong></td>
@@ -855,9 +1046,12 @@
           <td style="color:var(--muted);font-size:.75rem">${i.camera_id||'—'}</td>
           <td>${frame}</td>
           <td>
-            <div class="val-group">
-              <button class="btn-val c-ok ${vOk}"  onclick="submitFeedback('${i.id}',true)">✅ Correto</button>
-              <button class="btn-val c-err ${vErr}" onclick="submitFeedback('${i.id}',false)">❌ Incorreto</button>
+            <div style="display:flex;flex-direction:column;gap:.25rem;align-items:flex-start;">
+              ${speedPill}
+              <div class="val-group">
+                <button class="btn-val c-ok ${vOk}"  onclick="submitFeedback('${i.id}',true)">✅ Correto</button>
+                <button class="btn-val c-err ${vErr}" onclick="submitFeedback('${i.id}',false)">❌ Incorreto</button>
+              </div>
             </div>
           </td>
         </tr>`;
@@ -1104,10 +1298,34 @@
   window.addEventListener('resize', () => heatmapChart.resize());
 
   /* ── Polling ────────────────────────────────────────────── */
-  function refresh() { fetchStats(); fetchTimeline(); fetchDetections(); fetchHeatmap(); }
+  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); }
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());
 </script>
 </body>
-</html>
+</html>  <!-- ── COMPARATIVO DE CÂMERAS ── -->
+  <div class="card">
+    <div class="card-title">📹 Comparativo de Câmeras</div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Câmera</th>
+            <th>Total</th>
+            <th>Veículos</th>
+            <th>Motos</th>
+            <th>Pessoas</th>
+            <th>Infrações</th>
+            <th>Conf. Média</th>
+            <th>Acurácia</th>
+          </tr>
+        </thead>
+        <tbody id="camera-comparison-body">
+          <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">Aguardando dados...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+

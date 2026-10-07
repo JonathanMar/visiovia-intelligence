@@ -29,3 +29,7 @@ class DetectionModel(Base):
 
     # Validação Humana / TCC (Feedback do Usuário)
     is_correct = Column(Boolean, nullable=True)     # True = Correto, False = Incorreto, None = Pendente
+
+    # ── Radar Virtual (CentroidTracker) ─────────────────────────────────
+    track_id  = Column(String, nullable=True, index=True)   # ID do objeto rastreado
+    speed_kmh = Column(Float, nullable=True)                # Velocidade estimada em km/h

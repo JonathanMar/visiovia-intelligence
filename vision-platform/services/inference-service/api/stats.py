@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
+import numpy as np
 
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
@@ -134,6 +135,52 @@ def get_stats(
         "estimated_headway_sec": round(3600 / max(1, vehicle_counter), 1) if vehicle_counter > 0 else 0,
     }
 
+    # ── Métricas de Velocidade (Radar Virtual) ──────────────────────────────────
+    speed_q = db.query(DetectionModel.speed_kmh).filter(DetectionModel.speed_kmh.isnot(None))
+    if camera_id:
+        speed_q = speed_q.filter(DetectionModel.camera_id == camera_id)
+    speeds = [r[0] for r in speed_q.all() if r[0] is not None and r[0] > 0]
+
+    avg_speed = round(float(np.mean(speeds)), 1) if speeds else 0.0
+    max_speed = round(float(np.max(speeds)), 1) if speeds else 0.0
+    min_speed = round(float(np.min(speeds)), 1) if speeds else 0.0
+    p95_speed = round(float(np.percentile(speeds, 95)), 1) if speeds else 0.0
+
+    # Veículos únicos (por track_id)
+    unique_vehicles_q = db.query(DetectionModel.track_id).filter(DetectionModel.track_id.isnot(None))
+    if camera_id:
+        unique_vehicles_q = unique_vehicles_q.filter(DetectionModel.camera_id == camera_id)
+    unique_vehicles = len(set(r[0] for r in unique_vehicles_q.all() if r[0]))
+
+    # ── Feedback Pendente ────────────────────────────────────────────────
+    pending_q = db.query(DetectionModel).filter(DetectionModel.is_correct.is_(None))
+    if camera_id:
+        pending_q = pending_q.filter(DetectionModel.camera_id == camera_id)
+    pending_count = pending_q.count() or 0
+
+    # ── Precisão por categoria (feedback humano) ─────────────────────────
+    val_by_cat_q = db.query(DetectionModel.category, DetectionModel.is_correct, func.count(DetectionModel.id))
+    if camera_id:
+        val_by_cat_q = val_by_cat_q.filter(DetectionModel.camera_id == camera_id)
+    val_by_cat_rows = val_by_cat_q.group_by(DetectionModel.category, DetectionModel.is_correct).all()
+    val_by_category = {}
+    for cat, is_correct, cnt in val_by_cat_rows:
+        cat = cat or "other"
+        if cat not in val_by_category:
+            val_by_category[cat] = {"correct": 0, "incorrect": 0, "total": 0}
+        if is_correct is True:
+            val_by_category[cat]["correct"] = cnt
+        elif is_correct is False:
+            val_by_category[cat]["incorrect"] = cnt
+        val_by_category[cat]["total"] = val_by_category[cat]["correct"] + val_by_category[cat]["incorrect"]
+
+    # ── Confiança média por categoria ────────────────────────────────────
+    conf_q = db.query(DetectionModel.category, func.avg(DetectionModel.confidence))
+    if camera_id:
+        conf_q = conf_q.filter(DetectionModel.camera_id == camera_id)
+    conf_rows = conf_q.group_by(DetectionModel.category).all()
+    avg_confidence = {row[0] or "other": round(float(row[1]), 4) for row in conf_rows}
+
     return {
         "total_detections": total,
         "detections_today": today_count,
@@ -149,6 +196,7 @@ def get_stats(
             "correct_count": correct_count,
             "incorrect_count": incorrect_count,
             "total_validated": total_validated,
+            "pending_count": pending_count,
         },
         "summary": {
             "vehicles":            vehicles_cnt,
@@ -161,6 +209,15 @@ def get_stats(
         },
         "traffic_metrics": traffic_metrics,
         "national_benchmark": national_benchmark,
+        "radar_metrics": {
+            "avg_speed_kmh": avg_speed,
+            "max_speed_kmh": max_speed,
+            "min_speed_kmh": min_speed,
+            "p95_speed_kmh": p95_speed,
+            "unique_vehicles": unique_vehicles,
+        },
+        "validation_by_category": val_by_category,
+        "avg_confidence_by_category": avg_confidence,
     }
 
 
@@ -336,3 +393,111 @@ def reset_data(
     except Exception as e:
         db.rollback()
         return JSONResponse(status_code=500, content={"detail": f"Erro ao zerar banco: {e}"})
+
+
+# ── Endpoints de Velocidade (Radar Virtual) ─────────────────────────────────
+
+@router.get("/violations/speeders")
+def get_speed_violators(
+    limit: int = Query(default=20, ge=1, le=100),
+    camera_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Top N veículos mais rápidos registrados."""
+    query = db.query(DetectionModel).filter(DetectionModel.speed_kmh.isnot(None))
+    if camera_id:
+        query = query.filter(DetectionModel.camera_id == camera_id)
+
+    items = query.order_by(DetectionModel.speed_kmh.desc()).limit(limit).all()
+
+    return {
+        "items": [
+            {
+                "id":           d.id,
+                "timestamp":    d.timestamp.isoformat() if d.timestamp else None,
+                "label":        d.label,
+                "category":     d.category,
+                "speed_kmh":    d.speed_kmh,
+                "track_id":     d.track_id,
+                "camera_id":    d.camera_id,
+                "has_frame":    d.frame_path is not None,
+                "is_speed_violation": d.speed_kmh is not None and d.speed_kmh > 60.0,
+            }
+            for d in items
+        ],
+        "total": query.count(),
+    }
+
+
+@router.get("/timeline/speed")
+def get_speed_timeline(
+    hours: int = Query(default=24, ge=1, le=168),
+    camera_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Velocidade média por hora nas últimas N horas."""
+    since = datetime.now(tz=timezone.utc) - timedelta(hours=hours)
+
+    query_str = """
+        SELECT strftime('%Y-%m-%dT%H:00', timestamp) AS hour,
+               AVG(speed_kmh) AS avg_speed,
+               COUNT(*) AS cnt
+        FROM detections
+        WHERE timestamp >= :since AND speed_kmh IS NOT NULL AND speed_kmh > 0
+    """
+    params = {"since": since.isoformat()}
+    if camera_id:
+        query_str += " AND camera_id = :camera_id"
+        params["camera_id"] = camera_id
+
+    query_str += " GROUP BY hour ORDER BY hour"
+
+    rows = db.execute(text(query_str), params).fetchall()
+
+    return {
+        "labels": [r[0] for r in rows],
+        "data": [round(float(r[1]), 1) for r in rows],
+        "counts": [r[2] for r in rows],
+    }
+
+
+@router.get("/cameras/comparison")
+def get_camera_comparison(
+    db: Session = Depends(get_db),
+):
+    """Comparativo de detecções, violações e validação por câmera."""
+    rows = db.execute(text("""
+        SELECT
+            camera_id,
+            COUNT(*) AS total,
+            SUM(CASE WHEN category = 'vehicle' THEN 1 ELSE 0 END) AS vehicles,
+            SUM(CASE WHEN category = 'motorcycle' THEN 1 ELSE 0 END) AS motorcycles,
+            SUM(CASE WHEN category = 'person' THEN 1 ELSE 0 END) AS persons,
+            SUM(CASE WHEN category = 'speed_violation' THEN 1 ELSE 0 END) AS speed_violations,
+            SUM(CASE WHEN category = 'helmet_violation' THEN 1 ELSE 0 END) AS helmet_violations,
+            SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct,
+            SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS incorrect,
+            AVG(confidence) AS avg_confidence
+        FROM detections
+        GROUP BY camera_id
+        ORDER BY total DESC
+    """)).fetchall()
+
+    return {
+        "cameras": [
+            {
+                "camera_id": r[0],
+                "total": r[1],
+                "vehicles": r[2] or 0,
+                "motorcycles": r[3] or 0,
+                "persons": r[4] or 0,
+                "speed_violations": r[5] or 0,
+                "helmet_violations": r[6] or 0,
+                "correct": r[7] or 0,
+                "incorrect": r[8] or 0,
+                "avg_confidence": round(float(r[9]), 4) if r[9] else 0.0,
+                "accuracy": round((r[7] / (r[7] + r[8])) * 100, 1) if (r[7] + r[8]) > 0 else None,
+            }
+            for r in rows
+        ]
+    }
