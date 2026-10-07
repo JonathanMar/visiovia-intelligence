@@ -378,6 +378,9 @@
   </div>
   <div class="h-right">
     <span id="clock">--:--:--</span>
+    <select id="global-cam-filter" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:.35rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600;" onchange="onGlobalCameraChange()">
+      <option value="">🎥 Todas as Câmeras</option>
+    </select>
     <div class="badge-live"><div class="live-dot"></div> AO VIVO</div>
     <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">
       <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
@@ -485,6 +488,40 @@
     <div class="card" style="padding:1.25rem; grid-column: 1 / -1;">
       <div class="card-title">🔥 Mapa de Calor 24x7 — Horários de Pico × Dias da Semana</div>
       <div id="heatmapChart" style="height:250px; width:100%;"></div>
+    </div>
+  </div>
+
+  <!-- ── BENCHMARK NACIONAL & ENGENHARIA DE TRÁFEGO ── -->
+  <div class="card" style="padding: 1.5rem;">
+    <div class="card-title">🇧🇷 Comparativo com Médias Nacionais (SENATRAN / DNIT / CETESB)</div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem;">
+      <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
+        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Uso de Capacete (Motos)</div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: var(--success); margin-top: .2rem;" id="bm-helmet-local">100.0%</div>
+        <div style="font-size: .75rem; color: var(--muted); margin-top: .2rem;">Média Nacional SENATRAN: <strong>94.5%</strong></div>
+        <div style="font-size: .72rem; font-weight: 600; color: var(--success); margin-top: .4rem;" id="bm-helmet-status">✓ Conforme Média Nacional</div>
+      </div>
+
+      <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
+        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Taxa de Infração de Velocidade</div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: .2rem;" id="bm-speed-local">0.0%</div>
+        <div style="font-size: .75rem; color: var(--muted); margin-top: .2rem;">Média Nacional DNIT: <strong>4.2%</strong></div>
+        <div style="font-size: .72rem; font-weight: 600; color: var(--success); margin-top: .4rem;" id="bm-speed-status">✓ Baixo Risco (Dentro do Limite)</div>
+      </div>
+
+      <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
+        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Uso de Cinto de Segurança</div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: var(--warning); margin-top: .2rem;" id="bm-seatbelt-local">100.0%</div>
+        <div style="font-size: .75rem; color: var(--muted); margin-top: .2rem;">Média Nacional SENATRAN: <strong>79.4%</strong></div>
+        <div style="font-size: .72rem; font-weight: 600; color: var(--success); margin-top: .4rem;" id="bm-seatbelt-status">✓ Conforme Média Nacional</div>
+      </div>
+
+      <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
+        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Headway Médio (Tempo entre Veículos)</div>
+        <div style="font-size: 1.5rem; font-weight: 700; color: var(--purple); margin-top: .2rem;" id="bm-headway">0.0s</div>
+        <div style="font-size: .75rem; color: var(--muted); margin-top: .2rem;">Engenharia de Tráfego: <strong>h = 3600 / q</strong></div>
+        <div style="font-size: .72rem; color: var(--muted); margin-top: .4rem;">Distanciamento seguro estimado</div>
+      </div>
     </div>
   </div>
 
@@ -677,6 +714,13 @@
     options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right', labels: { color: '#9ca3af', padding: 12, font: { size: 11 } } } } }
   });
 
+  /* ── Camera Filter State ──────────────────────────────── */
+  let selectedCameraId = "";
+  function onGlobalCameraChange() {
+    selectedCameraId = document.getElementById('global-cam-filter').value;
+    refresh();
+  }
+
   /* ── Fetch Stats ─────────────────────────────────────────── */
   let currentFilter = null;
   function setFilter(el, val) {
@@ -686,7 +730,19 @@
 
   async function fetchStats() {
     try {
-      const d = await fetch('/api/stats').then(r => r.json());
+      const url = selectedCameraId ? `/api/stats?camera_id=${encodeURIComponent(selectedCameraId)}` : '/api/stats';
+      const d = await fetch(url).then(r => r.json());
+
+      // Preenche o filtro global de câmeras caso ainda não tenha sido populado
+      const camSel = document.getElementById('global-cam-filter');
+      if (d.cameras && d.cameras.length > 0 && camSel.options.length <= 1) {
+        d.cameras.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = `🎥 ${c}`;
+          camSel.appendChild(opt);
+        });
+      }
 
       animateValue(document.getElementById('s-total'), d.total_detections);
       document.getElementById('s-today').textContent = `${(d.detections_today||0).toLocaleString('pt-BR')} hoje`;
@@ -716,7 +772,23 @@
       else if (vc > 500)  { los='B'; losColor='#34d399'; desc='Tráfego Razoável'; }
       losEl.textContent = los; losEl.style.color = losColor; losDesc.textContent = desc;
 
-      document.getElementById('a-co2').textContent = `${(vc * 0.15).toFixed(1)} kg`;
+      const co2 = d.traffic_metrics?.co2_emissions_kg || (vc * 0.15);
+      document.getElementById('a-co2').textContent = `${co2.toFixed(1)} kg`;
+
+      // Preenche o Benchmark Nacional
+      const bm = d.national_benchmark;
+      if (bm) {
+        document.getElementById('bm-helmet-local').textContent = `${bm.helmet_compliance.local}%`;
+        document.getElementById('bm-helmet-status').textContent = `✓ ${bm.helmet_compliance.status}`;
+
+        document.getElementById('bm-speed-local').textContent = `${bm.speed_violation_rate.local}%`;
+        document.getElementById('bm-speed-status').textContent = `✓ ${bm.speed_violation_rate.status}`;
+
+        document.getElementById('bm-seatbelt-local').textContent = `${bm.seatbelt_compliance.local}%`;
+        document.getElementById('bm-seatbelt-status').textContent = `✓ ${bm.seatbelt_compliance.status}`;
+
+        document.getElementById('bm-headway').textContent = `${d.traffic_metrics.estimated_headway_sec}s`;
+      }
 
       const hasViol = (d.by_category?.speed_violation || 0) > 0;
       const ind = document.getElementById('a-anomaly-ind');
@@ -742,7 +814,8 @@
 
   async function fetchTimeline() {
     try {
-      const d = await fetch('/api/timeline?hours=24').then(r => r.json());
+      const url = selectedCameraId ? `/api/timeline?hours=24&camera_id=${encodeURIComponent(selectedCameraId)}` : '/api/timeline?hours=24';
+      const d = await fetch(url).then(r => r.json());
       lineChart.data.labels = d.labels.map(l => (l.split('T')[1]||l).slice(0,5));
       lineChart.data.datasets[0].data = d.data;
       lineChart.update('none');
@@ -751,7 +824,9 @@
 
   async function fetchDetections() {
     try {
-      const url = currentFilter ? `/api/detections?limit=30&category=${currentFilter}` : '/api/detections?limit=30';
+      let url = '/api/detections?limit=30';
+      if (currentFilter) url += `&category=${encodeURIComponent(currentFilter)}`;
+      if (selectedCameraId) url += `&camera_id=${encodeURIComponent(selectedCameraId)}`;
       const d = await fetch(url).then(r => r.json());
       const tbody = document.getElementById('table-body');
       if (!d.items?.length) {
@@ -980,7 +1055,8 @@
 
   async function fetchHeatmap() {
     try {
-      const d = await fetch('/api/heatmap').then(r => r.json());
+      const url = selectedCameraId ? `/api/heatmap?camera_id=${encodeURIComponent(selectedCameraId)}` : '/api/heatmap';
+      const d = await fetch(url).then(r => r.json());
       const maxVal = Math.max(10, ...(d.data||[]).map(item => item[2]));
       heatmapChart.setOption({
         backgroundColor: 'transparent',
