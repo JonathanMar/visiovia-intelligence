@@ -3,7 +3,7 @@ import logging
 
 import numpy as np
 
-from infrastructure.detectors.onnx_detector import ONNXDetector
+from infrastructure.detectors.pt_detector import PTDetector
 from core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -22,8 +22,10 @@ HELMET_CATEGORY_MAP: dict[str, str] = {
 
 def postprocess_helmet(outputs: list, conf_threshold: float) -> list[dict]:
     """
-    Converte saída ONNX do modelo de capacete em detecções estruturadas.
+    Converte saída do modelo de capacete em detecções estruturadas.
     Modelo: YOLOv11s com classes BikesHelmets (0) / BikesNoHelmets (1)
+    
+    Formato esperado: [1, num_classes+4, num_anchors]
     """
     if not outputs or outputs[0] is None:
         return []
@@ -73,13 +75,14 @@ def helmet_worker(moto_queue, detection_queue):
     Executa o modelo customizado (YOLOv11 BikesHelmets/BikesNoHelmets)
     e envia resultados para detection_queue com source_model='helmet'.
     """
-    detector = ONNXDetector(
+    detector = PTDetector(
         model_path=settings.MODEL_PATH,
         input_width=settings.INPUT_WIDTH,
         input_height=settings.INPUT_HEIGHT,
+        conf_threshold=settings.CONFIDENCE_THRESHOLD,
     )
 
-    logger.info("[HELMET] Worker iniciado com modelo de capacete (YOLOv11).")
+    logger.info("[HELMET] Worker iniciado com modelo de capacete (YOLOv11 .pt).")
 
     while True:
         try:
@@ -103,10 +106,6 @@ def helmet_worker(moto_queue, detection_queue):
             if not detections:
                 del frame
                 continue
-
-            # Se temos bbox da moto original, podemos mapear coordenadas do crop para frame original
-            # Por enquanto, mantemos bbox relativo ao crop (modelo roda no crop)
-            # O frame original já foi salvo pelo primary_worker
 
             # Envia para persistência SEM o frame (já salvo pelo primary)
             payload = {

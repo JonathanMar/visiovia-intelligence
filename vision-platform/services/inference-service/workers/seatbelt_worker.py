@@ -3,7 +3,7 @@ import logging
 
 import numpy as np
 
-from infrastructure.detectors.onnx_detector import ONNXDetector
+from infrastructure.detectors.pt_detector import PTDetector
 from core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -22,10 +22,9 @@ SEATBELT_CATEGORY_MAP: dict[str, str] = {
 
 def postprocess_seatbelt(outputs: list, conf_threshold: float) -> list[dict]:
     """
-    Converte saída ONNX do modelo de cinto de segurança em detecções estruturadas.
+    Converte saída do modelo de cinto de segurança em detecções estruturadas.
 
-    O modelo segue o mesmo formato do helmet_worker:
-      saída shape: [1, num_classes+4, num_anchors]  →  transposta para [num_anchors, num_classes+4]
+    Formato esperado: [1, num_classes+4, num_anchors]
     """
     if not outputs or outputs[0] is None:
         return []
@@ -50,10 +49,10 @@ def postprocess_seatbelt(outputs: list, conf_threshold: float) -> list[dict]:
         category = SEATBELT_CATEGORY_MAP.get(label, "other")
 
         cx, cy, w, h = bbox_raw
-        x1 = max(0.0, min(1.0, float((cx - w / 2) / settings.SEATBELT_INPUT_WIDTH)))
-        y1 = max(0.0, min(1.0, float((cy - h / 2) / settings.SEATBELT_INPUT_HEIGHT)))
-        x2 = max(0.0, min(1.0, float((cx + w / 2) / settings.SEATBELT_INPUT_WIDTH)))
-        y2 = max(0.0, min(1.0, float((cy + h / 2) / settings.SEATBELT_INPUT_HEIGHT)))
+        x1 = max(0.0, min(1.0, float(cx - w / 2)))
+        y1 = max(0.0, min(1.0, float(cy - h / 2)))
+        x2 = max(0.0, min(1.0, float(cx + w / 2)))
+        y2 = max(0.0, min(1.0, float(cy + h / 2)))
 
         detections.append({
             "label":      label,
@@ -76,13 +75,14 @@ def seatbelt_worker(vehicle_queue, detection_queue):
 
     O frame NÃO é re-salvo aqui (já foi salvo pelo persistence_worker com o mesmo frame_id).
     """
-    detector = ONNXDetector(
+    detector = PTDetector(
         model_path=settings.SEATBELT_MODEL_PATH,
         input_width=settings.SEATBELT_INPUT_WIDTH,
         input_height=settings.SEATBELT_INPUT_HEIGHT,
+        conf_threshold=settings.CONFIDENCE_THRESHOLD,
     )
 
-    logger.info("[SEATBELT] Worker iniciado com modelo de cinto de segurança.")
+    logger.info("[SEATBELT] Worker iniciado com modelo de cinto de segurança (.pt).")
 
     while True:
         try:
