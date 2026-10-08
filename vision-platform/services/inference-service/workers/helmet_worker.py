@@ -73,7 +73,11 @@ def helmet_worker(moto_queue, detection_queue):
 
     O frame NÃO é re-salvo aqui (já foi salvo pelo primary_worker com o mesmo frame_id).
     """
-    detector = ONNXDetector()
+    detector = ONNXDetector(
+        model_path=settings.MODEL_PATH,
+        input_width=settings.INPUT_WIDTH,
+        input_height=settings.INPUT_HEIGHT,
+    )
 
     logger.info("[HELMET] Worker iniciado com modelo de capacete.")
 
