@@ -8,21 +8,22 @@ from core.settings import settings
 
 logger = logging.getLogger(__name__)
 
-# Classes do modelo de capacete
+# Classes do modelo de capacete (do helmet-detect: BikesHelmets / BikesNoHelmets)
 HELMET_CLASS_NAMES: dict[int, str] = {
-    0: "helmet",
-    1: "no_helmet",
+    0: "BikesHelmets",
+    1: "BikesNoHelmets",
 }
 
 HELMET_CATEGORY_MAP: dict[str, str] = {
-    "helmet":    "motorcycle",
-    "no_helmet": "helmet_violation",
+    "BikesHelmets":  "motorcycle",         # moto com capacete
+    "BikesNoHelmets": "helmet_violation",  # moto sem capacete
 }
 
 
 def postprocess_helmet(outputs: list, conf_threshold: float) -> list[dict]:
     """
     Converte saída ONNX do modelo de capacete em detecções estruturadas.
+    Modelo: YOLOv11s com classes BikesHelmets (0) / BikesNoHelmets (1)
     """
     if not outputs or outputs[0] is None:
         return []
@@ -47,17 +48,18 @@ def postprocess_helmet(outputs: list, conf_threshold: float) -> list[dict]:
         category = HELMET_CATEGORY_MAP.get(label, "other")
 
         cx, cy, w, h = bbox_raw
-        x1 = max(0.0, min(1.0, float((cx - w / 2) / settings.INPUT_WIDTH)))
-        y1 = max(0.0, min(1.0, float((cy - h / 2) / settings.INPUT_HEIGHT)))
-        x2 = max(0.0, min(1.0, float((cx + w / 2) / settings.INPUT_WIDTH)))
-        y2 = max(0.0, min(1.0, float((cy + h / 2) / settings.INPUT_HEIGHT)))
+        # Coordenadas já normalizadas [0-1] relativas ao input do modelo
+        x1 = max(0.0, min(1.0, float(cx - w / 2)))
+        y1 = max(0.0, min(1.0, float(cy - h / 2)))
+        x2 = max(0.0, min(1.0, float(cx + w / 2)))
+        y2 = max(0.0, min(1.0, float(cy + h / 2)))
 
         detections.append({
             "label":      label,
             "category":   category,
             "confidence": round(confidence, 4),
             "bbox":       [x1, y1, x2, y2],
-            "is_motorcycle": False,
+            "is_motorcycle": True,
         })
 
     return detections
@@ -67,11 +69,9 @@ def helmet_worker(moto_queue, detection_queue):
     """
     Worker de capacete — Etapa 2 do pipeline dual-model.
 
-    Recebe frames que já foram identificados como contendo motos pelo primary_worker.
-    Executa o modelo customizado de detecção de capacete e envia resultados
-    para detection_queue com source_model='helmet'.
-
-    O frame NÃO é re-salvo aqui (já foi salvo pelo primary_worker com o mesmo frame_id).
+    Recebe crops de regiões com moto detectada pelo primary_worker.
+    Executa o modelo customizado (YOLOv11 BikesHelmets/BikesNoHelmets)
+    e envia resultados para detection_queue com source_model='helmet'.
     """
     detector = ONNXDetector(
         model_path=settings.MODEL_PATH,
@@ -79,7 +79,7 @@ def helmet_worker(moto_queue, detection_queue):
         input_height=settings.INPUT_HEIGHT,
     )
 
-    logger.info("[HELMET] Worker iniciado com modelo de capacete.")
+    logger.info("[HELMET] Worker iniciado com modelo de capacete (YOLOv11).")
 
     while True:
         try:
@@ -89,6 +89,7 @@ def helmet_worker(moto_queue, detection_queue):
             frame_id: str = item["frame_id"]
             camera_id: str = item["camera_id"]
             timestamp: float = item["timestamp"]
+            motorcycle_bbox = item.get("motorcycle_bbox")  # bbox original no frame completo
 
             start = time.time()
             raw_outputs = detector.predict(frame)
@@ -102,6 +103,10 @@ def helmet_worker(moto_queue, detection_queue):
             if not detections:
                 del frame
                 continue
+
+            # Se temos bbox da moto original, podemos mapear coordenadas do crop para frame original
+            # Por enquanto, mantemos bbox relativo ao crop (modelo roda no crop)
+            # O frame original já foi salvo pelo primary_worker
 
             # Envia para persistência SEM o frame (já salvo pelo primary)
             payload = {

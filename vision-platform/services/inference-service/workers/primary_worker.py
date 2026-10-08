@@ -1,11 +1,45 @@
 import time
 import logging
+import cv2
+import numpy as np
 
 from infrastructure.detectors.coco_detector import COCODetector
 from infrastructure.storage.frame_storage import generate_frame_id
 from core.settings import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _crop_motorcycle_region(frame: np.ndarray, bbox: list, padding: float = 0.3) -> np.ndarray:
+    """Recorta região da moto com padding para análise de capacete."""
+    h, w = frame.shape[:2]
+    x1, y1, x2, y2 = bbox
+    
+    # Converte bbox normalizado para pixels
+    x1_px = int(x1 * w)
+    y1_px = int(y1 * h)
+    x2_px = int(x2 * w)
+    y2_px = int(y2 * h)
+    
+    # Adiciona padding
+    box_w = x2_px - x1_px
+    box_h = y2_px - y1_px
+    pad_w = int(box_w * padding)
+    pad_h = int(box_h * padding)
+    
+    x1_px = max(0, x1_px - pad_w)
+    y1_px = max(0, y1_px - pad_h)
+    x2_px = min(w, x2_px + pad_w)
+    y2_px = min(h, y2_px + pad_h)
+    
+    # Recorta
+    crop = frame[y1_px:y2_px, x1_px:x2_px].copy()
+    
+    # Se crop muito pequeno, retorna frame original
+    if crop.shape[0] < 64 or crop.shape[1] < 64:
+        return frame.copy()
+    
+    return crop
 
 
 def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None):
@@ -15,7 +49,7 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
     1. Captura frames da frame_queue
     2. Aplica FRAME_SKIP para controle de FPS de inferência
     3. Executa YOLOv8n COCO para detectar veículos, pessoas e motos
-    4. Se moto detectada → envia frame para moto_queue (helmet_worker)
+    4. Se moto detectada → recorta região e envia para moto_queue (helmet_worker)
     5. Se veículo detectado → envia frame para vehicle_queue (seatbelt_worker)
     6. Sempre envia detecções COCO para detection_queue (persistência)
     """
@@ -63,13 +97,18 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
                     pass
             detection_queue.put_nowait(payload)
 
-            # Se há moto → envia para análise de capacete
+            # Se há moto → recorta região da moto e envia para análise de capacete
             if has_motorcycle:
+                # Pega a primeira moto detectada
+                motorcycle_det = next(d for d in detections if d["is_motorcycle"])
+                motorcycle_crop = _crop_motorcycle_region(frame, motorcycle_det["bbox"])
+                
                 moto_payload = {
-                    "frame_id":  frame_id,   # mesmo frame_id (frame já será salvo)
-                    "frame":     frame,
+                    "frame_id":  frame_id,
+                    "frame":     motorcycle_crop,  # crop da região da moto
                     "timestamp": time.time(),
                     "camera_id": settings.CAMERA_ID,
+                    "motorcycle_bbox": motorcycle_det["bbox"],  # bbox original para referência
                 }
                 if moto_queue.full():
                     try:
