@@ -14,20 +14,24 @@ class Settings(BaseSettings):
     STREAM_HEIGHT: int = 360
 
     # --- Modelo Capacete (ONNX customizado) ---
-    MODEL_PATH: str = "/models/helmet.onnx"
+    MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/helmet.onnx"
     INPUT_WIDTH: int = 416
     INPUT_HEIGHT: int = 416
     CONFIDENCE_THRESHOLD: float = 0.5
 
     # --- Modelo Cinto de Segurança (ONNX customizado) ---
-    SEATBELT_MODEL_PATH: str = "/models/seatbelt.onnx"
+    SEATBELT_MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/seatbelt.onnx"
     SEATBELT_INPUT_WIDTH: int = 640
     SEATBELT_INPUT_HEIGHT: int = 640
     SEATBELT_QUEUE_SIZE: int = 4
 
+    # --- Modelo Detecção de Pista (Segmentação) ---
+    ROAD_MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/road.onnx"
+    ROAD_INPUT_WIDTH: int = 1024
+    ROAD_INPUT_HEIGHT: int = 1024
 
     # --- Modelo Geral (YOLOv8n COCO) ---
-    COCO_MODEL_PATH: str = "/models/yolov8n.onnx"
+    COCO_MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/yolov8n.onnx"
     COCO_INPUT_WIDTH: int = 640
     COCO_INPUT_HEIGHT: int = 640
     COCO_CONFIDENCE_THRESHOLD: float = 0.25
@@ -38,6 +42,10 @@ class Settings(BaseSettings):
     MAX_QUEUE_SIZE: int = 2      # frame_queue (sempre frames frescos)
     MOTO_QUEUE_SIZE: int = 4     # moto_queue
     DETECTION_QUEUE_SIZE: int = 200
+
+    # --- Linha de Contagem ---
+    COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)
+    COUNTING_LINE_ROI_MARGIN: float = 0.15  # margem ± da linha para ROI prioritária
 
     # --- Armazenamento de frames ---
     SQLITE_PATH: str = "/data/visiovia.db"

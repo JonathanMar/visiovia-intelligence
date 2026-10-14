@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 
 from infrastructure.detectors.coco_detector import COCODetector
+from infrastructure.detectors.road_detector import RoadDetector
 from infrastructure.storage.frame_storage import generate_frame_id
 from core.settings import settings
 
@@ -14,49 +15,92 @@ def _crop_motorcycle_region(frame: np.ndarray, bbox: list, padding: float = 0.3)
     """Recorta região da moto com padding para análise de capacete."""
     h, w = frame.shape[:2]
     x1, y1, x2, y2 = bbox
-    
-    # Converte bbox normalizado para pixels
+
     x1_px = int(x1 * w)
     y1_px = int(y1 * h)
     x2_px = int(x2 * w)
     y2_px = int(y2 * h)
-    
-    # Adiciona padding
+
     box_w = x2_px - x1_px
     box_h = y2_px - y1_px
     pad_w = int(box_w * padding)
     pad_h = int(box_h * padding)
-    
+
     x1_px = max(0, x1_px - pad_w)
     y1_px = max(0, y1_px - pad_h)
     x2_px = min(w, x2_px + pad_w)
     y2_px = min(h, y2_px + pad_h)
-    
-    # Recorta
+
     crop = frame[y1_px:y2_px, x1_px:x2_px].copy()
-    
-    # Se crop muito pequeno, retorna frame original
+
     if crop.shape[0] < 64 or crop.shape[1] < 64:
         return frame.copy()
-    
+
     return crop
+
+
+def _crop_vehicle_region(frame: np.ndarray, bbox: list, padding: float = 0.2) -> np.ndarray:
+    """Recorta região do veículo com padding para análise de cinto."""
+    return _crop_motorcycle_region(frame, bbox, padding)
+
+
+def _is_in_counting_roi(bbox: list, counting_roi: list) -> bool:
+    """Verifica se bbox intersecta a ROI da linha de contagem."""
+    bx1, by1, bx2, by2 = bbox
+    rx1, ry1, rx2, ry2 = counting_roi
+
+    # Centro do bbox
+    cx = (bx1 + bx2) / 2
+    cy = (by1 + by2) / 2
+
+    return rx1 <= cx <= rx2 and ry1 <= cy <= ry2
+
+
+def _adjust_bbox_to_original(crop_bbox: list, crop_origin: tuple, orig_shape: tuple) -> list:
+    """
+    Converte bbox do crop (normalizado 0-1) para coordenadas do frame original.
+    crop_origin: (x_offset, y_offset) em pixels do crop no frame original
+    orig_shape: (height, width) do frame original
+    """
+    cx1, cy1, cx2, cy2 = crop_bbox
+    ox, oy = crop_origin
+    oh, ow = orig_shape
+
+    # Coordenadas do crop em pixels
+    crop_w = int((cx2 - cx1) * ow)
+    crop_h = int((cy2 - cy1) * oh)
+
+    # Converte bbox normalizado do crop para pixels absolutos no crop
+    bx1_crop = int(cx1 * crop_w)
+    by1_crop = int(cy1 * crop_h)
+    bx2_crop = int(cx2 * crop_w)
+    by2_crop = int(cy2 * crop_h)
+
+    # Ajusta para frame original
+    bx1 = (ox + bx1_crop) / ow
+    by1 = (oy + by1_crop) / oh
+    bx2 = (ox + bx2_crop) / ow
+    by2 = (oy + by2_crop) / oh
+
+    return [bx1, by1, bx2, by2]
 
 
 def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None):
     """
-    Worker principal — Etapa 1 do pipeline multi-model.
+    Worker principal — Pipeline otimizado com detecção de pista primeiro.
 
-    1. Captura frames da frame_queue
-    2. Aplica FRAME_SKIP para controle de FPS de inferência
-    3. Executa YOLOv8n COCO para detectar veículos, pessoas e motos
-    4. Se moto detectada → recorta região e envia para moto_queue (helmet_worker)
-    5. Se veículo detectado → envia frame para vehicle_queue (seatbelt_worker)
-    6. Sempre envia detecções COCO para detection_queue (persistência)
+    Pipeline:
+    1. Detecta região da pista (segmentação)
+    2. Recorta frame para região da pista (reduz área de busca)
+    3. Detecta veículos na pista com YOLOv8n COCO
+    4. Prioriza processamento próximo à linha de contagem (ROI)
+    5. Cascata: Moto → capacete, Carro/Ônibus/Caminhão → cinto
     """
-    detector = COCODetector()
+    road_detector = RoadDetector()
+    vehicle_detector = COCODetector()
     frame_count = 0
 
-    logger.info("[PRIMARY] Worker iniciado com modelo COCO.")
+    logger.info("[PRIMARY] Worker iniciado: Road Detection → Vehicle Detection → Cascade")
 
     while True:
         try:
@@ -68,28 +112,98 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
                 continue
 
             frame_id = generate_frame_id()
-            start = time.time()
-            detections = detector.detect(frame)
-            latency_ms = round((time.time() - start) * 1000, 2)
+            orig_h, orig_w = frame.shape[:2]
 
-            has_motorcycle = any(d["is_motorcycle"] for d in detections)
+            # ============================================================
+            # ETAPA 1: Detecção de Pista (Road Detection)
+            # ============================================================
+            road_start = time.time()
+            road_result = road_detector.detect(
+                frame,
+                counting_line_y=settings.COUNTING_LINE_Y
+            )
+            road_latency = round((time.time() - road_start) * 1000, 2)
+
+            road_bbox = road_result["road_bbox"]
+            counting_roi = road_result["counting_line_roi"]
+            road_mask = road_result["road_mask"]
+
+            logger.debug(f"[PRIMARY] Road bbox: {road_bbox}, Counting ROI: {counting_roi}, latency: {road_latency}ms")
+
+            # ============================================================
+            # ETAPA 2: Recorta para região da pista
+            # ============================================================
+            road_crop = road_detector.crop_to_road(frame, road_bbox, padding=0.05)
+            crop_h, crop_w = road_crop.shape[:2]
+
+            # Origem do crop no frame original (para ajustar bboxes depois)
+            rx1, ry1, rx2, ry2 = road_bbox
+            crop_origin_x = max(0, int(rx1 * orig_w) - int(orig_w * 0.05))
+            crop_origin_y = max(0, int(ry1 * orig_h) - int(orig_h * 0.05))
+
+            # ============================================================
+            # ETAPA 3: Detecção de veículos na pista
+            # ============================================================
+            vehicle_start = time.time()
+            detections = vehicle_detector.detect(road_crop)
+            vehicle_latency = round((time.time() - vehicle_start) * 1000, 2)
+
+            # Ajusta bboxes das detecções para frame original
+            adjusted_detections = []
+            for det in detections:
+                orig_bbox = _adjust_bbox_to_original(
+                    det["bbox"],
+                    (crop_origin_x, crop_origin_y),
+                    (orig_h, orig_w)
+                )
+                det["bbox"] = orig_bbox
+                adjusted_detections.append(det)
+
+            # ============================================================
+            # ETAPA 4: Prioriza detecções na ROI da linha de contagem
+            # ============================================================
+            priority_detections = []
+            normal_detections = []
+
+            for det in adjusted_detections:
+                if _is_in_counting_roi(det["bbox"], counting_roi):
+                    det["priority"] = "high"
+                    priority_detections.append(det)
+                else:
+                    det["priority"] = "normal"
+                    normal_detections.append(det)
+
+            # Log de estatísticas
+            total_det = len(adjusted_detections)
+            priority_count = len(priority_detections)
+            logger.debug(f"[PRIMARY] Total: {total_det}, Priority (counting line): {priority_count}")
+
+            # ============================================================
+            # ETAPA 5: Cascata de detecções especializadas
+            # ============================================================
+            has_motorcycle = any(d.get("is_motorcycle") for d in adjusted_detections)
             has_vehicle = any(
-                d.get("category") == "vehicle" for d in detections
+                d.get("category") == "vehicle" for d in adjusted_detections
             )
 
-            # Payload para persistência (sempre enviado)
+            # Prepara payload para persistência
+            total_latency = road_latency + vehicle_latency
             payload = {
-                "frame_id":   frame_id,
-                "frame":      frame,      # frame salvo pelo persistence_worker
-                "detections": detections,
-                "count":      len(detections),
-                "latency_ms": latency_ms,
-                "timestamp":  time.time(),
-                "camera_id":  settings.CAMERA_ID,
+                "frame_id":    frame_id,
+                "frame":       frame,
+                "detections":  adjusted_detections,
+                "count":       total_det,
+                "latency_ms":  total_latency,
+                "timestamp":   time.time(),
+                "camera_id":   settings.CAMERA_ID,
                 "source_model": "coco",
+                "road_bbox":   road_bbox,
+                "counting_roi": counting_roi,
+                "road_latency_ms": road_latency,
+                "vehicle_latency_ms": vehicle_latency,
             }
 
-            # Envia para persistência (descarta mais antigo se cheio)
+            # Envia para persistência
             if detection_queue.full():
                 try:
                     detection_queue.get_nowait()
@@ -97,44 +211,56 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
                     pass
             detection_queue.put_nowait(payload)
 
-            # Se há moto → recorta região da moto e envia para análise de capacete
+            # --- Cascata: Moto → Capacete ---
             if has_motorcycle:
-                # Pega a primeira moto detectada
-                motorcycle_det = next(d for d in detections if d["is_motorcycle"])
-                motorcycle_crop = _crop_motorcycle_region(frame, motorcycle_det["bbox"])
-                
-                moto_payload = {
-                    "frame_id":  frame_id,
-                    "frame":     motorcycle_crop,  # crop da região da moto
-                    "timestamp": time.time(),
-                    "camera_id": settings.CAMERA_ID,
-                    "motorcycle_bbox": motorcycle_det["bbox"],  # bbox original para referência
-                }
-                if moto_queue.full():
-                    try:
-                        moto_queue.get_nowait()
-                    except Exception:
-                        pass
-                moto_queue.put_nowait(moto_payload)
+                # Prioriza motos na ROI de contagem
+                motorcycles = [d for d in adjusted_detections if d.get("is_motorcycle")]
+                motorcycles.sort(key=lambda d: 0 if d.get("priority") == "high" else 1)
 
-            # Se há veículo → envia para análise de cinto de segurança
+                for moto_det in motorcycles:
+                    motorcycle_crop = _crop_motorcycle_region(frame, moto_det["bbox"])
+
+                    moto_payload = {
+                        "frame_id":       frame_id,
+                        "frame":          motorcycle_crop,
+                        "timestamp":      time.time(),
+                        "camera_id":      settings.CAMERA_ID,
+                        "motorcycle_bbox": moto_det["bbox"],
+                        "priority":       moto_det.get("priority", "normal"),
+                    }
+                    if moto_queue.full():
+                        try:
+                            moto_queue.get_nowait()
+                        except Exception:
+                            pass
+                    moto_queue.put_nowait(moto_payload)
+
+            # --- Cascata: Veículo (carro/ônibus/caminhão) → Cinto ---
             if has_vehicle and vehicle_queue is not None:
-                seatbelt_payload = {
-                    "frame_id":  frame_id,
-                    "frame":     frame,
-                    "timestamp": time.time(),
-                    "camera_id": settings.CAMERA_ID,
-                }
-                if vehicle_queue.full():
-                    try:
-                        vehicle_queue.get_nowait()
-                    except Exception:
-                        pass
-                vehicle_queue.put_nowait(seatbelt_payload)
+                vehicles = [d for d in adjusted_detections if d.get("category") == "vehicle"]
+                vehicles.sort(key=lambda d: 0 if d.get("priority") == "high" else 1)
+
+                for veh_det in vehicles:
+                    vehicle_crop = _crop_vehicle_region(frame, veh_det["bbox"])
+
+                    seatbelt_payload = {
+                        "frame_id":     frame_id,
+                        "frame":        vehicle_crop,
+                        "timestamp":    time.time(),
+                        "camera_id":    settings.CAMERA_ID,
+                        "vehicle_bbox": veh_det["bbox"],
+                        "vehicle_label": veh_det.get("label", "vehicle"),
+                        "priority":     veh_det.get("priority", "normal"),
+                    }
+                    if vehicle_queue.full():
+                        try:
+                            vehicle_queue.get_nowait()
+                        except Exception:
+                            pass
+                    vehicle_queue.put_nowait(seatbelt_payload)
 
             del frame
 
         except Exception as e:
             logger.error("[PRIMARY] Erro: %s", e)
             time.sleep(1)
-

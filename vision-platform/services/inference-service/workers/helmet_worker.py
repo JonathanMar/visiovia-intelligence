@@ -3,7 +3,7 @@ import logging
 
 import numpy as np
 
-from infrastructure.detectors.pt_detector import PTDetector
+from infrastructure.detectors.onnx_detector import ONNXDetector
 from core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -20,7 +20,7 @@ HELMET_CATEGORY_MAP: dict[str, str] = {
 }
 
 
-def postprocess_helmet(outputs: list, conf_threshold: float) -> list[dict]:
+def postprocess_helmet(outputs: list, conf_threshold: float, input_width: int = 416, input_height: int = 416) -> list[dict]:
     """
     Converte saída do modelo de capacete em detecções estruturadas.
     Modelo: YOLOv11s com classes BikesHelmets (0) / BikesNoHelmets (1)
@@ -50,11 +50,17 @@ def postprocess_helmet(outputs: list, conf_threshold: float) -> list[dict]:
         category = HELMET_CATEGORY_MAP.get(label, "other")
 
         cx, cy, w, h = bbox_raw
-        # Coordenadas já normalizadas [0-1] relativas ao input do modelo
-        x1 = max(0.0, min(1.0, float(cx - w / 2)))
-        y1 = max(0.0, min(1.0, float(cy - h / 2)))
-        x2 = max(0.0, min(1.0, float(cx + w / 2)))
-        y2 = max(0.0, min(1.0, float(cy + h / 2)))
+        # Coordenadas estão em pixels no espaço do input (416x416), normalizar para [0-1]
+        x1 = float((cx - w / 2) / input_width)
+        y1 = float((cy - h / 2) / input_height)
+        x2 = float((cx + w / 2) / input_width)
+        y2 = float((cy + h / 2) / input_height)
+
+        # Limita ao intervalo [0, 1]
+        x1 = max(0.0, min(1.0, x1))
+        y1 = max(0.0, min(1.0, y1))
+        x2 = max(0.0, min(1.0, x2))
+        y2 = max(0.0, min(1.0, y2))
 
         detections.append({
             "label":      label,
@@ -75,11 +81,10 @@ def helmet_worker(moto_queue, detection_queue):
     Executa o modelo customizado (YOLOv11 BikesHelmets/BikesNoHelmets)
     e envia resultados para detection_queue com source_model='helmet'.
     """
-    detector = PTDetector(
+    detector = ONNXDetector(
         model_path=settings.MODEL_PATH,
         input_width=settings.INPUT_WIDTH,
         input_height=settings.INPUT_HEIGHT,
-        conf_threshold=settings.CONFIDENCE_THRESHOLD,
     )
 
     logger.info("[HELMET] Worker iniciado com modelo de capacete (YOLOv11 .pt).")
@@ -101,6 +106,8 @@ def helmet_worker(moto_queue, detection_queue):
             detections = postprocess_helmet(
                 raw_outputs,
                 conf_threshold=settings.CONFIDENCE_THRESHOLD,
+                input_width=settings.INPUT_WIDTH,
+                input_height=settings.INPUT_HEIGHT,
             )
 
             if not detections:

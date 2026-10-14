@@ -36,6 +36,7 @@ O sistema realiza inferências em tempo real a partir de câmeras de vídeo e fl
 | Categoria | Funcionalidades |
 |---|---|
 | **Detecção & YOLO** | Veículos (carros, caminhões, ônibus), motocicletas, pedestres e capacete |
+| **Detecção de Vias** | Novo detector de vias/ruas (road_detector) para contextualização espacial |
 | **Radar Virtual** | Estimativa de velocidade (km/h) via linha de contagem ajustável em tempo real |
 | **Câmera ao Vivo** | Stream SSE (Server-Sent Events) com player em tempo real e overlay de métricas (FPS, resolução) |
 | **Dashboard Enterprise** | Design Dark Mode profissional, gráficos temporais (Chart.js), alertas visuais e notificações Toast |
@@ -45,6 +46,7 @@ O sistema realiza inferências em tempo real a partir de câmeras de vídeo e fl
 | **Sistema & API** | Endpoints REST para métricas, histórico de detecções, snapshots/frames salvos e reset de base |
 | **Métricas de Velocidade** | Radar Virtual persistente: velocidade média/máxima/p95, veículos únicos por track_id, histograma de velocidade por hora |
 | **Comparativo de Câmeras** | Tabela comparativa entre câmeras (detecções, infrações, acurácia, confiança média) |
+| **Testes Automatizados** | Script `test_live.py` para validação de streams ao vivo e detecção de capacete |
 
 ---
 
@@ -75,17 +77,25 @@ O `inference-service` opera com processos paralelos via `multiprocessing` e serv
        │
        ▼
 [capture_worker] ── frame_queue ──► [primary_worker (YOLOv8 COCO + Radar)]
-                                         │
-                   ┌─────────────────────┴─────────────────────┐
-                   ▼                                           ▼
-            [helmet_worker]                            detection_queue
-            (detecção capacete)                                │
-                   │                                           ▼
-                   └───────────────────────────────► [persistence_worker]
-                                                               │
-                                                               ▼
-                                                      [SQLite / visiovia.db]
+                                        │
+                     ┌──────────────────┴──────────────────┐
+                     ▼                                     ▼
+              [helmet_worker]                          detection_queue
+              (detecção capacete)                            │
+                     │                                       ▼
+                     └───────────────────────────────► [persistence_worker]
+                                                                │
+                                                                ▼
+                                                       [SQLite / visiovia.db]
 ```
+
+#### Workers Atuais
+
+- **capture_worker**: Captura frames de fontes RTSP, arquivos de vídeo ou webcam
+- **primary_worker**: Detecção YOLOv8 (veículos, pedestres, motos) + Radar Virtual de velocidade
+- **helmet_worker**: Detecção especializada de capacete em motociclistas
+- **road_detector**: Detecção de vias/ruas para contextualização espacial (novo)
+- **persistence_worker**: Persistência assíncrona de detecções no SQLite
 
 ---
 
@@ -106,6 +116,16 @@ Você pode iniciar o dashboard completo com o script utilitário:
 ```
 
 Acesse no seu navegador: **`http://localhost:8000`**
+
+### Testes de Live Stream
+
+Para testar streams ao vivo e detecção de capacete:
+
+```bash
+python test_live.py --source rtsp://your-camera-url
+# ou
+python test_live.py --source 0  # webcam local
+```
 
 ---
 

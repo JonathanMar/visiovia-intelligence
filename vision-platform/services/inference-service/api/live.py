@@ -79,10 +79,10 @@ _live_state: dict = {
     "total_detections_live": 0,
     "vehicle_count_live": 0,
     "resolution": "640x480",
-    "line_coords": [0.0, 0.5, 1.0, 0.5],  # [x1, y1, x2, y2] normalizados [0-1]
-    "max_speed": 60.0,                    # limite de velocidade em km/h
-    "dist_meters": 20.0,                  # calibração física em metros (altura da tela)
-    "fps": 0.0,
+"line_coords": [0.0, 0.5, 1.0, 0.5],  # [x1, y1, x2, y2] normalizados [0-1]
+        "max_speed": 60.0,                    # limite de velocidade em km/h
+        "dist_meters": 60.0,                  # calibração: metros reais equivalentes à altura do frame (padrão ~60m para câmera de rodovia)
+        "fps": 0.0,
     "last_frame_b64": None,        # JPEG base64 do último frame anotado
     "last_detections": [],          # lista de dicts das últimas detecções
     "error": None,
@@ -120,7 +120,7 @@ def _line_segments_intersect(P1: tuple[int, int], P2: tuple[int, int], Q1: tuple
 
 class SpeedConfigRequest(BaseModel):
     max_speed: float = 60.0    # limite em km/h
-    dist_meters: float = 20.0  # distância física equivalente à altura da tela (m)
+    dist_meters: float = 60.0  # distância física equivalente à altura da tela (m) - padrão para câmeras de rodovia
 
 
 class CentroidTracker:
@@ -141,6 +141,7 @@ class CentroidTracker:
         self.max_distance = max_distance
         self.unique_vehicle_count = 0
         self.last_cross_event_time = 0
+        self.frame_count: dict[int, int] = {}                    # id -> frames tracked
 
     def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, dist_meters: float = 20.0) -> list[dict]:
         """
@@ -183,6 +184,7 @@ class CentroidTracker:
                 self.speeds[obj_id] = 0.0
                 self.categories[obj_id] = input_dets[i].get("category", "other")
                 self.disappeared[obj_id] = 0
+                self.frame_count[obj_id] = 0
                 self.next_object_id += 1
                 input_dets[i]["track_id"] = obj_id
                 input_dets[i]["speed_kmh"] = 0.0
@@ -222,9 +224,15 @@ class CentroidTracker:
             speed_ms = meters_dist / dt
             calc_speed_kmh = speed_ms * 3.6
 
-            # Suavização com Média Móvel Exponencial (EMA)
+            # Contador de frames para EMA adaptativo
+            self.frame_count[obj_id] = self.frame_count.get(obj_id, 0) + 1
+            fc = self.frame_count[obj_id]
+
+            # EMA adaptativo: mais responsivo no início, mais suave depois
+            # Primeiros 5 frames: alpha=0.7 (rápido), depois alpha=0.3 (suave)
+            alpha = 0.7 if fc <= 5 else 0.3
             prev_speed = self.speeds.get(obj_id, calc_speed_kmh)
-            speed_kmh = round(0.4 * calc_speed_kmh + 0.6 * prev_speed, 1)
+            speed_kmh = round(alpha * calc_speed_kmh + (1 - alpha) * prev_speed, 1)
 
             # Filtra ruídos extremos de tracking
             speed_kmh = min(speed_kmh, 180.0)
@@ -268,6 +276,7 @@ class CentroidTracker:
                 self.speeds.pop(obj_id, None)
                 self.categories.pop(obj_id, None)
                 self.disappeared.pop(obj_id, None)
+                self.frame_count.pop(obj_id, None)
 
         # Registra novos objetos
         unused_cols = set(range(0, len(input_centroids))) - used_cols
@@ -279,6 +288,7 @@ class CentroidTracker:
             self.speeds[obj_id] = 0.0
             self.categories[obj_id] = input_dets[col].get("category", "other")
             self.disappeared[obj_id] = 0
+            self.frame_count[obj_id] = 0
             self.next_object_id += 1
             input_dets[col]["track_id"] = obj_id
             input_dets[col]["speed_kmh"] = 0.0
@@ -467,9 +477,24 @@ def _live_processing_loop(url: str, camera_id: str):
                 logger.info(f"[LIVE] Resolvendo URL do YouTube (ID {video_id}) via yt-dlp...")
                 import sys
                 venv_python = sys.executable
-                yt_dlp_cmd = [venv_python, "-m", "yt_dlp", "-g", f"https://www.youtube.com/watch?v={video_id}"]
-                output = subprocess.check_output(yt_dlp_cmd, text=True, stderr=subprocess.DEVNULL)
-                actual_url = next((line for line in output.split("\n") if line.startswith("http")), None)
+                # Try Firefox first, then Chrome as fallback
+                for browser in ("firefox", "chrome"):
+                    yt_dlp_cmd = [
+                        venv_python, "-m", "yt_dlp",
+                        "--js-runtimes", "node",
+                        "--cookies-from-browser", browser,
+                        "-g", f"https://www.youtube.com/watch?v={video_id}"
+                    ]
+                    try:
+                        output = subprocess.check_output(yt_dlp_cmd, text=True, stderr=subprocess.PIPE)
+                        actual_url = next((line for line in output.split("\n") if line.startswith("http")), None)
+                        if actual_url:
+                            logger.info(f"[LIVE] YouTube URL resolvida usando cookies do {browser}")
+                            break
+                    except subprocess.CalledProcessError:
+                        continue
+                else:
+                    raise ValueError("Falha ao extrair URL do YouTube com todos os navegadores")
                 if not actual_url:
                     raise ValueError("Nenhuma URL extraída do yt-dlp")
             except Exception as e:
@@ -491,6 +516,7 @@ def _live_processing_loop(url: str, camera_id: str):
     fps_start = time.time()
     JPEG_QUALITY = 75
     _last_saved_time: dict = {}   # track_id → timestamp da última vez que foi salvo no DB
+    prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
 
     logger.info("[LIVE] Loop iniciado com Linha de Contagem: camera=%s url=%s", camera_id, url[:40])
 
@@ -514,6 +540,17 @@ def _live_processing_loop(url: str, camera_id: str):
                     new_h = int(h_orig * (1280 / w_orig))
                     frame = cv2.resize(frame, (1280, new_h))
 
+                # ── Detecta frames duplicados (comum em YouTube HLS) ─────────────
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                if prev_frame_gray is not None:
+                    diff = cv2.absdiff(gray, prev_frame_gray)
+                    mean_diff = np.mean(diff)
+                    # YouTube HLS: frames "congelados" têm ruído ~0.7-0.8
+                    # Movimento real gera mean_diff > 5.0
+                    if mean_diff < 2.0:
+                        continue  # Pula frame duplicado/ruído
+                prev_frame_gray = gray.copy()
+
             frame_idx += 1
             fps_counter += 1
 
@@ -529,7 +566,7 @@ def _live_processing_loop(url: str, camera_id: str):
             with _state_lock:
                 current_line_coords = list(_live_state.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
                 max_spd = float(_live_state.get("max_speed", 60.0))
-                dst_m = float(_live_state.get("dist_meters", 20.0))
+                dst_m = float(_live_state.get("dist_meters", 60.0))
 
             # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
             detections = tracker.update(

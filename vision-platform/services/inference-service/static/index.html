@@ -342,13 +342,33 @@
 
     /* ─── MODAL ─────────────────────────────── */
     #img-modal {
-      position: fixed; inset: 0; background: rgba(0,0,0,.9);
+      position: fixed; inset: 0; background: rgba(0,0,0,.95);
       z-index: 1000; display: none; align-items: center; justify-content: center;
       padding: 2rem; backdrop-filter: blur(6px);
     }
     #img-modal.active { display: flex; }
-    .modal-box { position: relative; max-width: 90vw; }
-    .modal-box img { max-width: 100%; max-height: 85vh; border-radius: 8px; }
+    .modal-box { position: relative; max-width: 95vw; max-height: 95vh; }
+    .modal-box img { 
+      max-width: 100%; max-height: 85vh; 
+      border-radius: 8px; 
+      cursor: grab;
+      transition: transform 0.1s ease;
+    }
+    .modal-box img.grabbing { cursor: grabbing; }
+    .modal-controls {
+      position: absolute; bottom: -60px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: .5rem; padding: .5rem;
+      background: rgba(0,0,0,.8); border-radius: 8px;
+      backdrop-filter: blur(4px);
+      white-space: nowrap;
+    }
+    .modal-controls button {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); padding: .4rem .8rem; border-radius: 6px;
+      font-size: .75rem; font-weight: 600; cursor: pointer;
+      transition: all .2s;
+    }
+    .modal-controls button:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
     .modal-close {
       position: absolute; top: -.75rem; right: -.75rem;
       width: 28px; height: 28px; border-radius: 50%;
@@ -356,6 +376,13 @@
       font-size: 1rem; font-weight: 700; cursor: pointer;
       display: flex; align-items: center; justify-content: center;
     }
+    .zoom-indicator {
+      position: absolute; top: 1rem; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,.7); color: #fff; padding: .3rem .8rem;
+      border-radius: 9999px; font-size: .7rem; font-weight: 600;
+      pointer-events: none; opacity: 0; transition: opacity .2s;
+    }
+    .zoom-indicator.visible { opacity: 1; }
 
     /* ─── FOOTER ────────────────────────────── */
     footer {
@@ -675,7 +702,7 @@
     
     <!-- Aba Imagem -->
     <div id="upload-tab-image" class="card-body" style="padding:1.5rem;">
-      <div style="display:grid;grid-template-columns:1fr 320px;gap:1.5rem;">
+      <div style="display:grid;grid-template-columns:1fr 380px;gap:1.5rem;">
         <div>
           <label style="display:block;font-size:.75rem;color:var(--muted);margin-bottom:.5rem;">Arquivo de Imagem (JPG, PNG, WebP, BMP)</label>
           <div id="image-dropzone" style="border:2px dashed var(--border);border-radius:12px;padding:2rem;text-align:center;cursor:pointer;transition:all .2s;"
@@ -687,16 +714,25 @@
             <div style="font-size:.875rem;color:var(--muted);">Clique ou arraste uma imagem aqui</div>
             <div style="font-size:.7rem;color:var(--muted);margin-top:.25rem;">Máx. 10MB</div>
           </div>
-          <div id="image-preview" style="display:none;margin-top:1rem;">
-            <img id="image-preview-img" src="" alt="Preview" style="max-width:100%;max-height:400px;border-radius:8px;border:1px solid var(--border);">
-            <div style="margin-top:.75rem;display:flex;gap:.5rem;justify-content:center;">
+          <div id="image-preview" style="display:none;margin-top:1rem;position:relative;">
+            <img id="image-preview-img" src="" alt="Preview" style="max-width:100%;max-height:400px;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;">
+            <div style="margin-top:.75rem;display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;">
               <button class="btn academic" onclick="clearImageSelection()">Selecionar outra</button>
+              <button class="btn primary" id="btn-save-annotated" onclick="saveAnnotatedImage()" style="display:none;">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                Salvar Imagem Anotada
+              </button>
             </div>
           </div>
           <div style="display:flex;gap:.75rem;margin-top:1rem;flex-wrap:wrap;">
             <input type="text" id="image-camera-id" placeholder="ID da Câmera (ex: upload_img_01)" value="upload_image" style="flex:1;min-width:200px;padding:.5rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.8rem;">
-            <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-save-frames" checked> Salvar frame anotado</label>
+            <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-save-frames" checked> Salvar no banco</label>
             <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-full-pipeline" checked> Pipeline completo (capacete + cinto)</label>
+          </div>
+          <div style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
+            <label style="font-size:.75rem;color:var(--muted);">Pasta para salvar:</label>
+            <input type="text" id="image-save-dir" placeholder="/home/user/Imagens/VisioVia" value="" style="flex:1;min-width:200px;padding:.5rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.8rem;">
+            <button class="btn academic" onclick="pickSaveDir('image')" style="padding:.5rem .75rem;font-size:.75rem;">📁 Escolher</button>
           </div>
           <button class="btn primary" id="btn-process-image" onclick="processImage()" style="width:100%;margin-top:1rem;padding:.75rem;font-size:.9rem;" disabled>
             <span id="btn-process-image-text">Processar Imagem</span>
@@ -705,7 +741,7 @@
         </div>
         <div>
           <div style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:.75rem;">Resultado</div>
-          <div id="image-result" style="background:var(--surface2);border-radius:8px;padding:1rem;min-height:200px;">
+          <div id="image-result" style="background:var(--surface2);border-radius:8px;padding:1rem;min-height:200px;position:relative;">
             <div style="text-align:center;color:var(--muted);padding:2rem;">Envie uma imagem para processar</div>
           </div>
           <div id="image-detections-list" style="margin-top:1rem;display:none;">
@@ -821,6 +857,13 @@
   <div class="modal-box" onclick="event.stopPropagation()">
     <button class="modal-close" onclick="closeModal()">×</button>
     <img id="modal-img" src="" alt="Frame de detecção">
+    <div class="modal-controls">
+      <button onclick="zoomIn()">🔍+ Zoom In</button>
+      <button onclick="zoomOut()">🔍- Zoom Out</button>
+      <button onclick="resetZoom()">⟳ Reset</button>
+      <button onclick="downloadModalImage()">⬇ Download</button>
+    </div>
+    <div class="zoom-indicator" id="zoom-indicator">100%</div>
   </div>
 </div>
 
@@ -1365,12 +1408,133 @@
   }
 
   /* ── Modal ──────────────────────────────────────────────── */
+  let modalZoom = 1;
+  let modalPanX = 0;
+  let modalPanY = 0;
+  let isPanning = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let lastAnnotatedImage = null; // Store for saving
+
   function openModal(src) {
     document.getElementById('modal-img').src = src;
     document.getElementById('img-modal').classList.add('active');
+    resetZoom();
   }
-  function closeModal() { document.getElementById('img-modal').classList.remove('active'); }
+  function closeModal() { 
+    document.getElementById('img-modal').classList.remove('active'); 
+    resetZoom();
+  }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  function resetZoom() {
+    modalZoom = 1;
+    modalPanX = 0;
+    modalPanY = 0;
+    updateModalTransform();
+    document.getElementById('zoom-indicator').textContent = '100%';
+    document.getElementById('zoom-indicator').classList.remove('visible');
+  }
+  function zoomIn() { modalZoom = Math.min(modalZoom * 1.5, 5); updateModalTransform(); }
+  function zoomOut() { modalZoom = Math.max(modalZoom / 1.5, 0.25); updateModalTransform(); }
+  function updateModalTransform() {
+    const img = document.getElementById('modal-img');
+    img.style.transform = `translate(${modalPanX}px, ${modalPanY}px) scale(${modalZoom})`;
+    document.getElementById('zoom-indicator').textContent = `${Math.round(modalZoom * 100)}%`;
+    document.getElementById('zoom-indicator').classList.add('visible');
+    setTimeout(() => document.getElementById('zoom-indicator').classList.remove('visible'), 1500);
+  }
+
+  // Pan with mouse drag
+  const modalImg = document.getElementById('modal-img');
+  modalImg.addEventListener('mousedown', e => {
+    if (modalZoom <= 1) return;
+    isPanning = true;
+    panStartX = e.clientX - modalPanX;
+    panStartY = e.clientY - modalPanY;
+    modalImg.classList.add('grabbing');
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!isPanning) return;
+    modalPanX = e.clientX - panStartX;
+    modalPanY = e.clientY - panStartY;
+    updateModalTransform();
+  });
+  document.addEventListener('mouseup', () => { isPanning = false; modalImg.classList.remove('grabbing'); });
+  document.addEventListener('mouseleave', () => { isPanning = false; modalImg.classList.remove('grabbing'); });
+
+  // Wheel zoom
+  modalImg.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.deltaY < 0) zoomIn(); else zoomOut();
+  }, { passive: false });
+
+  function downloadModalImage() {
+    const img = document.getElementById('modal-img');
+    const a = document.createElement('a');
+    a.href = img.src;
+    a.download = `visiovia-detection-${Date.now()}.jpg`;
+    a.click();
+  }
+
+  // Directory picker using File System Access API
+  let imageSaveDirHandle = null;
+  async function pickSaveDir(type) {
+    if (!('showDirectoryPicker' in window)) {
+      toast('Seu navegador não suporta seleção de pasta. Digite o caminho manualmente.', 'warn');
+      return;
+    }
+    try {
+      const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      if (type === 'image') {
+        imageSaveDirHandle = handle;
+        document.getElementById('image-save-dir').value = handle.name;
+        toast('Pasta selecionada: ' + handle.name, 'ok');
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') toast('Erro ao selecionar pasta', 'err');
+    }
+  }
+
+  async function saveAnnotatedImage() {
+    if (!lastAnnotatedImage) {
+      toast('Nenhuma imagem processada para salvar', 'warn');
+      return;
+    }
+    try {
+      let saved = false;
+      const saveDir = document.getElementById('image-save-dir').value.trim();
+      
+      // Try File System Access API first
+      if (imageSaveDirHandle) {
+        try {
+          const fileHandle = await imageSaveDirHandle.getFileHandle(`visiovia-${Date.now()}.jpg`, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(lastAnnotatedImage);
+          await writable.close();
+          saved = true;
+        } catch (e) {
+          console.warn('File System API save failed:', e);
+        }
+      }
+      
+      // Fallback: download
+      if (!saved) {
+        const a = document.createElement('a');
+        a.href = lastAnnotatedImage;
+        a.download = `visiovia-${Date.now()}.jpg`;
+        a.click();
+        toast('Imagem baixada (use pasta de downloads do navegador)', 'ok');
+        return;
+      }
+      
+      toast('Imagem salva na pasta selecionada!', 'ok');
+    } catch (e) {
+      console.error('Save error:', e);
+      toast('Erro ao salvar imagem', 'err');
+    }
+  }
 
   /* ── Heatmap ECharts ───────────────────────────────────── */
   const heatmapDom = document.getElementById('heatmapChart');
@@ -1516,6 +1680,7 @@
     btn.disabled = true; btnText.style.display = 'none'; btnLoading.style.display = 'inline';
     document.getElementById('image-result').innerHTML = '<div style="text-align:center;color:var(--primary);padding:2rem;">⏳ Processando...</div>';
     document.getElementById('image-detections-list').style.display = 'none';
+    document.getElementById('btn-save-annotated').style.display = 'none';
 
     const formData = new FormData();
     formData.append('file', selectedImageFile);
@@ -1527,8 +1692,12 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Erro no processamento');
 
-      // Mostra preview
-      document.getElementById('image-result').innerHTML = `<img src="${data.preview}" alt="Resultado" style="max-width:100%;max-height:400px;border-radius:8px;border:1px solid var(--border);">`;
+      // Store annotated image for saving
+      lastAnnotatedImage = data.preview;
+      
+      // Mostra preview (clicável para zoom)
+      document.getElementById('image-result').innerHTML = `<img src="${data.preview}" alt="Resultado" style="max-width:100%;max-height:400px;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;" onclick="openModal('${data.preview}')" title="Clique para ampliar">`;
+      document.getElementById('btn-save-annotated').style.display = 'inline-flex';
       
       // Lista detecções
       const container = document.getElementById('image-detections-container');
@@ -1554,6 +1723,7 @@
       refresh(); // Atualiza estatísticas
     } catch (e) {
       document.getElementById('image-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">❌ Erro: ${e.message}</div>`;
+      document.getElementById('btn-save-annotated').style.display = 'none';
       toast('Erro ao processar imagem', 'err');
     } finally {
       btn.disabled = false; btnText.style.display = 'inline'; btnLoading.style.display = 'none';

@@ -13,8 +13,8 @@ services:
       - .env
 
     volumes:
-      - ./data:/data          # banco SQLite + frames salvos
-      - ./models:/models      # modelos ONNX (helmet.onnx + yolov8n.onnx)
+      - /home/user01/Documents/codes/visiovia-intelligence/data:/data
+      - /home/user01/Documents/codes/visiovia-intelligence/models:/models  # modelos ONNX (helmet.onnx + yolov8n.onnx)
 
     ports:
       - "8000:8000"
