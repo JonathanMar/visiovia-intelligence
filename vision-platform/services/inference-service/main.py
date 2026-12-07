@@ -10,6 +10,8 @@ from infrastructure.database.database import (
     Base, engine, enable_sqlite_wal, migrate_database
 )
 from api.health import router as health_router
+from api.auth import router as auth_router
+from core.auth_middleware import AuthMiddleware
 from api.stats import router as stats_router
 from api.model_metrics import router as model_metrics_router
 from api.reporting import router as reporting_router
@@ -92,7 +94,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(AuthMiddleware)   # login obrigatório (AUTH_ENABLED); ver docs/AUTENTICACAO.md
+
 app.include_router(health_router)
+app.include_router(auth_router)
 app.include_router(stats_router)
 app.include_router(model_metrics_router)
 app.include_router(reporting_router)
@@ -110,3 +115,9 @@ if os.path.isdir(STATIC_DIR):
 async def dashboard():
     """Serve o dashboard principal."""
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/login", include_in_schema=False)
+async def login_page():
+    """Tela de login, primeiro acesso (criar administrador) e troca de senha provisória."""
+    return FileResponse(os.path.join(STATIC_DIR, "login.html"), headers={"Cache-Control": "no-store"})

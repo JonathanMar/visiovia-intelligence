@@ -45,6 +45,8 @@ def migrate_database():
         "pred_label":    "ALTER TABLE detections ADD COLUMN pred_label TEXT",
         "pred_category": "ALTER TABLE detections ADD COLUMN pred_category TEXT",
         "pred_bbox":     "ALTER TABLE detections ADD COLUMN pred_bbox JSON",
+        "validated_by":  "ALTER TABLE detections ADD COLUMN validated_by TEXT",
+        "validated_at":  "ALTER TABLE detections ADD COLUMN validated_at DATETIME",
     }
     try:
         with engine.connect() as conn:

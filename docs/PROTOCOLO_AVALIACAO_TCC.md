@@ -149,7 +149,8 @@ variante ganha um MAE comparável.
 ## 9. Ameaças à validade
 
 - **Interna**: o avaliador humano conhece a predição (viés de confirmação). Mitigação: a fila mostra a imagem
-  com zoom; recomenda-se uma segunda revisão cega de 10% das unidades e o registro da concordância. Câmera na mão:
+  com zoom; recomenda-se uma segunda revisão cega de 10% das unidades e o registro da concordância. Com o login,
+  cada validação guarda o avaliador (`validated_by`), e a auditoria guarda o histórico (`docs/AUTENTICACAO.md`). Câmera na mão:
   há proteção de movimento, mas o contador usado no offline não a aplica (ver ablação).
 - **Externa**: um campus, luz diurna, smartphone ao nível da rua, 12 vídeos. Não se generaliza para noite,
   chuva, câmeras elevadas nem outras instituições.

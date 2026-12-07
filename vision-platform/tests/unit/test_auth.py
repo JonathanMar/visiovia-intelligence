@@ -1,0 +1,234 @@
+"""Login: senhas, sessões, papéis, bloqueio, CSRF, auditoria e autoria da validação."""
+
+import os
+import sys
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../services/inference-service"))
+os.environ.setdefault("RTSP_URL", "rtsp://test:test@localhost/stream")
+
+import main  # noqa: E402
+import api.stats as stats_api  # noqa: E402
+from core import security  # noqa: E402
+from core.settings import settings  # noqa: E402
+from infrastructure.database import database  # noqa: E402
+from infrastructure.database.models import (  # noqa: E402
+    AuditLogModel, AuthSessionModel, DetectionModel, UserModel,
+)
+
+ADMIN_PW = "frase longa do painel 42"
+
+
+@pytest.fixture
+def db_factory(monkeypatch, tmp_path):
+    eng = create_engine(f"sqlite:///{tmp_path / 'auth.db'}", connect_args={"check_same_thread": False})
+    database.Base.metadata.create_all(bind=eng)
+    factory = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+    monkeypatch.setattr(database, "SessionLocal", factory)
+    monkeypatch.setattr(stats_api, "SessionLocal", factory)
+    monkeypatch.setattr(settings, "AUTH_ENABLED", True)
+    monkeypatch.setattr(settings, "AUTH_MAX_FAILED", 3)
+    import api.auth as auth_api
+    auth_api._ip_fails.clear()
+    return factory
+
+
+def new_client():
+    return TestClient(main.app, raise_server_exceptions=True)   # sem "with": não roda o lifespan
+
+
+@pytest.fixture
+def admin(db_factory):
+    c = new_client()
+    r = c.post("/api/auth/setup", json={"username": "Admin", "full_name": "Adm", "password": ADMIN_PW})
+    assert r.status_code == 200, r.text
+    return c
+
+
+def make_user(admin_client, username, role):
+    """Cria o usuário, entra com a senha provisória e define a definitiva. Devolve o cliente logado."""
+    r = admin_client.post("/api/auth/users", json={"username": username, "role": role})
+    assert r.status_code == 200, r.text
+    temp = r.json()["temporary_password"]
+    c = new_client()
+    assert c.post("/api/auth/login", json={"username": username, "password": temp}).status_code == 200
+    assert c.get("/api/stats").json()["code"] == "must_change_password"
+    final = "outra frase secreta 77"
+    r = c.post("/api/auth/password", json={"current_password": temp, "new_password": final})
+    assert r.status_code == 200, r.text
+    return c
+
+
+class TestSecurity:
+    def test_hash_e_verificacao(self):
+        h = security.hash_password("uma frase longa")
+        assert h.startswith("scrypt$") and "uma frase" not in h
+        assert security.verify_password("uma frase longa", h)
+        assert not security.verify_password("outra", h)
+        assert not security.verify_password("x", "lixo")
+        assert security.hash_password("a") != security.hash_password("a")   # sal
+
+    def test_regras_de_senha(self):
+        assert security.password_problems("curta")
+        assert security.password_problems("maria.silva-2026", "maria.silva")
+        assert security.password_problems("aaaaaaaaaaaa")
+        assert security.password_problems("correto cavalo bateria") == []
+
+
+class TestAcesso:
+    def test_sem_login(self, db_factory):
+        c = new_client()
+        assert c.get("/health/live").status_code == 200
+        assert c.get("/login").status_code == 200
+        r = c.get("/api/stats")
+        assert r.status_code == 401 and r.json()["code"] == "not_authenticated"
+        r = c.get("/", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/login"
+        r = c.get("/docs", follow_redirects=False)
+        assert r.status_code == 401
+        assert c.get("/api/auth/status").json()["needs_setup"] is True
+
+    def test_setup_unico(self, admin):
+        st = admin.get("/api/auth/status").json()
+        assert st["needs_setup"] is False
+        r = new_client().post("/api/auth/setup", json={"username": "outro", "password": "qualquer-coisa-1"})
+        assert r.status_code == 409
+        me = admin.get("/api/auth/me").json()
+        assert (me["username"], me["role"]) == ("admin", "admin")   # nome normalizado
+
+    def test_cookie_seguro_e_token_so_em_hash(self, admin, db_factory):
+        cookie = next(c for c in admin.cookies.jar if c.name == settings.AUTH_COOKIE_NAME)
+        assert cookie.has_nonstandard_attr("HttpOnly")
+        db = db_factory()
+        hashes = [s.token_hash for s in db.query(AuthSessionModel)]
+        db.close()
+        assert cookie.value not in hashes and security.token_hash(cookie.value) in hashes
+
+    def test_logout_encerra_a_sessao(self, admin):
+        token = admin.cookies.get(settings.AUTH_COOKIE_NAME)
+        assert admin.post("/api/auth/logout").status_code == 200
+        c = new_client()
+        c.cookies.set(settings.AUTH_COOKIE_NAME, token)
+        assert c.get("/api/stats").status_code == 401
+
+    def test_sessao_ociosa_expira(self, admin, db_factory):
+        db = db_factory()
+        s = db.query(AuthSessionModel).first()
+        s.last_seen_at = s.last_seen_at - timedelta(minutes=settings.AUTH_IDLE_MINUTES + 1)
+        db.commit()
+        db.close()
+        assert admin.get("/api/auth/me").status_code == 401
+
+
+class TestLogin:
+    def test_mensagem_igual_para_usuario_inexistente(self, admin):
+        c = new_client()
+        a = c.post("/api/auth/login", json={"username": "ninguem", "password": "x" * 12})
+        b = c.post("/api/auth/login", json={"username": "admin", "password": "errada-errada"})
+        assert a.status_code == b.status_code == 401
+        assert a.json()["detail"] == b.json()["detail"]
+
+    def test_bloqueio_apos_tentativas(self, admin):
+        c = new_client()
+        for _ in range(settings.AUTH_MAX_FAILED):
+            c.post("/api/auth/login", json={"username": "admin", "password": "errada-errada"})
+        r = c.post("/api/auth/login", json={"username": "admin", "password": ADMIN_PW})
+        assert r.status_code == 423   # bloqueada mesmo com a senha certa
+        users = admin.get("/api/auth/users").json()["users"]
+        uid = next(u["id"] for u in users if u["username"] == "admin")
+        assert admin.patch(f"/api/auth/users/{uid}", json={"unlock": True}).status_code == 200
+        assert c.post("/api/auth/login", json={"username": "admin", "password": ADMIN_PW}).status_code == 200
+
+    def test_csrf_origem_externa(self, admin):
+        r = admin.post("/api/live/stop", headers={"Origin": "https://malicioso.example"})
+        assert r.status_code == 403 and r.json()["code"] == "bad_origin"
+        assert admin.post("/api/live/stop", headers={"Origin": "http://testserver"}).status_code == 200
+
+
+class TestPapeis:
+    def test_leitor_so_consulta(self, admin):
+        c = make_user(admin, "leitor1", "leitor")
+        assert c.get("/api/stats").status_code == 200
+        r = c.post("/api/live/stop")
+        assert r.status_code == 403 and "leitor" in r.json()["detail"]
+        assert c.get("/api/auth/users").status_code == 403
+        # pode trocar a própria senha e sair
+        assert c.post("/api/auth/logout").status_code == 200
+
+    def test_operador_opera_mas_nao_apaga_nem_administra(self, admin):
+        c = make_user(admin, "oper1", "operador")
+        assert c.post("/api/live/stop").status_code == 200
+        assert c.post("/api/stats/reset").status_code == 403
+        assert c.get("/api/auth/audit").status_code == 403
+        assert c.post("/api/auth/users", json={"username": "x1x", "role": "admin"}).status_code == 403
+
+    def test_ultimo_admin_protegido(self, admin):
+        uid = admin.get("/api/auth/me").json()["id"]
+        assert admin.patch(f"/api/auth/users/{uid}", json={"role": "leitor"}).status_code == 400
+        assert admin.patch(f"/api/auth/users/{uid}", json={"is_active": False}).status_code == 400
+
+    def test_desativar_e_redefinir_encerram_sessoes(self, admin):
+        c = make_user(admin, "oper2", "operador")
+        uid = next(u["id"] for u in admin.get("/api/auth/users").json()["users"] if u["username"] == "oper2")
+        r = admin.patch(f"/api/auth/users/{uid}", json={"reset_password": True})
+        assert r.json()["temporary_password"] and r.json()["user"]["must_change_password"]
+        assert c.get("/api/stats").status_code == 401
+        admin.patch(f"/api/auth/users/{uid}", json={"is_active": False})
+        c2 = new_client()
+        r = c2.post("/api/auth/login", json={"username": "oper2", "password": r.json()["temporary_password"]})
+        assert r.status_code == 403
+
+    def test_mudar_papel_encerra_sessoes(self, admin):
+        c = make_user(admin, "oper3", "operador")
+        uid = next(u["id"] for u in admin.get("/api/auth/users").json()["users"] if u["username"] == "oper3")
+        admin.patch(f"/api/auth/users/{uid}", json={"role": "leitor"})
+        assert c.get("/api/stats").status_code == 401
+
+    def test_usuario_invalido_e_duplicado(self, admin):
+        assert admin.post("/api/auth/users", json={"username": "A B", "role": "leitor"}).status_code == 400
+        assert admin.post("/api/auth/users", json={"username": "admin", "role": "leitor"}).status_code == 409
+        assert admin.post("/api/auth/users", json={"username": "zzz", "role": "dono"}).status_code == 400
+
+
+class TestAuditoriaEValidacao:
+    def test_validacao_registra_autor(self, admin, db_factory):
+        db = db_factory()
+        db.add(DetectionModel(id="d1", label="BikesNoHelmets", category="helmet_violation", confidence=0.9,
+                              bbox=[0, 0, 1, 1], camera_id="cam"))
+        db.commit()
+        db.close()
+        c = make_user(admin, "aval1", "operador")
+        r = c.post("/api/detections/d1/feedback", json={"is_correct": True})
+        assert r.status_code == 200, r.text
+        db = db_factory()
+        det = db.get(DetectionModel, "d1")
+        assert det.validated_by == "aval1" and det.validated_at is not None
+        acts = [(a.username, a.action) for a in db.query(AuditLogModel)]
+        db.close()
+        assert ("aval1", "validation") in acts
+        events = admin.get("/api/auth/audit?username=aval1").json()["events"]
+        assert {"login", "password_changed", "validation"} <= {e["action"] for e in events}
+
+    def test_falhas_de_login_auditadas(self, admin, db_factory):
+        new_client().post("/api/auth/login", json={"username": "admin", "password": "errada-errada"})
+        events = admin.get("/api/auth/audit?action=login_failed").json()["events"]
+        assert events and events[0]["username"] == "admin"
+
+
+def test_login_desativado(monkeypatch, db_factory):
+    monkeypatch.setattr(settings, "AUTH_ENABLED", False)
+    c = new_client()
+    assert c.get("/api/auth/me").json()["auth_enabled"] is False
+    assert c.get("/", follow_redirects=False).status_code == 200
+
+
+def test_senha_nao_aparece_no_banco(admin, db_factory):
+    db = db_factory()
+    u = db.query(UserModel).first()
+    db.close()
+    assert ADMIN_PW not in u.password_hash

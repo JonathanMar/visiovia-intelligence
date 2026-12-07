@@ -1,3 +1,4 @@
+from typing import Optional
 from pathlib import Path
 from pydantic_settings import BaseSettings
 from pydantic import Field
@@ -87,6 +88,15 @@ class Settings(BaseSettings):
     # O modelo foi treinado com câmeras de trânsito elevadas (vista pelo para-brisa).
     LIVE_SEATBELT: bool = True
     LIVE_SEATBELT_MIN_BOX_PX: int = 96    # veículos menores que isso (altura) não são avaliados
+
+    # --- Login (api/auth.py, core/auth_middleware.py) ---
+    AUTH_ENABLED: bool = True
+    AUTH_SESSION_HOURS: float = 12.0      # validade máxima da sessão
+    AUTH_IDLE_MINUTES: float = 120.0      # encerra a sessão após esse tempo sem uso
+    AUTH_MAX_FAILED: int = 5              # tentativas erradas seguidas antes do bloqueio
+    AUTH_LOCK_MINUTES: float = 15.0       # duração do bloqueio da conta
+    AUTH_COOKIE_NAME: str = "visiovia_session"
+    AUTH_COOKIE_SECURE: Optional[bool] = None   # None = automático (Secure quando a requisição é HTTPS)
 
     # --- Linha de Contagem ---
     COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)

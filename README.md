@@ -192,6 +192,9 @@ As detecções são armazenadas na tabela `detections` (`id`, `timestamp`, `labe
 
 ## 7. Execução e Testes
 
+> **Login obrigatório.** No primeiro acesso a <http://127.0.0.1:8000>, a tela pede a criação do administrador.
+> Papéis, segurança e recuperação de acesso estão em [`docs/AUTENTICACAO.md`](docs/AUTENTICACAO.md).
+
 ### 7.1. Modos de Execução Local
 
 - **Modo Dashboard-only (sem pipeline RTSP em background e sem câmera sintética):**

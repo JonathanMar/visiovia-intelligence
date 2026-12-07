@@ -52,6 +52,40 @@
     .toast.warn  { border-left: 3px solid var(--warning); }
 
     /* ─── HEADER ────────────────────────────── */
+    /* ── Login: usuário, menu e diálogos ── */
+    .user-chip { position: relative; }
+    .user-role { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .user-menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border);
+                 border-radius: 6px; box-shadow: 0 6px 18px rgba(31,45,61,.12); min-width: 190px; z-index: 50; padding: 4px; }
+    .user-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .5rem .7rem;
+                        font: inherit; font-size: .8rem; color: var(--text); border-radius: 4px; cursor: pointer; }
+    .user-menu button:hover { background: var(--surface2); }
+    #readonly-banner { background: #fff8e6; border-bottom: 1px solid #ecd9a8; color: #6b5310; font-size: .8rem; padding: .45rem 1.5rem; }
+    .auth-dlg { border: 1px solid var(--border); border-radius: 8px; padding: 1.1rem 1.25rem; width: min(420px, calc(100vw - 32px));
+                color: var(--text); background: var(--surface); }
+    .auth-dlg.wide { width: min(900px, calc(100vw - 32px)); }
+    .auth-dlg::backdrop { background: rgba(20, 30, 45, .45); }
+    .auth-dlg h3 { margin: 0 0 .6rem; font-size: 1rem; }
+    .auth-dlg h4 { margin: 1rem 0 .4rem; font-size: .85rem; }
+    .auth-dlg label { display: block; font-size: .78rem; color: var(--muted); margin: .55rem 0 0; }
+    .auth-dlg input, .auth-dlg select { width: 100%; padding: .4rem .5rem; border: 1px solid #cfd8e3; border-radius: 4px; font: inherit; font-size: .82rem; margin-top: .2rem; }
+    .dlg-hint { font-size: .74rem; color: var(--muted); margin: .5rem 0; }
+    .dlg-msg { font-size: .8rem; min-height: 1.1em; margin: .4rem 0; }
+    .dlg-msg.err { color: var(--danger); } .dlg-msg.ok { color: var(--success); }
+    .dlg-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
+    .tbl-wrap { overflow-x: auto; max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+    .auth-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+    .auth-table th, .auth-table td { padding: .4rem .5rem; border-bottom: 1px solid var(--surface2); text-align: left; vertical-align: middle; white-space: nowrap; }
+    .auth-table th { background: var(--surface2); position: sticky; top: 0; }
+    .auth-table td.detail { white-space: normal; max-width: 320px; color: var(--muted); }
+    .auth-table select, .auth-table input { width: auto; margin: 0; padding: .2rem .3rem; font-size: .75rem; }
+    .auth-table .lnk { background: none; border: 0; color: var(--primary); cursor: pointer; font: inherit; font-size: .75rem; padding: 0 .25rem; }
+    .new-user { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .8rem; font-size: .8rem; }
+    .new-user input, .new-user select { width: auto; flex: 1 1 140px; margin: 0; }
+    .new-user .btn { flex: 0 0 auto; }
+    .audit-filters { display: flex; gap: .4rem; margin-bottom: .5rem; flex-wrap: wrap; }
+    .audit-filters input, .audit-filters select { width: auto; flex: 1 1 160px; margin: 0; }
+    .temp-pass { font-family: monospace; font-size: .9rem; background: var(--surface2); padding: .15rem .4rem; border-radius: 4px; user-select: all; }
     header {
       position: sticky; top: 0; z-index: 100;
       background: #ffffff; border-bottom: 2px solid #1f4f8a;
@@ -409,9 +443,62 @@
     </select>
     <div class="badge-live"><div class="live-dot"></div>Monitoramento ativo</div>
     <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">Modo de validação (banca)</button>
-    <button class="btn danger" onclick="resetDatabase()">Limpar registros</button>
+    <button class="btn danger" id="btn-reset-db" onclick="resetDatabase()">Limpar registros</button>
+    <div class="user-chip" id="user-chip" hidden>
+      <button class="btn" id="user-btn" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false">
+        <span id="user-name">—</span> <span id="user-role" class="user-role"></span> ▾
+      </button>
+      <div class="user-menu" id="user-menu" role="menu" hidden>
+        <button role="menuitem" onclick="openPasswordDialog()">Alterar senha</button>
+        <button role="menuitem" class="admin-only" onclick="openUsersDialog()">Usuários e acessos</button>
+        <button role="menuitem" class="admin-only" onclick="openAuditDialog()">Auditoria</button>
+        <button role="menuitem" onclick="logout()">Sair</button>
+      </div>
+    </div>
   </div>
 </header>
+<div id="readonly-banner" hidden>Perfil <strong>leitor</strong>: somente consulta. Validar, operar câmeras e alterar configurações exige perfil operador ou administrador.</div>
+
+<dialog id="dlg-password" class="auth-dlg">
+  <form method="dialog" onsubmit="submitPasswordChange(event)">
+    <h3>Alterar senha</h3>
+    <label>Senha atual <input type="password" id="pw-cur" autocomplete="current-password" required></label>
+    <label>Nova senha <input type="password" id="pw-new" autocomplete="new-password" required></label>
+    <label>Repita a nova senha <input type="password" id="pw-new2" autocomplete="new-password" required></label>
+    <p class="dlg-hint">Mínimo de 10 caracteres, sem conter o nome de usuário. As outras sessões abertas serão encerradas.</p>
+    <p class="dlg-msg" id="pw-msg"></p>
+    <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-users" class="auth-dlg wide">
+  <h3>Usuários e acessos</h3>
+  <p class="dlg-hint"><strong>Administrador</strong>: tudo, inclusive usuários e apagar dados. <strong>Operador</strong>: valida, opera câmeras, envia mídia e configura regras. <strong>Leitor</strong>: só consulta.</p>
+  <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Usuário</th><th>Nome</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody id="users-tbody"></tbody></table></div>
+  <form class="new-user" onsubmit="createUser(event)">
+    <strong>Novo usuário</strong>
+    <input id="nu-user" placeholder="usuário (ex.: maria.silva)" autocapitalize="none" required>
+    <input id="nu-name" placeholder="nome completo">
+    <select id="nu-role"><option value="operador">operador</option><option value="leitor">leitor</option><option value="admin">administrador</option></select>
+    <button type="submit" class="btn primary">Criar</button>
+  </form>
+  <p class="dlg-hint">O sistema gera uma senha provisória, mostrada uma única vez; no primeiro acesso a pessoa define a própria.</p>
+  <p class="dlg-msg" id="users-msg"></p>
+  <h4>Sessões abertas</h4>
+  <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Usuário</th><th>Último uso</th><th>IP</th><th>Navegador</th></tr></thead><tbody id="sessions-tbody"></tbody></table></div>
+  <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Fechar</button></div>
+</dialog>
+
+<dialog id="dlg-audit" class="auth-dlg wide">
+  <h3>Auditoria</h3>
+  <div class="audit-filters">
+    <input id="au-user" placeholder="usuário">
+    <select id="au-action"><option value="">todas as ações</option><option>login</option><option>login_failed</option><option>login_blocked</option><option>logout</option><option>password_changed</option><option>user_created</option><option>user_updated</option><option>validation</option><option>data_reset</option><option>setup_admin</option></select>
+    <button class="btn" onclick="loadAudit()">Filtrar</button>
+  </div>
+  <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Detalhe</th><th>IP</th></tr></thead><tbody id="audit-tbody"></tbody></table></div>
+  <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Fechar</button></div>
+</dialog>
 
 <main>
 
@@ -1215,6 +1302,154 @@
   const VIOLATION_CATS = ['speed_violation','helmet_violation','wrong_way_violation','seatbelt_violation',
     'illegal_parking_violation','sidewalk_violation','pedestrian_priority_violation','crosswalk_stop_violation',
     'moto_overload_violation','forbidden_crossing_violation','stop_sign_violation'];
+
+
+  // ── Login: sessão, perfil e administração de usuários ─────────────────────
+  // Toda chamada à API passa por aqui: sessão vencida → tela de login;
+  // senha provisória → troca obrigatória; sem permissão → aviso.
+  const _rawFetch = window.fetch.bind(window);
+  let _lastForbiddenToast = 0;
+  window.fetch = async (...args) => {
+    const r = await _rawFetch(...args);
+    if (r.status === 401) {
+      const u = String(args[0] || '');
+      if (!u.includes('/api/auth/')) location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+    } else if (r.status === 403) {
+      r.clone().json().then(d => {
+        if (d.code === 'must_change_password') location.href = '/login?trocar=1';
+        else if (d.code === 'forbidden' && Date.now() - _lastForbiddenToast > 3000) {
+          _lastForbiddenToast = Date.now(); if (typeof toast === 'function') toast(d.detail || 'Sem permissão.', 'err');
+        }
+      }).catch(() => {});
+    }
+    return r;
+  };
+
+  let currentUser = null;
+  function escA(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function fmtDate(iso) { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('pt-BR'); }
+
+  async function loadCurrentUser() {
+    try {
+      const r = await fetch('/api/auth/me'); if (!r.ok) return;
+      currentUser = await r.json();
+      if (!currentUser.auth_enabled) return;              // login desativado: sem menu
+      document.getElementById('user-chip').hidden = false;
+      document.getElementById('user-name').textContent = currentUser.full_name || currentUser.username;
+      document.getElementById('user-role').textContent = currentUser.role_label || currentUser.role;
+      document.body.dataset.role = currentUser.role;
+      document.querySelectorAll('.admin-only').forEach(el => el.hidden = currentUser.role !== 'admin');
+      document.getElementById('btn-reset-db').hidden = currentUser.role !== 'admin';
+      document.getElementById('readonly-banner').hidden = currentUser.role !== 'leitor';
+    } catch (_) {}
+  }
+  loadCurrentUser();
+
+  function toggleUserMenu(ev) {
+    ev.stopPropagation();
+    const m = document.getElementById('user-menu'), b = document.getElementById('user-btn');
+    m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden));
+  }
+  document.addEventListener('click', e => {
+    const m = document.getElementById('user-menu');
+    if (m && !m.hidden && !e.target.closest('#user-chip')) { m.hidden = true; document.getElementById('user-btn').setAttribute('aria-expanded', 'false'); }
+  });
+
+  async function logout() {
+    try { await _rawFetch('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+    location.href = '/login';
+  }
+
+  function dlgMsg(id, text, kind = 'err') { const el = document.getElementById(id); el.innerHTML = text || ''; el.className = 'dlg-msg ' + kind; }
+
+  function openPasswordDialog() {
+    document.getElementById('user-menu').hidden = true;
+    ['pw-cur', 'pw-new', 'pw-new2'].forEach(id => document.getElementById(id).value = '');
+    dlgMsg('pw-msg', ''); document.getElementById('dlg-password').showModal();
+  }
+  async function submitPasswordChange(ev) {
+    ev.preventDefault();
+    const cur = document.getElementById('pw-cur').value, nw = document.getElementById('pw-new').value;
+    if (nw !== document.getElementById('pw-new2').value) { dlgMsg('pw-msg', 'As senhas não conferem.'); return; }
+    const r = await fetch('/api/auth/password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                   body: JSON.stringify({ current_password: cur, new_password: nw }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('pw-msg', escA(d.detail || 'Erro ao trocar a senha.')); return; }
+    document.getElementById('dlg-password').close(); toast('Senha alterada. As outras sessões foram encerradas.', 'ok');
+  }
+
+  let roleLabels = { admin: 'administrador', operador: 'operador', leitor: 'leitor' };
+  async function openUsersDialog() {
+    document.getElementById('user-menu').hidden = true; dlgMsg('users-msg', '');
+    document.getElementById('dlg-users').showModal(); await loadUsers();
+  }
+  async function loadUsers() {
+    const [ur, sr] = await Promise.all([fetch('/api/auth/users'), fetch('/api/auth/sessions')]);
+    if (!ur.ok) { dlgMsg('users-msg', 'Não foi possível carregar os usuários.'); return; }
+    const d = await ur.json(); roleLabels = d.roles || roleLabels;
+    document.getElementById('users-tbody').innerHTML = d.users.map(u => {
+      const me = currentUser && u.id === currentUser.id;
+      const status = !u.is_active ? '<span style="color:var(--danger)">desativado</span>'
+        : u.locked_until ? `<span style="color:var(--warning)">bloqueado até ${fmtDate(u.locked_until)}</span>`
+        : u.must_change_password ? 'senha provisória' : 'ativo';
+      return `<tr>
+        <td><strong>${escA(u.username)}</strong>${me ? ' (você)' : ''}</td>
+        <td>${escA(u.full_name || '—')}</td>
+        <td><select onchange="updateUser('${u.id}', {role: this.value}, this)">${Object.entries(roleLabels).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td>${status}</td>
+        <td>${fmtDate(u.last_login_at)}</td>
+        <td>
+          <button class="lnk" onclick="updateUser('${u.id}', {reset_password: true})">redefinir senha</button>
+          ${u.locked_until ? `<button class="lnk" onclick="updateUser('${u.id}', {unlock: true})">desbloquear</button>` : ''}
+          ${me ? '' : `<button class="lnk" style="color:${u.is_active ? 'var(--danger)' : 'var(--success)'}" onclick="updateUser('${u.id}', {is_active: ${!u.is_active}})">${u.is_active ? 'desativar' : 'reativar'}</button>`}
+        </td></tr>`;
+    }).join('');
+    if (sr.ok) {
+      const s = await sr.json();
+      document.getElementById('sessions-tbody').innerHTML = s.sessions.length ? s.sessions.map(x =>
+        `<tr><td>${escA(x.username)}</td><td>${fmtDate(x.last_seen_at)}</td><td>${escA(x.ip || '—')}</td><td class="detail">${escA((x.user_agent || '').slice(0, 80))}</td></tr>`).join('')
+        : '<tr><td colspan="4">Nenhuma sessão aberta.</td></tr>';
+    }
+  }
+  function showTempPassword(username, pass) {
+    dlgMsg('users-msg', `Senha provisória de <strong>${escA(username)}</strong>: <span class="temp-pass">${escA(pass)}</span> — copie agora; ela não será mostrada de novo.`, 'ok');
+  }
+  async function updateUser(id, patch, selectEl) {
+    if (patch.is_active === false && !confirm('Desativar este usuário? As sessões dele serão encerradas.')) { return; }
+    if (patch.reset_password && !confirm('Gerar uma senha provisória para este usuário? A senha atual deixa de valer.')) { return; }
+    const r = await fetch(`/api/auth/users/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('users-msg', escA(d.detail || 'Erro ao atualizar.')); await loadUsers(); return; }
+    await loadUsers();
+    if (d.temporary_password) showTempPassword(d.user.username, d.temporary_password);
+    else dlgMsg('users-msg', 'Alteração salva.', 'ok');
+  }
+  async function createUser(ev) {
+    ev.preventDefault();
+    const body = { username: document.getElementById('nu-user').value, full_name: document.getElementById('nu-name').value,
+                   role: document.getElementById('nu-role').value };
+    const r = await fetch('/api/auth/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('users-msg', escA(d.detail || 'Erro ao criar.')); return; }
+    document.getElementById('nu-user').value = ''; document.getElementById('nu-name').value = '';
+    await loadUsers(); showTempPassword(d.user.username, d.temporary_password);
+  }
+
+  const AUDIT_NAMES = { login: 'entrou', login_failed: 'falha de login', login_blocked: 'login bloqueado', logout: 'saiu',
+    password_changed: 'trocou a senha', password_change_failed: 'errou a senha atual', user_created: 'criou usuário',
+    user_updated: 'alterou usuário', validation: 'validou detecção', data_reset: 'apagou registros', setup_admin: 'criou o 1º administrador' };
+  async function openAuditDialog() { document.getElementById('user-menu').hidden = true; document.getElementById('dlg-audit').showModal(); await loadAudit(); }
+  async function loadAudit() {
+    const q = new URLSearchParams({ limit: 300 });
+    const u = document.getElementById('au-user').value.trim(), a = document.getElementById('au-action').value;
+    if (u) q.set('username', u); if (a) q.set('action', a);
+    const r = await fetch('/api/auth/audit?' + q); if (!r.ok) return;
+    const d = await r.json();
+    document.getElementById('audit-tbody').innerHTML = d.events.length ? d.events.map(e =>
+      `<tr><td>${fmtDate(e.timestamp)}</td><td>${escA(e.username || '—')}</td><td>${escA(AUDIT_NAMES[e.action] || e.action)}</td>
+       <td class="detail">${escA(Object.entries(e.detail || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '))}</td><td>${escA(e.ip || '—')}</td></tr>`).join('')
+      : '<tr><td colspan="5">Nenhum evento.</td></tr>';
+  }
 
   function toast(msg, type = 'ok') {
     const c = document.getElementById('toasts');

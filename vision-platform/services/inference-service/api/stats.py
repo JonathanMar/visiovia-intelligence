@@ -4,7 +4,7 @@ import shutil
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
-from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, Query, Request, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
 from core.settings import settings
+from core.auth_middleware import current_user
+from infrastructure.auth_service import audit
 
 router = APIRouter(prefix="/api")
 
@@ -417,6 +419,7 @@ def _export_validation_sample(detection, req: FeedbackRequest):
 def submit_feedback(
     detection_id: str,
     req: FeedbackRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Registra validação humana. Se bbox corrigido for informado, exporta amostra para retreino."""
@@ -436,6 +439,15 @@ def submit_feedback(
         detection.label = req.corrected_label
     if req.corrected_category:
         detection.category = req.corrected_category
+    # Autoria da validação (login): quem validou e quando; a trilha de auditoria guarda o histórico
+    user = current_user(request)
+    detection.validated_by = user["username"] if user else None
+    detection.validated_at = datetime.utcnow()
+    if user:
+        audit(db, user["username"], "validation", {
+            "deteccao": detection_id, "correta": req.is_correct, "categoria": detection.category,
+            "classe_corrigida": req.corrected_category or req.corrected_label or None,
+        }, request.client.host if request.client else None, commit=False)
     db.commit()
 
     export_info = None
@@ -448,6 +460,8 @@ def submit_feedback(
         "status": "updated",
         "detection_id": detection_id,
         "is_correct": detection.is_correct,
+        "validated_by": detection.validated_by,
+        "validated_at": detection.validated_at.isoformat() if detection.validated_at else None,
         "exported": export_info is not None,
         "export_dir": (export_info or {}).get("dir"),
     }
@@ -481,6 +495,7 @@ def get_review_queue(
             "camera_id": d.camera_id,
             "has_frame": d.frame_path is not None,
             "is_correct": d.is_correct,
+            "validated_by": d.validated_by,
         } for d in items
     ], "total": len(items)}
 
@@ -505,6 +520,7 @@ def get_frame(detection_id: str, db: Session = Depends(get_db)):
 
 @router.post("/reset")
 def reset_data(
+    request: Request,
     camera_id: str | None = Query(default=None),
     db: Session = Depends(get_db)
 ):
@@ -515,6 +531,10 @@ def reset_data(
             query = query.filter(DetectionModel.camera_id == camera_id)
 
         num_deleted = query.delete(synchronize_session=False)
+        user = current_user(request)
+        audit(db, user["username"] if user else None, "data_reset",
+              {"camera_id": camera_id, "registros_apagados": num_deleted},
+              request.client.host if request.client else None, commit=False)
         db.commit()
 
         # Reseta estado do ao vivo se for da câmera atual ou reset global

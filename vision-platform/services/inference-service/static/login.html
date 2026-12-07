@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>VisioVia | Entrar</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --surface: #ffffff; --border: #d7dde5; --text: #1f2d3d; --muted: #5f6f82;
+      --primary: #1f4f8a; --primary-soft: #e8eef6; --danger: #b54a4a; --success: #2e7d5b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
+           padding: 16px; }
+    .card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border);
+            border-radius: 10px; padding: 28px 26px 22px; box-shadow: 0 6px 24px rgba(31, 45, 61, .06); }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+    .brand strong { font-size: 1.15rem; letter-spacing: .01em; }
+    .sub { color: var(--muted); font-size: .82rem; margin: 0 0 20px; }
+    h2 { font-size: .95rem; margin: 0 0 14px; }
+    label { display: block; font-size: .78rem; color: var(--muted); margin: 12px 0 4px; }
+    input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit;
+            font-size: .9rem; background: #fff; color: var(--text); }
+    input:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
+    button { width: 100%; margin-top: 18px; padding: 10px; border: 0; border-radius: 6px; background: var(--primary);
+             color: #fff; font: inherit; font-weight: 600; font-size: .9rem; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .msg { margin-top: 14px; font-size: .82rem; min-height: 1.2em; }
+    .msg.err { color: var(--danger); }
+    .msg.ok { color: var(--success); }
+    .hint { font-size: .74rem; color: var(--muted); margin-top: 6px; }
+    .foot { margin-top: 18px; font-size: .72rem; color: var(--muted); text-align: center; }
+    form[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f4f8a" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      <strong>VisioVia</strong>
+    </div>
+    <p class="sub">Monitoramento e validação de infrações — TCC</p>
+
+    <form id="f-login" hidden autocomplete="on">
+      <h2>Entrar</h2>
+      <label for="l-user">Usuário</label>
+      <input id="l-user" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+      <label for="l-pass">Senha</label>
+      <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Entrar</button>
+    </form>
+
+    <form id="f-setup" hidden autocomplete="off">
+      <h2>Primeiro acesso: criar o administrador</h2>
+      <p class="hint">Ainda não há usuários. A conta criada aqui administra os demais acessos.</p>
+      <label for="s-name">Nome completo</label>
+      <input id="s-name" autocomplete="name">
+      <label for="s-user">Usuário</label>
+      <input id="s-user" autocomplete="username" autocapitalize="none" required>
+      <label for="s-pass">Senha</label>
+      <input id="s-pass" type="password" autocomplete="new-password" required>
+      <label for="s-pass2">Repita a senha</label>
+      <input id="s-pass2" type="password" autocomplete="new-password" required>
+      <p class="hint" id="s-rule"></p>
+      <button type="submit">Criar administrador e entrar</button>
+    </form>
+
+    <form id="f-change" hidden autocomplete="off">
+      <h2>Defina uma nova senha</h2>
+      <p class="hint">Sua senha atual é provisória. Troque-a para continuar.</p>
+      <label for="c-cur">Senha provisória</label>
+      <input id="c-cur" type="password" autocomplete="current-password" required>
+      <label for="c-new">Nova senha</label>
+      <input id="c-new" type="password" autocomplete="new-password" required>
+      <label for="c-new2">Repita a nova senha</label>
+      <input id="c-new2" type="password" autocomplete="new-password" required>
+      <p class="hint" id="c-rule"></p>
+      <button type="submit">Salvar e continuar</button>
+    </form>
+
+    <div class="msg" id="msg" role="alert" aria-live="polite"></div>
+    <div class="foot">Acesso restrito. As ações ficam registradas.</div>
+  </main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  let minLen = 10;
+
+  function nextUrl() {
+    const n = params.get('next') || '/';
+    return (n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/login')) ? n : '/';
+  }
+  function show(id) { ['f-login', 'f-setup', 'f-change'].forEach(f => $(f).hidden = (f !== id)); const el = $(id).querySelector('input'); if (el) el.focus(); }
+  function msg(text, kind = 'err') { const m = $('msg'); m.textContent = text || ''; m.className = 'msg ' + kind; }
+
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                 credentials: 'same-origin', body: JSON.stringify(body) });
+    let d = {}; try { d = await r.json(); } catch (_) {}
+    if (!r.ok) throw new Error(d.detail || `Erro ${r.status}`);
+    return d;
+  }
+
+  async function withBusy(form, fn) {
+    const btn = form.querySelector('button'); btn.disabled = true; msg('');
+    try { await fn(); } catch (e) { msg(e.message); } finally { btn.disabled = false; }
+  }
+
+  $('f-login').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
+    const d = await post('/api/auth/login', { username: $('l-user').value, password: $('l-pass').value });
+    $('l-pass').value = '';
+    if (d.user && d.user.must_change_password) { show('f-change'); msg('Entrou com senha provisória: defina a sua.', 'ok'); return; }
+    location.replace(nextUrl());
+  }); });
+
+  $('f-setup').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
+    if ($('s-pass').value !== $('s-pass2').value) throw new Error('As senhas não conferem.');
+    await post('/api/auth/setup', { username: $('s-user').value, full_name: $('s-name').value, password: $('s-pass').value });
+    location.replace('/');
+  }); });
+
+  $('f-change').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
+    if ($('c-new').value !== $('c-new2').value) throw new Error('As senhas não conferem.');
+    await post('/api/auth/password', { current_password: $('c-cur').value, new_password: $('c-new').value });
+    location.replace(nextUrl());
+  }); });
+
+  (async () => {
+    try {
+      const st = await fetch('/api/auth/status', { credentials: 'same-origin' }).then(r => r.json());
+      minLen = st.password_min_length || minLen;
+      const rule = `Mínimo de ${minLen} caracteres, sem conter o nome de usuário. Prefira uma frase.`;
+      $('s-rule').textContent = rule; $('c-rule').textContent = rule;
+      if (!st.auth_enabled) { location.replace('/'); return; }
+      if (st.needs_setup) { show('f-setup'); return; }
+      const me = await fetch('/api/auth/me', { credentials: 'same-origin' });
+      if (me.ok) {
+        const u = await me.json();
+        if (u.must_change_password) { show('f-change'); return; }
+        location.replace(nextUrl()); return;
+      }
+      if (me.status === 403) { show('f-change'); return; }   // sessão com senha provisória
+    } catch (_) { msg('Não foi possível falar com o servidor.'); }
+    show('f-login');
+  })();
+</script>
+</body>
+</html>
