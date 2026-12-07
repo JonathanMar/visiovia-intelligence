@@ -34,7 +34,9 @@ os.environ.setdefault("COCO_MODEL_PATH", str(REPO / "models_local" / "yolov8n.on
 import cv2  # noqa: E402
 
 from api.live import CentroidTracker  # noqa: E402  (reutilizado, não modificado)
-from domain.line_crossing import CameraMotionGuard, LineCrossingDetector, VirtualLine  # noqa: E402
+from domain.line_crossing import (  # noqa: E402
+    CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
+)
 from infrastructure.detectors.coco_detector import COCODetector  # noqa: E402
 
 VEHICLES = ("car", "motorcycle", "bus", "truck", "bicycle")
@@ -45,8 +47,8 @@ def main() -> None:
     ap.add_argument("video")
     ap.add_argument("--line", nargs=5, action="append", required=True, metavar=("NOME", "X1", "Y1", "X2", "Y2"),
                     help="linha virtual em pixels do vídeo original (pode repetir)")
-    ap.add_argument("--labels", nargs=2, default=["sentido_1", "sentido_2"], metavar=("NEG_POS", "POS_NEG"),
-                    help="nomes dos sentidos (ver docstring de domain/line_crossing.py)")
+    ap.add_argument("--labels", nargs=2, default=None, metavar=("NEG_POS", "POS_NEG"),
+                    help="nomes dos sentidos; padrão: pela imagem (descendo/subindo ou para a direita/esquerda)")
     ap.add_argument("--max-width", type=int, default=1280)
     ap.add_argument("--no-motion-guard", action="store_true", help="NÃO use com câmera na mão")
     ap.add_argument("--max-unstable", type=float, default=0.30)
@@ -61,8 +63,11 @@ def main() -> None:
     W0, H0 = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     scale = min(1.0, args.max_width / W0)
 
-    lines = [VirtualLine(n, (float(x1) * scale, float(y1) * scale), (float(x2) * scale, float(y2) * scale),
-                         direction_labels=tuple(args.labels)) for n, x1, y1, x2, y2 in args.line]
+    lines = []
+    for n, x1, y1, x2, y2 in args.line:
+        p1, p2 = (float(x1) * scale, float(y1) * scale), (float(x2) * scale, float(y2) * scale)
+        labels = tuple(args.labels) if args.labels else image_direction_labels(p1, p2)
+        lines.append(VirtualLine(n, p1, p2, direction_labels=labels))
     detector = COCODetector()
     if detector.session is None:
         sys.exit("modelo COCO não encontrado (models_local/yolov8n.onnx)")
@@ -80,7 +85,7 @@ def main() -> None:
             frame = cv2.resize(frame, (int(W0 * scale), int(H0 * scale)))
         dets = tracker.update(detector.detect(frame), frame.shape[1], frame.shape[0],
                               [0, 0, 0, 0], max_speed=1e9, now=idx / fps)
-        if guard is not None and not guard.is_stable(frame):
+        if guard is not None and not guard.is_stable(frame, [d["bbox"] for d in dets]):
             crossing.reset_positions()
             continue
         crossing.update(dets, frame.shape[1], frame.shape[0], idx, idx / fps)

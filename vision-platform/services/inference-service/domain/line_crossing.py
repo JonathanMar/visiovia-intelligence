@@ -25,7 +25,9 @@ Anti-duplicidade
 Câmera em movimento (smartphone)
 --------------------------------
 Linha estática só faz sentido com câmera parada. CameraMotionGuard estima o
-deslocamento global entre frames (correlação de fase) e, se a câmera se moveu, o
+deslocamento do FUNDO entre frames (fluxo óptico em pontos fora das caixas
+detectadas, para que um veículo grande passando não pareça movimento da câmera)
+e, se a câmera se moveu, o
 detector descarta as posições de referência e não registra eventos até a imagem
 estabilizar. Não há compensação de movimento: frames instáveis ficam simplesmente
 sem eventos, e o relatório mostra a fração de frames afetada.
@@ -75,6 +77,18 @@ class VirtualLine:
         seg2 = (x2 - x1) ** 2 + (y2 - y1) ** 2
         u = ((ix - x1) * (x2 - x1) + (iy - y1) * (y2 - y1)) / seg2
         return 0.0 <= u <= 1.0
+
+
+def image_direction_labels(p1: tuple[float, float], p2: tuple[float, float]) -> tuple[str, str]:
+    """
+    Nomes de sentido pela direção do movimento NA IMAGEM, independente de como a
+    linha foi desenhada: (sentido do lado − para o +, sentido do + para o −).
+    O lado "+" fica na direção da normal n = (−(y2−y1), x2−x1).
+    """
+    nx, ny = -(p2[1] - p1[1]), (p2[0] - p1[0])
+    if abs(ny) >= abs(nx):
+        return ("descendo", "subindo") if ny > 0 else ("subindo", "descendo")
+    return ("para a direita", "para a esquerda") if nx > 0 else ("para a esquerda", "para a direita")
 
 
 @dataclass
@@ -158,16 +172,23 @@ class LineCrossingDetector:
 
 class CameraMotionGuard:
     """
-    Detecta movimento da câmera pelo deslocamento global entre frames consecutivos
-    (cv2.phaseCorrelate em imagem reduzida). Considera a câmera parada só depois de
-    settle_frames frames seguidos com deslocamento abaixo de max_shift_frac.
+    Detecta movimento da câmera pelo deslocamento do FUNDO entre frames consecutivos.
+
+    Rastreia pontos de canto (Lucas-Kanade) fora das caixas das detecções e usa a
+    mediana do deslocamento: um veículo grande atravessando a cena não é confundido
+    com movimento da câmera. Sem pontos de fundo suficientes, recorre à correlação
+    de fase da imagem inteira. Considera a câmera parada só depois de settle_frames
+    frames seguidos com deslocamento abaixo de max_shift_frac (fração da largura).
     """
+
+    MIN_POINTS = 10
 
     def __init__(self, max_shift_frac: float = 0.004, settle_frames: int = 5, work_width: int = 320):
         self.max_shift_frac = max_shift_frac
         self.settle_frames = settle_frames
         self.work_width = work_width
         self._prev: Optional[np.ndarray] = None
+        self._prev_mask: Optional[np.ndarray] = None
         self._still = 0
         self.frames = 0
         self.unstable_frames = 0
@@ -176,20 +197,40 @@ class CameraMotionGuard:
     def _prep(self, frame: np.ndarray) -> np.ndarray:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
         h, w = gray.shape
-        small = cv2.resize(gray, (self.work_width, max(1, int(h * self.work_width / w))))
-        return np.float32(small)
+        return cv2.resize(gray, (self.work_width, max(1, int(h * self.work_width / w))))
 
-    def is_stable(self, frame: np.ndarray) -> bool:
+    @staticmethod
+    def _background_mask(shape: tuple[int, int], boxes: Optional[Iterable]) -> np.ndarray:
+        h, w = shape
+        mask = np.full((h, w), 255, np.uint8)
+        for x1, y1, x2, y2 in boxes or ():
+            mask[max(0, int(y1 * h)):int(y2 * h) + 1, max(0, int(x1 * w)):int(x2 * w) + 1] = 0
+        return mask
+
+    def _shift_px(self, prev: np.ndarray, prev_mask: np.ndarray, cur: np.ndarray) -> float:
+        pts = cv2.goodFeaturesToTrack(prev, 200, 0.01, 6, mask=prev_mask)
+        if pts is not None and len(pts) >= self.MIN_POINTS:
+            nxt, status, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None)
+            ok = status.ravel() == 1
+            if ok.sum() >= self.MIN_POINTS:
+                return float(np.median(np.linalg.norm((nxt - pts)[ok].reshape(-1, 2), axis=1)))
+        a, b = np.float32(prev), np.float32(cur)
+        (dx, dy), _ = cv2.phaseCorrelate(a, b, cv2.createHanningWindow(a.shape[::-1], cv2.CV_32F))
+        return float(np.hypot(dx, dy))
+
+    def is_stable(self, frame: np.ndarray, boxes: Optional[Iterable] = None) -> bool:
+        """boxes: caixas [x1, y1, x2, y2] normalizadas das detecções do frame (excluídas da medição)."""
         cur = self._prep(frame)
+        mask = self._background_mask(cur.shape, boxes)
         self.frames += 1
         if self._prev is None or self._prev.shape != cur.shape:
-            self._prev, self._still = cur, 0
+            self._prev, self._prev_mask, self._still = cur, mask, 0
             self.unstable_frames += 1
             return False
-        win = cv2.createHanningWindow(cur.shape[::-1], cv2.CV_32F)
-        (dx, dy), _ = cv2.phaseCorrelate(self._prev, cur, win)
-        self._prev = cur
-        self.last_shift_frac = float(np.hypot(dx, dy)) / self.work_width
+        # pontos de fundo: fora das caixas do frame anterior E do atual
+        shift = self._shift_px(self._prev, cv2.bitwise_and(self._prev_mask, mask), cur)
+        self._prev, self._prev_mask = cur, mask
+        self.last_shift_frac = shift / self.work_width
         self._still = self._still + 1 if self.last_shift_frac <= self.max_shift_frac else 0
         stable = self._still >= self.settle_frames
         if not stable:

@@ -9,7 +9,9 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../services/inference-service"))
 
-from domain.line_crossing import CameraMotionGuard, LineCrossingDetector, VirtualLine  # noqa: E402
+from domain.line_crossing import (  # noqa: E402
+    CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
+)
 
 W, H = 1000, 1000
 
@@ -147,3 +149,46 @@ class TestCameraMotionGuard:
         results = [g.is_stable(self.scene(shift_x=8 * i)) for i in range(8)]  # 8 px/frame em 320 px
         assert not any(results)
         assert g.unstable_ratio == 1.0
+
+    def test_veiculo_grande_com_camera_parada_nao_e_movimento(self):
+        """Regressão: um objeto grande atravessando a cena não pode parecer câmera em movimento."""
+        rng = np.random.default_rng(1)
+        bg = cv2.GaussianBlur((rng.random((240, 320)) * 255).astype(np.uint8), (5, 5), 0)
+        obj = cv2.GaussianBlur((rng.random((90, 110)) * 255).astype(np.uint8), (5, 5), 0)
+        g = CameraMotionGuard(settle_frames=3)
+        results = []
+        for i in range(20):                          # 1/3 da largura, descendo 8 px/frame
+            f = bg.copy(); y = 10 + 8 * i
+            f[y:y + 90, 100:210] = obj[:min(90, 240 - y)]
+            box = [100 / 320, y / 240, 210 / 320, min(y + 90, 240) / 240]
+            results.append(g.is_stable(f, [box]))
+        assert all(results[3:]), results
+
+    def test_panoramica_com_objeto_continua_instavel(self):
+        rng = np.random.default_rng(2)
+        bg = cv2.GaussianBlur((rng.random((240, 320)) * 255).astype(np.uint8), (5, 5), 0)
+        g = CameraMotionGuard(settle_frames=3)
+        box = [0.3, 0.3, 0.6, 0.6]
+        results = [g.is_stable(np.roll(bg, 8 * i, axis=1), [box]) for i in range(8)]
+        assert not any(results)
+
+
+class TestDirectionLabels:
+
+    @pytest.mark.parametrize("p1, p2, expected", [
+        ((0, 500), (1000, 500), ("descendo", "subindo")),          # horizontal desenhada →
+        ((1000, 500), (0, 500), ("subindo", "descendo")),          # horizontal desenhada ←
+        ((500, 0), (500, 1000), ("para a esquerda", "para a direita")),
+        ((500, 1000), (500, 0), ("para a direita", "para a esquerda")),
+    ])
+    def test_rotulos_pela_imagem(self, p1, p2, expected):
+        assert image_direction_labels(p1, p2) == expected
+
+    @pytest.mark.parametrize("p1, p2", [((100, 500), (900, 500)), ((900, 500), (100, 500)),
+                                        ((100, 450), (900, 550))])
+    def test_descer_e_sempre_descendo(self, p1, p2):
+        """O nome do sentido não depende da ordem em que a linha foi desenhada."""
+        ln = VirtualLine("L", p1, p2, direction_labels=image_direction_labels(p1, p2))
+        d = LineCrossingDetector([ln])
+        assert [e.direction for e in run(d, [(500, 300), (500, 700)])] == ["descendo"]
+        assert [e.direction for e in run(d, [(400, 700), (400, 300)], tid=2)] == ["subindo"]
