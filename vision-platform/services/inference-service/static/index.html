@@ -948,12 +948,33 @@
 
 <!-- MODAL -->
 <!-- Review / Validação rápida -->
+<div id="review-viewer" style="display:none;position:fixed;inset:0;background:#0d1117;z-index:1300;overflow:hidden;user-select:none;">
+  <div id="rvw-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;cursor:grab;line-height:0;">
+    <img id="rvw-img" alt="Frame ampliado" draggable="false" style="display:block;image-rendering:auto;">
+    <canvas id="rvw-canvas" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;"></canvas>
+  </div>
+  <div style="position:absolute;top:.6rem;left:.6rem;right:.6rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;pointer-events:none;">
+    <div id="rvw-info" style="background:rgba(13,17,23,.78);color:#e6edf3;font-size:.78rem;padding:.35rem .6rem;border-radius:4px;"></div>
+    <div style="display:flex;gap:.35rem;pointer-events:auto;">
+      <button class="btn" onclick="viewerZoom(1.4)" title="Aproximar (+)">+</button>
+      <button class="btn" onclick="viewerZoom(1/1.4)" title="Afastar (−)">−</button>
+      <button class="btn" onclick="viewerFit()" title="Imagem inteira (0)">Inteira</button>
+      <button class="btn" onclick="viewerFocusBox()" title="Ampliar na detecção (B)">Detecção</button>
+      <button class="btn" onclick="viewerToggleBox()" title="Mostrar/ocultar caixa (H)">Caixa</button>
+      <button class="btn" onclick="closeViewer()" title="Fechar (Esc)">Fechar</button>
+    </div>
+  </div>
+  <div style="position:absolute;bottom:.6rem;left:50%;transform:translateX(-50%);background:rgba(13,17,23,.78);color:#c9d4df;font-size:.74rem;padding:.35rem .7rem;border-radius:4px;white-space:nowrap;">
+    Roda do mouse: zoom · arrastar: mover · duplo clique: alternar zoom · <b>B</b> detecção · <b>0</b> inteira · <b>H</b> caixa ·
+    <b>↑</b> correto · <b>↓</b> incorreto · <b>← →</b> navegar · <b>Esc</b> fechar
+  </div>
+</div>
 <div id="review-modal" style="display:none;position:fixed;inset:0;background:rgba(31,45,61,.45);z-index:1200;align-items:center;justify-content:center;padding:1rem;">
   <div style="background:#fff;border:1px solid #d7dde5;border-radius:6px;max-width:1280px;width:100%;max-height:94vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.18);">
     <div style="display:flex;justify-content:space-between;align-items:center;padding:.9rem 1rem;border-bottom:1px solid #e3e8ee;gap:1rem;">
       <div>
         <div style="font-weight:700;font-size:.95rem;color:#24364a;">Validação rápida de detecções (TCC)</div>
-        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Só aparecem detecções ainda não validadas. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto.</div>
+        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Só aparecem detecções ainda não validadas. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto · <b>F</b> tela cheia · <b>Z</b> ampliar detecção.</div>
         <div class="pills" id="review-filters" style="margin-top:.5rem;">
           <div class="pill" data-cat="" onclick="setReviewFilter(null)">Todas</div>
           <div class="pill" data-cat="vehicle" onclick="setReviewFilter('vehicle')">Veículos</div>
@@ -972,7 +993,13 @@
     </div>
     <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:0;">
       <div style="padding:1rem;border-right:1px solid #e8ecf1;background:#f8fafc;">
-        <div style="font-size:.72rem;color:#5f6f82;margin-bottom:.5rem;">Imagem capturada (clique e arraste para desenhar a caixa correta; arraste para ajustar).</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem;">
+          <div style="font-size:.72rem;color:#5f6f82;">Imagem capturada (clique e arraste para desenhar a caixa correta).</div>
+          <div style="display:flex;gap:.35rem;flex-shrink:0;">
+            <button class="btn" style="padding:.25rem .55rem;font-size:.72rem;" onclick="openViewer(true)" title="Tela cheia já ampliada na detecção (tecla Z)">Ampliar detecção</button>
+            <button class="btn" style="padding:.25rem .55rem;font-size:.72rem;" onclick="openViewer(false)" title="Tela cheia com zoom (tecla F)">Tela cheia</button>
+          </div>
+        </div>
         <div id="review-canvas-wrap" style="position:relative;display:inline-block;max-width:100%;border:1px solid #cfd8e3;background:#eef2f6;line-height:0;">
           <img id="review-img" src="" alt="Frame" style="display:block;max-width:100%;max-height:62vh;height:auto;">
           <canvas id="review-canvas" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;"></canvas>
@@ -985,6 +1012,10 @@
         </div>
       </div>
       <div style="padding:1rem;">
+        <div style="margin-bottom:.8rem;">
+          <div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;margin-bottom:.3rem;">Detecção ampliada <span style="text-transform:none;">(clique para abrir em tela cheia)</span></div>
+          <canvas id="review-crop" width="320" height="200" onclick="openViewer(true)" title="Abrir em tela cheia na detecção" style="width:100%;height:200px;background:#1b2531;border:1px solid #cfd8e3;border-radius:4px;cursor:zoom-in;display:block;"></canvas>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;font-size:.78rem;">
           <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">ID</div><div id="rv-id" style="font-family:monospace;font-size:.72rem;word-break:break-all;">—</div></div>
           <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Horário</div><div id="rv-time">—</div></div>
@@ -1524,7 +1555,113 @@
     try { await loadReviewQueue(); } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
   }
 
-  function closeReview() { document.getElementById('review-modal').style.display = 'none'; }
+  function closeReview() { closeViewer(); document.getElementById('review-modal').style.display = 'none'; }
+
+  /* ── Recorte ampliado e visualizador em tela cheia da validação ── */
+  // Recorte da região da caixa (com margem), em resolução original da imagem.
+  function reviewCropRect(img, box, margin = 1.0, minPx = 64) {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    let x1 = box.x1*W, y1 = box.y1*H, x2 = box.x2*W, y2 = box.y2*H;
+    const bw = Math.max(x2-x1, minPx), bh = Math.max(y2-y1, minPx);
+    const cx = (x1+x2)/2, cy = (y1+y2)/2;
+    const w = Math.min(W, bw*(1+2*margin)), h = Math.min(H, bh*(1+2*margin));
+    const sx = Math.min(Math.max(0, cx-w/2), W-w), sy = Math.min(Math.max(0, cy-h/2), H-h);
+    return {sx, sy, w, h};
+  }
+  function drawReviewCrop() {
+    const c = document.getElementById('review-crop'); if (!c) return;
+    const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    c.width = Math.round((r.width || 320) * dpr); c.height = Math.round(200 * dpr);
+    const ctx = c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+    const img = document.getElementById('review-img');
+    if (!reviewBox || !img.complete || !img.naturalWidth) {
+      ctx.fillStyle = '#8b98a6'; ctx.font = `${12*dpr}px IBM Plex Sans, Arial`; ctx.textAlign = 'center';
+      ctx.fillText(reviewBox ? 'Carregando…' : 'Sem caixa de detecção', c.width/2, c.height/2); return;
+    }
+    const {sx, sy, w, h} = reviewCropRect(img, reviewBox);
+    const s = Math.min(c.width/w, c.height/h), dw = w*s, dh = h*s, dx = (c.width-dw)/2, dy = (c.height-dh)/2;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, w, h, dx, dy, dw, dh);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    ctx.strokeStyle = '#ffd33d'; ctx.lineWidth = 2*dpr;
+    ctx.strokeRect(dx+(reviewBox.x1*W-sx)*s, dy+(reviewBox.y1*H-sy)*s, (reviewBox.x2-reviewBox.x1)*W*s, (reviewBox.y2-reviewBox.y1)*H*s);
+    ctx.fillStyle = 'rgba(13,17,23,.7)'; ctx.fillRect(4*dpr, 4*dpr, 64*dpr, 18*dpr);
+    ctx.fillStyle = '#fff'; ctx.font = `${11*dpr}px IBM Plex Sans, Arial`; ctx.textAlign = 'left';
+    ctx.fillText(`${(s/dpr).toFixed(1)}×`, 9*dpr, 17*dpr);
+  }
+
+  const viewer = {s: 1, tx: 0, ty: 0, showBox: true, drag: null};
+  function viewerOpen() { return document.getElementById('review-viewer').style.display === 'block'; }
+  function openViewer(focusBox) {
+    if (!reviewItems[reviewIdx]) return;
+    document.getElementById('review-viewer').style.display = 'block';
+    viewerLoad(focusBox);
+  }
+  function closeViewer() { const v = document.getElementById('review-viewer'); if (v) v.style.display = 'none'; }
+  function viewerLoad(focusBox) {
+    const src = document.getElementById('review-img'), img = document.getElementById('rvw-img');
+    const done = () => { drawViewerBox(); (focusBox === false || (focusBox === undefined && !viewer.focusNext)) ? viewerFit() : viewerFocusBox(); };
+    if (focusBox !== undefined) viewer.focusNext = !!focusBox;   // mantém o modo ao navegar pela fila
+    if (img.getAttribute('src') === src.getAttribute('src') && img.complete && img.naturalWidth) { done(); return; }
+    img.onload = done; img.src = src.getAttribute('src');
+  }
+  function viewerApply() {
+    document.getElementById('rvw-stage').style.transform = `translate(${viewer.tx}px,${viewer.ty}px) scale(${viewer.s})`;
+    drawViewerBox();
+    const it = reviewItems[reviewIdx];
+    document.getElementById('rvw-info').textContent = it
+      ? `${reviewIdx+1}/${reviewItems.length} · ${it.label || '—'} · ${Math.round((it.confidence||0)*100)}% · zoom ${Math.round(viewer.s*100)}%`
+      : '';
+  }
+  function viewerFit() {
+    const img = document.getElementById('rvw-img'); if (!img.naturalWidth) return;
+    const W = innerWidth, H = innerHeight;
+    viewer.s = Math.min(W/img.naturalWidth, H/img.naturalHeight);
+    viewer.tx = (W - img.naturalWidth*viewer.s)/2; viewer.ty = (H - img.naturalHeight*viewer.s)/2;
+    viewerApply();
+  }
+  function viewerFocusBox() {
+    const img = document.getElementById('rvw-img'); if (!img.naturalWidth) return;
+    if (!reviewBox) { viewerFit(); return; }
+    const {sx, sy, w, h} = reviewCropRect(img, reviewBox, 0.8, 32);
+    const W = innerWidth, H = innerHeight;
+    viewer.s = Math.min(W/w, H/h, 12);
+    viewer.tx = W/2 - (sx + w/2)*viewer.s; viewer.ty = H/2 - (sy + h/2)*viewer.s;
+    viewerApply();
+  }
+  function viewerZoom(f, cx = innerWidth/2, cy = innerHeight/2) {
+    const s2 = Math.min(Math.max(viewer.s*f, 0.05), 40);
+    viewer.tx = cx - (cx - viewer.tx)*(s2/viewer.s); viewer.ty = cy - (cy - viewer.ty)*(s2/viewer.s);
+    viewer.s = s2; viewerApply();
+  }
+  function viewerToggleBox() { viewer.showBox = !viewer.showBox; drawViewerBox(); }
+  function drawViewerBox() {
+    const img = document.getElementById('rvw-img'), c = document.getElementById('rvw-canvas');
+    if (!img.naturalWidth) return;
+    if (c.width !== img.naturalWidth || c.height !== img.naturalHeight) { c.width = img.naturalWidth; c.height = img.naturalHeight; }
+    const ctx = c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+    if (!reviewBox || !viewer.showBox) return;
+    const W = c.width, H = c.height, lw = Math.max(1, 2/viewer.s);
+    ctx.strokeStyle = '#ffd33d'; ctx.lineWidth = lw; ctx.setLineDash([6*lw, 4*lw]);
+    ctx.strokeRect(reviewBox.x1*W, reviewBox.y1*H, (reviewBox.x2-reviewBox.x1)*W, (reviewBox.y2-reviewBox.y1)*H);
+  }
+  (function bindViewer() {
+    const v = document.getElementById('review-viewer'), st = document.getElementById('rvw-stage');
+    v.addEventListener('wheel', e => { e.preventDefault(); viewerZoom(e.deltaY < 0 ? 1.2 : 1/1.2, e.clientX, e.clientY); }, {passive: false});
+    v.addEventListener('mousedown', e => {
+      if (e.target.closest('button')) return;
+      viewer.drag = {x: e.clientX - viewer.tx, y: e.clientY - viewer.ty}; st.style.cursor = 'grabbing'; e.preventDefault();
+    });
+    window.addEventListener('mousemove', e => { if (!viewer.drag) return; viewer.tx = e.clientX - viewer.drag.x; viewer.ty = e.clientY - viewer.drag.y; viewerApply(); });
+    window.addEventListener('mouseup', () => { if (viewer.drag) { viewer.drag = null; st.style.cursor = 'grab'; } });
+    v.addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      const img = document.getElementById('rvw-img');
+      const fit = Math.min(innerWidth/img.naturalWidth, innerHeight/img.naturalHeight);
+      viewer.s > fit*1.05 ? viewerFit() : viewerZoom(3, e.clientX, e.clientY);
+    });
+    window.addEventListener('resize', () => { if (viewerOpen()) viewerApply(); });
+  })();
   function reviewPrev() { if (reviewIdx > 0) { reviewIdx--; loadReviewItem(); } }
   function reviewNext() { if (reviewIdx < reviewItems.length - 1) { reviewIdx++; loadReviewItem(); } else { toast('Fim da fila.', 'ok'); } }
 
@@ -1538,12 +1675,20 @@
       : 'Tudo validado: nenhuma detecção pendente neste filtro.';
     reviewBox = null;
     const c = document.getElementById('review-canvas'); c.width = 0; c.height = 0;
+    drawReviewCrop();
+    if (viewerOpen()) closeViewer();
   }
 
   // Atalhos: → próxima · ← anterior · ↑ correto · ↓ incorreto (fora de campos de texto)
   document.addEventListener('keydown', e => {
     if (document.getElementById('review-modal').style.display !== 'flex') return;
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    if (viewerOpen()) {
+      const v = {Escape: closeViewer, '+': () => viewerZoom(1.4), '=': () => viewerZoom(1.4), '-': () => viewerZoom(1/1.4),
+                 '0': viewerFit, b: viewerFocusBox, B: viewerFocusBox, h: viewerToggleBox, H: viewerToggleBox,
+                 f: closeViewer, F: closeViewer}[e.key];
+      if (v) { e.preventDefault(); v(); return; }
+    } else if (['f','F','z','Z'].includes(e.key)) { e.preventDefault(); openViewer(e.key.toLowerCase() === 'z'); return; }
     const act = {ArrowRight: reviewNext, ArrowLeft: reviewPrev,
                  ArrowUp: () => submitReview(true), ArrowDown: () => submitReview(false),
                  Escape: closeReview, t: saveToTestSet, T: saveToTestSet}[e.key];
@@ -1556,7 +1701,7 @@
     if (!it) { showReviewEmpty(); return; }
     const img = document.getElementById('review-img');
     img.style.display = 'block';
-    img.onload = () => { syncReviewCanvas(); drawReview(); };
+    img.onload = () => { syncReviewCanvas(); drawReview(); if (viewerOpen()) viewerLoad(); };
     img.src = `/api/frames/${it.id}`;
     document.getElementById('review-counter').textContent = `${reviewIdx+1} de ${reviewItems.length} pendente(s)`;
     document.getElementById('rv-id').textContent = it.id || '—';
@@ -1599,6 +1744,8 @@
     ctx.font = '12px IBM Plex Sans, Arial'; const tw = ctx.measureText(label).width;
     ctx.fillStyle = '#1f4f8a'; ctx.fillRect(x, Math.max(0,y-18), tw+8, 18);
     ctx.fillStyle = '#fff'; ctx.fillText(label, x+4, Math.max(12,y-5));
+    drawReviewCrop();
+    if (viewerOpen()) drawViewerBox();
   }
   function clearReviewBox(){ reviewBox=null; drawReview(); }
   function resetReviewBox(){ const it=reviewItems[reviewIdx]; reviewBox=(it&&Array.isArray(it.bbox)&&it.bbox.length===4)?{x1:+it.bbox[0],y1:+it.bbox[1],x2:+it.bbox[2],y2:+it.bbox[3]}:null; drawReview(); }
