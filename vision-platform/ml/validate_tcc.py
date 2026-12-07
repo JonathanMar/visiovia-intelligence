@@ -51,7 +51,7 @@ def main():
     vid_out_dir = os.path.join(output_dir, "videos")
 
     print("=" * 80)
-    print(" 🚀 INICIANDO VALIDAÇÃO EXPERIMENTAL PARA TCC — VISIOVIA INTELLIGENCE")
+    print(" VALIDAÇÃO EXPERIMENTAL — VISIOVIA INTELLIGENCE (TCC / IFSULDEMINAS)")
     print("=" * 80)
 
     # 1. Preparação dos dados de teste
@@ -60,7 +60,7 @@ def main():
     video_path = args.video
 
     if not images_dir or not os.path.exists(images_dir) or not video_path or not os.path.exists(video_path):
-        print("\n[+] Gerando dataset de demonstração sintético para validação...")
+        print("\n[+] Gerando conjunto de demonstração sintético para validação...")
         demo_data = DemoDataGenerator.generate_demo_dataset(
             output_img_dir=os.path.join(output_dir, "samples/images"),
             output_video_path=os.path.join(output_dir, "samples/traffic_demo.mp4"),
@@ -76,12 +76,12 @@ def main():
     # 2. Inicialização do detector
     detector = ValidationDetectorAdapter(model_path=args.model_path)
     if detector.is_real:
-        print("[✓] Detector ONNX real carregado com sucesso.")
+        print("[OK] Detector ONNX real carregado com sucesso.")
     else:
-        print("[i] Executando em modo de validação visual adaptativo.")
+        print("[INFO] Executando com adaptador heurístico (sem modelo ONNX carregado).")
 
     # 3. Validação de Imagens
-    print(f"\n📸 [1/4] Processando e validando conjunto de imagens: {images_dir}")
+    print(f"\n[1/4] Processando conjunto de imagens: {images_dir}")
     img_validator = ImageValidator(detector=detector, output_dir=img_out_dir)
     img_results = img_validator.validate_directory(images_dir, ground_truths_map=gt_map)
     print(f"    - Imagens processadas: {img_results['total_images_processed']}")
@@ -90,29 +90,29 @@ def main():
 
     if img_results.get("overall_metrics"):
         m = img_results["overall_metrics"]
-        print(f"    - % de Acerto (Accuracy): {m['accuracy_percentage']}%")
+        print(f"    - Acurácia:               {m['accuracy_percentage']}%")
         print(f"    - Precisão (Precision):   {m['precision_percentage']}%")
         print(f"    - Revogação (Recall):     {m['recall_percentage']}%")
         print(f"    - F1-Score:               {m['f1_score']}")
 
     # 4. Validação de Vídeo
-    print(f"\n📹 [2/4] Processando e anotando fluxo de vídeo: {video_path}")
+    print(f"\n[2/4] Processando fluxo de vídeo: {video_path}")
     vid_validator = VideoValidator(detector=detector, output_dir=vid_out_dir)
     vid_results = vid_validator.validate_video(video_path, max_frames=args.max_video_frames)
-    print(f"    - Frames processados: {vid_results['frames_processed']}")
+    print(f"    - Quadros processados: {vid_results['frames_processed']}")
     print(f"    - Resolução: {vid_results['resolution']}")
-    print(f"    - FPS médio no vídeo: {vid_results['performance']['fps']} FPS")
+    print(f"    - FPS médio de inferência: {vid_results['performance']['fps']} FPS")
     print(f"    - Vídeo anotado gerado em: {vid_results['video_output']}")
 
     # 5. Benchmark de Banco de Dados
-    print("\n⚡ [3/4] Executando benchmark de banco de dados SQLite (WAL mode)...")
+    print("\n[3/4] Executando benchmark SQLite (modo WAL)...")
     db_benchmark = BenchmarkValidator.benchmark_database_write(num_records=2000)
-    print(f"    - Registros de teste inseridos: {db_benchmark['num_records']}")
-    print(f"    - Throughput de escrita: {db_benchmark['write_throughput_records_per_sec']} reg/s")
-    print(f"    - Latência de leitura de resumo: {db_benchmark['read_query_latency_ms']} ms")
+    print(f"    - Registros inseridos: {db_benchmark['num_records']}")
+    print(f"    - Vazão de escrita: {db_benchmark['write_throughput_records_per_sec']} reg/s")
+    print(f"    - Latência de leitura agregada: {db_benchmark['read_query_latency_ms']} ms")
 
     # 6. Benchmark de API REST
-    print("\n🌐 [4/4] Executando testes de latência e saúde dos Endpoints API REST...")
+    print("\n[4/4] Executando testes de latência dos endpoints FastAPI...")
     api_benchmark = BenchmarkValidator.benchmark_api_endpoints()
     if api_benchmark.get("status") == "success":
         for ep in api_benchmark["endpoints"]:
@@ -137,13 +137,13 @@ def main():
         json.dump(report_data, f, indent=2, ensure_ascii=False)
 
     print("\n" + "=" * 80)
-    print(" 🎉 VALIDAÇÃO DO TCC CONCLUÍDA COM SUCESSO!")
+    print(" VALIDAÇÃO EXPERIMENTAL CONCLUÍDA")
     print("=" * 80)
-    print(f" 📄 Relatório Markdown:  {md_report_path}")
-    print(f" 🌐 Relatório HTML:      {html_report_path}")
-    print(f" 📊 Dados Brutos JSON:   {json_data_path}")
-    print(f" 🖼️ Imagens Anotadas:   {img_out_dir}")
-    print(f" 📹 Vídeo Anotado:       {vid_out_dir}")
+    print(f" - Relatório Markdown: {md_report_path}")
+    print(f" - Relatório HTML:     {html_report_path}")
+    print(f" - Dados JSON:         {json_data_path}")
+    print(f" - Imagens anotadas:   {img_out_dir}")
+    print(f" - Vídeo anotado:      {vid_out_dir}")
     print("=" * 80)
 
 if __name__ == "__main__":

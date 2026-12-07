@@ -1,103 +1,72 @@
-# Contribuindo com o VisioVia Intelligence
+# Diretrizes de Contribuição — VisioVia Intelligence
 
-Obrigado pelo interesse em contribuir! Este documento descreve o processo para reportar bugs, sugerir melhorias e enviar Pull Requests.
+Este documento descreve as convenções de desenvolvimento, versionamento e segurança adotadas no repositório do projeto VisioVia Intelligence (Trabalho de Conclusão de Curso — Bacharelado em Ciência da Computação, IFSULDEMINAS Campus Muzambinho).
 
 ---
 
-## 📋 Pré-requisitos
+## Pré-requisitos
 
 - Python 3.10+
-- Docker 24+ e Docker Compose v2+
-- FFmpeg instalado localmente (para testes)
-- Um modelo ONNX de detecção (veja `.env.example`)
+- Docker 24+ / Docker Compose v2+ ou Podman rootless
+- FFmpeg instalado localmente (para fluxos RTSP)
+- Arquivos de modelo ONNX configurados conforme `.env.example`
 
 ---
 
-## 🐛 Reportando Bugs
+## Relato de Problemas
 
-Antes de abrir uma issue, verifique se o problema já foi reportado.
-
-Ao abrir uma issue, inclua:
-- Versão do Python e OS
-- Saída de logs relevantes
-- Passos para reproduzir o problema
-- Comportamento esperado vs. observado
+Ao registrar uma *issue*, inclua:
+- Versão do Python e sistema operacional
+- Logs relevantes de execução
+- Passos para reprodução
+- Comportamento esperado e comportamento observado
 
 ---
 
-## 🔀 Fluxo de trabalho de branches
+## Fluxo de Branches e Commits
 
-```
-main          ← branch estável (protegida)
-  └── feature/nome-da-feature    ← desenvolvimento
-  └── fix/nome-do-bug            ← correções
-  └── chore/nome-da-tarefa       ← manutenção
-```
-
-### Convenção de commits (Conventional Commits)
-
-```
-feat(scope): descrição curta
-fix(scope): descrição curta
-chore(scope): descrição curta
-docs(scope): descrição curta
-refactor(scope): descrição curta
-test(scope): descrição curta
+```text
+main                            <- branch estável
+  └── feature/nome-da-feature   <- novas funcionalidades
+  └── fix/nome-do-bug           <- correções
+  └── chore/nome-da-tarefa      <- manutenção
 ```
 
-**Exemplos:**
-```
-feat(inference): add dual-model helmet detection pipeline
-fix(persistence): reconnect session after SQLAlchemy failure
-chore(docker): add /data/frames volume to edge compose
+Adota-se o padrão *Conventional Commits*:
+
+```text
+feat(escopo): descrição concisa
+fix(escopo): descrição concisa
+chore(escopo): descrição concisa
+docs(escopo): descrição concisa
+refactor(escopo): descrição concisa
+test(escopo): descrição concisa
 ```
 
 ---
 
-## 🔧 Setup de desenvolvimento
+## Configuração de Desenvolvimento
 
 ```bash
-# 1. Clone o repositório
-git clone git@github.com:JonathanMar/visiovia-intelligence.git
-cd visiovia-intelligence/vision-platform/services/inference-service
-
-# 2. Crie o ambiente virtual
+cd vision-platform/services/inference-service
 python3 -m venv .venv
 source .venv/bin/activate
-
-# 3. Instale dependências
-pip install -r requirements.txt
-
-# 4. Configure variáveis de ambiente
+pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env
-# Edite .env com suas configurações
-
-# 5. Rode o serviço
 uvicorn main:app --reload
 ```
 
 ---
 
-## ✅ Checklist antes de abrir um PR
+## Critérios para Pull Request e Segurança
 
-- [ ] Código testado localmente
-- [ ] Sem arquivos sensíveis commitados (`.env`, `*.pt`, `*.onnx`)
-- [ ] Sem virtualenv (`env/`, `.venv/`) no commit
-- [ ] Mensagem de commit no formato Conventional Commits
-- [ ] README atualizado se houver mudança de comportamento
-
----
-
-## ⚠️ Segurança
-
-**NUNCA commite:**
-- Arquivos `.env` com credenciais
-- Senhas, tokens ou chaves de API
-- Arquivos de pesos de modelos (`.pt`, `.onnx`) — use Git LFS ou GitHub Releases
-- Ambientes virtuais Python (`env/`, `.venv/`)
+- Executar a suíte de testes (`pytest`) e verificadores estáticos (`ruff`, `mypy`, `bandit`).
+- Não versionar arquivos `.env`, credenciais, senhas, tokens ou chaves de API.
+- Não versionar pesos de modelos (`.pt`, `.onnx`) nem ambientes virtuais (`.venv/`, `env/`).
+- Atualizar a documentação técnica caso haja alteração de contrato ou comportamento.
 
 ---
 
-## 📄 Licença
+## Licença
 
-Ao contribuir, você concorda que sua contribuição será licenciada sob a [MIT License](./LICENSE).
+As contribuições submetidas a este repositório são licenciadas sob a [MIT License](./LICENSE).
