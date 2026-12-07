@@ -1,4 +1,5 @@
 import select
+import shutil
 import subprocess
 import logging
 import numpy as np
@@ -10,6 +11,14 @@ logger = logging.getLogger(__name__)
 # Timeout de leitura de frame em segundos.
 # Se o stream travar sem fechar a conexão, o read() bloquearia para sempre.
 _READ_TIMEOUT_S = 5.0
+
+
+def _is_mock_url(url: str) -> bool:
+    """URLs que não devem abrir FFmpeg: dummy/disabled/empty."""
+    if not url:
+        return True
+    u = url.strip().lower()
+    return u in {"rtsp://dummy", "disabled", "disabled://", "disabled://no-camera"} or u.startswith("disabled://")
 
 
 class FFmpegRTSPStream:
@@ -24,49 +33,61 @@ class FFmpegRTSPStream:
         self.width: int = settings.STREAM_WIDTH
         self.height: int = settings.STREAM_HEIGHT
         self.process: subprocess.Popen | None = None
+        self.mock: bool = False
         self.start()
 
     def start(self) -> None:
+        url = settings.RTSP_URL
+        if _is_mock_url(url):
+            logger.info("[RTSP] Modo mock ativado para URL '%s' (sem FFmpeg).", url)
+            self.mock = True
+            self.process = None
+            return
+
+        if shutil.which("ffmpeg") is None:
+            logger.warning("[RTSP] FFmpeg não encontrado no PATH. Usando modo mock.")
+            self.mock = True
+            self.process = None
+            return
+
         command = [
             "ffmpeg",
             "-rtsp_transport", "tcp",
-            "-i", settings.RTSP_URL,
+            "-i", url,
             "-vf", f"fps={settings.TARGET_FPS},scale={self.width}:{self.height}",
             "-f", "rawvideo",
             "-pix_fmt", "bgr24",
             "-",
         ]
 
-        logger.info("[RTSP] Iniciando stream: %s", settings.RTSP_URL)
-        if settings.RTSP_URL == "rtsp://dummy":
-            logger.info("[RTSP] Utilizando stream de MOCK (dummy mode).")
+        logger.info("[RTSP] Iniciando stream: %s", url)
+        try:
+            self.process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                bufsize=10 ** 8,
+            )
+            self.mock = False
+        except FileNotFoundError:
+            logger.warning("[RTSP] FFmpeg indisponível. Usando modo mock.")
+            self.mock = True
             self.process = None
-            return
-
-        self.process = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            bufsize=10 ** 8,
-        )
 
     def read(self) -> np.ndarray:
         """
         Lê um frame do stream. Lança RuntimeError se o pipe fechar,
         o tamanho do frame for inválido ou o timeout de leitura for atingido.
         """
-        if settings.RTSP_URL == "rtsp://dummy":
+        if self.mock or self.process is None or self.process.stdout is None:
             import time
-            from api.live import _make_synthetic_frame
-            time.sleep(1.0 / settings.TARGET_FPS)
-            # Retorna um frame aleatório animado com a resolução da câmera principal
             import cv2
-            idx = int(time.time() * settings.TARGET_FPS) % 1000
+            from api.live import _make_synthetic_frame
+
+            time.sleep(1.0 / max(settings.TARGET_FPS, 1))
+            idx = int(time.time() * max(settings.TARGET_FPS, 1)) % 1000
             frame = _make_synthetic_frame(idx)
             return cv2.resize(frame, (self.width, self.height))
-
-        if self.process is None or self.process.stdout is None:
-            raise RuntimeError("[RTSP] Stream não iniciado.")
 
         frame_size = self.width * self.height * 3
 
