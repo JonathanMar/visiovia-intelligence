@@ -6,6 +6,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from infrastructure.detectors.ort_providers import create_session
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,10 +53,7 @@ class ONNXDetector:
             return
 
         try:
-            self.session = ort.InferenceSession(
-                self.model_path,
-                providers=["CPUExecutionProvider"],
-            )
+            self.session = create_session(self.model_path)
             self._inspect_session(strict=not self.allow_mock)
         except Exception as e:
             self.session = None

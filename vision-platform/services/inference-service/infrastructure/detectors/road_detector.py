@@ -1,6 +1,8 @@
 import cv2
 import numpy as np
 import onnxruntime as ort
+
+from infrastructure.detectors.ort_providers import create_session
 import logging
 
 from core.settings import settings
@@ -26,10 +28,7 @@ class RoadDetector:
         self.use_model = True
 
         try:
-            self.session = ort.InferenceSession(
-                settings.ROAD_MODEL_PATH,
-                providers=["CPUExecutionProvider"],
-            )
+            self.session = create_session(settings.ROAD_MODEL_PATH)
             self.input_name = self.session.get_inputs()[0].name
             logger.info(f"[ROAD] Modelo de segmentação de pista carregado: {settings.ROAD_MODEL_PATH}")
         except Exception as e:
