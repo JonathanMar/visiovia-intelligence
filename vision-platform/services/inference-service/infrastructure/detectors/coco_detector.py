@@ -132,6 +132,7 @@ class COCODetector:
         nh, nw = int(h0 * scale), int(w0 * scale)
 
         resized = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        resized = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)  # YOLOv8 (Ultralytics) é treinado em RGB
 
         # Padding cinza para completar até 640x640
         padded = np.full((target, target, 3), 114, dtype=np.uint8)
@@ -223,9 +224,9 @@ class COCODetector:
 
     def detect(self, frame: np.ndarray) -> list[dict]:
         if self.session is None:
-            # Fallback para heurística mock caso o modelo não exista
-            from api.live import _synthetic_detect
-            return _synthetic_detect(frame)
+            # Sem modelo real: não inventa detecções em frames reais.
+            # (O modo demo sintético deve chamar _synthetic_detect explicitamente.)
+            return []
         blob = self.preprocess(frame)
         outputs = self.session.run(None, {self.input_name: blob})
         return self.postprocess(outputs)

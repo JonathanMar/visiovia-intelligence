@@ -1,3 +1,4 @@
+from pathlib import Path
 from pydantic_settings import BaseSettings
 from pydantic import Field
 
@@ -13,25 +14,29 @@ class Settings(BaseSettings):
     STREAM_WIDTH: int = 640
     STREAM_HEIGHT: int = 360
 
+    # --- Modelos (padrão: <repo>/models_local; pode sobrescrever por env) ---
+    _REPO_ROOT: str = str(Path(__file__).resolve().parents[4])
+    _MODELS_DIR: str = str(Path(_REPO_ROOT) / "models_local")
+
     # --- Modelo Capacete (ONNX customizado) ---
-    MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/helmet.onnx"
-    INPUT_WIDTH: int = 416
-    INPUT_HEIGHT: int = 416
+    MODEL_PATH: str = str(Path(_MODELS_DIR) / "helmet.onnx")
+    INPUT_WIDTH: int = 640   # helmet.onnx (YOLO11s, helmet-detect) espera [1,3,640,640]
+    INPUT_HEIGHT: int = 640
     CONFIDENCE_THRESHOLD: float = 0.5
 
     # --- Modelo Cinto de Segurança (ONNX customizado) ---
-    SEATBELT_MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/seatbelt.onnx"
+    SEATBELT_MODEL_PATH: str = str(Path(_MODELS_DIR) / "seatbelt.onnx")
     SEATBELT_INPUT_WIDTH: int = 640
     SEATBELT_INPUT_HEIGHT: int = 640
     SEATBELT_QUEUE_SIZE: int = 4
 
     # --- Modelo Detecção de Pista (Segmentação) ---
-    ROAD_MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/road.onnx"
+    ROAD_MODEL_PATH: str = str(Path(_MODELS_DIR) / "road.onnx")
     ROAD_INPUT_WIDTH: int = 1024
     ROAD_INPUT_HEIGHT: int = 1024
 
     # --- Modelo Geral (YOLOv8n COCO) ---
-    COCO_MODEL_PATH: str = "/home/user01/Documents/codes/visiovia-intelligence/models_local/yolov8n.onnx"
+    COCO_MODEL_PATH: str = str(Path(_MODELS_DIR) / "yolov8n.onnx")
     COCO_INPUT_WIDTH: int = 640
     COCO_INPUT_HEIGHT: int = 640
     COCO_CONFIDENCE_THRESHOLD: float = 0.25
@@ -42,6 +47,36 @@ class Settings(BaseSettings):
     MAX_QUEUE_SIZE: int = 2      # frame_queue (sempre frames frescos)
     MOTO_QUEUE_SIZE: int = 4     # moto_queue
     DETECTION_QUEUE_SIZE: int = 200
+
+    # --- Modos de execução ---
+    # false → só API/dashboard: não inicia capture/primary/helmet/seatbelt/persistence
+    ENABLE_BACKGROUND_PIPELINE: bool = True
+    # false → a câmera sintética (demo_synthetic) some da lista e /api/live/start retorna 403
+    ALLOW_SYNTHETIC_DEMO: bool = True
+
+    # --- Vídeos gravados (aparecem como câmeras "video:<arquivo>" no modo Live) ---
+    VIDEOS_DIR: str = str(Path(_REPO_ROOT) / "videos_local")
+    # true → reproduz no ritmo do vídeo (apresentação); false → processa o mais rápido possível
+    VIDEO_REALTIME: bool = True
+    # Datasets rotulados (lotes de validação no dashboard)
+    HELMET_DATASET_DIR: str = str(Path.home() / "Downloads" / "all_datasets_helmet_detect_merged")
+    SEATBELT_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset")
+    SEATBELT_CLEAN_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset_clean")
+    # Conjuntos de teste por contexto, montados a partir da validação
+    TEST_SETS_DIR: str = str(Path(_REPO_ROOT) / "models_local" / "test_sets")
+
+    # Especialistas (capacete/cinto) em upload de imagem: confiança mínima das caixas
+    SPECIALIST_CONF: float = 0.40
+    # Capacete no Live: o modelo helmet.onnx roda em recortes das motos rastreadas
+    LIVE_HELMET: bool = True
+    LIVE_HELMET_CONF: float = 0.40        # confiança mínima da caixa do modelo de capacete
+    LIVE_HELMET_EVERY_N: int = 4          # roda a cada N frames por moto (custo de CPU)
+    LIVE_HELMET_MIN_VOTES: int = 3        # votos para decidir com/sem capacete
+    LIVE_HELMET_MIN_BOX_PX: int = 48      # motos menores que isso (altura) não são avaliadas
+    # Cinto no Live: seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados.
+    # O modelo foi treinado com câmeras de trânsito elevadas (vista pelo para-brisa).
+    LIVE_SEATBELT: bool = True
+    LIVE_SEATBELT_MIN_BOX_PX: int = 96    # veículos menores que isso (altura) não são avaliados
 
     # --- Linha de Contagem ---
     COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)

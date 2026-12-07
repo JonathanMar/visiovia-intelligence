@@ -25,7 +25,12 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
-from infrastructure.storage.frame_storage import save_frame, generate_frame_id
+from infrastructure.storage.frame_storage import save_frame, generate_frame_id, save_original
+from core.settings import settings
+from infrastructure.detectors.helmet_live import LiveHelmetChecker, LiveSeatbeltChecker
+from domain.line_crossing import (
+    CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +63,32 @@ PUBLIC_CAMERAS = {
     },
 }
 
+VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
+
+
+def _video_cameras() -> dict[str, dict]:
+    """Vídeos gravados em settings.VIDEOS_DIR, expostos como câmeras 'video:<arquivo>'."""
+    import os
+    folder = settings.VIDEOS_DIR
+    if not os.path.isdir(folder):
+        return {}
+    cams = {}
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path) and os.path.splitext(name)[1].lower() in VIDEO_EXTS:
+            cams[f"video:{name}"] = {
+                "label": f"Vídeo gravado: {name}",
+                "url": f"file:{path}",
+                "description": "Vídeo gravado processado frame a frame (tempo do vídeo)",
+            }
+    return cams
+
+
+def _available_cameras() -> dict[str, dict]:
+    """Câmeras públicas + vídeos gravados (lista recalculada a cada chamada)."""
+    return {**PUBLIC_CAMERAS, **_video_cameras()}
+
+
 from pydantic import BaseModel
 
 class LineConfigRequest(BaseModel):
@@ -65,6 +96,14 @@ class LineConfigRequest(BaseModel):
     y1: float = 0.5
     x2: float = 1.0
     y2: float = 0.5
+
+
+# Sentidos possíveis na imagem (ver domain.line_crossing.image_direction_labels)
+DIRECTION_CHOICES = ("descendo", "subindo", "para a direita", "para a esquerda")
+
+
+class DirectionConfigRequest(BaseModel):
+    allowed: Optional[str] = None   # None = sem regra de sentido (não gera infração)
 
 
 # ── Estado global da sessão ao vivo ──────────────────────────────────────────
@@ -86,7 +125,26 @@ _live_state: dict = {
     "last_frame_b64": None,        # JPEG base64 do último frame anotado
     "last_detections": [],          # lista de dicts das últimas detecções
     "error": None,
+    "finished": False,             # vídeo gravado chegou ao fim
+    "video_total_frames": 0,
+    # Linha virtual com sentido de circulação (domain/line_crossing.py)
+    "line_events": [],             # eventos {linha, track_id, classe, sentido, frame, tempo_s}
+    "line_direction_counts": {},   # {"descendo": n, "subindo": m, ...}
+    "camera_stable": True,
+    "camera_unstable_ratio": 0.0,  # fração de frames com câmera em movimento (eventos pausados)
+    "allowed_direction": None,     # sentido permitido; cruzar no oposto = contramão (infração)
+    "wrong_way_count": 0,
+    # Capacete (helmet.onnx em recortes das motos rastreadas)
+    "helmet_enabled": False,
+    "helmet_counts": {},           # {"com_capacete": n, "sem_capacete": m} (motos decididas)
+    # Cinto (seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados)
+    "seatbelt_enabled": False,
+    "seatbelt_counts": {},         # {"com_cinto": n, "sem_cinto": m} (veículos decididos)
 }
+
+# Classes que geram eventos de circulação na linha
+LINE_EVENT_CLASSES = ("car", "motorcycle", "bus", "truck", "bicycle")
+LINE_EVENTS_MAX = 500
 
 _state_lock = threading.Lock()
 
@@ -143,11 +201,15 @@ class CentroidTracker:
         self.last_cross_event_time = 0
         self.frame_count: dict[int, int] = {}                    # id -> frames tracked
 
-    def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, dist_meters: float = 20.0) -> list[dict]:
+    def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, dist_meters: float = 20.0, now: Optional[float] = None) -> list[dict]:
         """
         Atualiza rastreamento, calcula velocidade em km/h e verifica cruzamento da linha.
+
+        now: instante do frame em segundos. Para vídeo gravado, passe o tempo do
+        vídeo (não o relógio) para que a velocidade independa do ritmo de processamento.
         """
-        now = time.time()
+        if now is None:
+            now = time.time()
         lx1, ly1, lx2, ly2 = line_coords
         P1 = (int(lx1 * frame_w), int(ly1 * frame_h))
         P2 = (int(lx2 * frame_w), int(ly2 * frame_h))
@@ -251,14 +313,15 @@ class CentroidTracker:
                 input_dets[col]["is_speed_violation"] = True
                 input_dets[col]["category"] = "speed_violation"
                 orig_label = input_dets[col].get("label", "vehicle")
-                input_dets[col]["label"] = f"{orig_label} [EXCESSO {speed_kmh:.0f}km/h]"
+                # label continua sendo a classe (estatísticas); o texto de excesso é só visual
+                input_dets[col]["display_label"] = f"{orig_label} [EXCESSO {speed_kmh:.0f}km/h]"
 
             # ── Verificação de Cruzamento da Linha Angulada ──
             if cat in ("vehicle", "motorcycle", "speed_violation") and obj_id not in self.counted_ids:
                 if _line_segments_intersect(P1, P2, prev_pt, curr_pt):
                     self.counted_ids.add(obj_id)
                     self.unique_vehicle_count += 1
-                    self.last_cross_event_time = now
+                    self.last_cross_event_time = time.time()  # relógio: usado só para o efeito visual
                     input_dets[col]["just_crossed"] = True
                     logger.info(f"[RADAR] 🚗 Veículo #{obj_id} a {speed_kmh}km/h cruzou o gatilho! Total único: {self.unique_vehicle_count}")
 
@@ -321,7 +384,7 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, line_color, 1, cv2.LINE_AA)
 
     # Categorias de infração → destaque vermelho
-    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet"}
+    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet", "wrong_way_violation"}
 
     COLOR_MAP = {
         "vehicle":          (255, 140,   0),   # laranja
@@ -340,7 +403,7 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
     VIOLATION_BG_COLOR  = (0,  20, 180) if pulse else (0, 140, 200)
 
     for det in detections:
-        label    = det.get("label", "?")
+        label    = det.get("display_label") or det.get("label", "?")
         category = det.get("category", "other")
         conf     = det.get("confidence", 0.0)
         bbox     = det.get("bbox", [0, 0, 1, 1])
@@ -459,6 +522,89 @@ def _synthetic_detect(frame: np.ndarray) -> list[dict]:
     return dets
 
 
+def _ensure_tls_ca_bundle() -> None:
+    """Garante que o OpenSSL embutido do OpenCV encontre os certificados CA para streams HTTPS."""
+    import os
+    if os.environ.get("SSL_CERT_FILE"):
+        return
+    for candidate in (
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+    ):
+        if os.path.isfile(candidate):
+            os.environ["SSL_CERT_FILE"] = candidate
+            return
+    try:
+        import certifi
+        ca_path = certifi.where()
+        if os.path.isfile(ca_path):
+            os.environ["SSL_CERT_FILE"] = ca_path
+    except Exception:
+        pass
+
+
+def _direction_counts(crossing: LineCrossingDetector) -> dict:
+    counts: dict = {}
+    for ev in crossing.events:
+        counts[ev.direction] = counts.get(ev.direction, 0) + 1
+    return counts
+
+
+def _wrong_way(direction: str, allowed: Optional[str], crossing: Optional[LineCrossingDetector]) -> bool:
+    """Contramão: há sentido permitido, ele vale para esta linha e o cruzamento foi no oposto."""
+    if not allowed or crossing is None:
+        return False
+    labels = crossing.lines[0].direction_labels
+    return allowed in labels and direction in labels and direction != allowed
+
+
+def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDetector], cam_stable: bool,
+                              detections: Optional[list] = None, wrong_way_ids: Optional[set] = None,
+                              allowed: Optional[str] = None, wrong_way_count: int = 0) -> None:
+    """Rodapé do frame (contagem por sentido / câmera em movimento) e destaque da contramão."""
+    if crossing is None:
+        return
+    h, w = img.shape[:2]
+    for d in detections or ():
+        if wrong_way_ids and d.get("track_id") in wrong_way_ids and d.get("bbox"):
+            x1, y1, x2, y2 = d["bbox"]
+            p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
+            cv2.rectangle(img, p1, p2, (0, 0, 255), 3)
+            lx = max(0, p2[0] - 150)        # selo no canto direito (o rótulo da classe fica à esquerda)
+            cv2.rectangle(img, (lx, max(0, p1[1] - 22)), (p2[0], p1[1]), (0, 0, 255), -1)
+            cv2.putText(img, f"CONTRAMAO #{d.get('track_id')}", (lx + 4, max(14, p1[1] - 6)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+    labels = crossing.lines[0].direction_labels
+    rule = allowed if allowed in labels else None
+    if cam_stable:
+        counts = _direction_counts(crossing)
+        text = "SENTIDO  " + "  |  ".join(f"{lbl}: {counts.get(lbl, 0)}" for lbl in labels)
+        if rule:
+            text += f"  |  permitido: {rule}  |  CONTRAMAO: {wrong_way_count}"
+        color = (80, 80, 255) if (rule and wrong_way_count) else (255, 255, 255)
+    else:
+        text = "CAMERA EM MOVIMENTO - eventos de sentido pausados"
+        color = (80, 180, 255)
+    cv2.rectangle(img, (0, h - 28), (w, h), (30, 30, 30), -1)
+    cv2.putText(img, text, (8, h - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 1, cv2.LINE_AA)
+
+
+def _make_helmet_checker() -> Optional[LiveHelmetChecker]:
+    """Verificador de capacete do Live (None se desativado ou sem helmet.onnx)."""
+    if not settings.LIVE_HELMET:
+        return None
+    checker = LiveHelmetChecker()
+    return checker if checker.enabled else None
+
+
+def _make_seatbelt_checker() -> Optional[LiveSeatbeltChecker]:
+    """Verificador de cinto do Live (None se desativado ou sem seatbelt.onnx)."""
+    if not settings.LIVE_SEATBELT:
+        return None
+    checker = LiveSeatbeltChecker()
+    return checker if checker.enabled else None
+
+
 def _live_processing_loop(url: str, camera_id: str):
     """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais."""
     global _live_state
@@ -466,43 +612,97 @@ def _live_processing_loop(url: str, camera_id: str):
     detector = _get_detector()
     tracker = CentroidTracker(max_disappeared=15, max_distance=90)
     is_synthetic = (url == "synthetic")
+    is_file = url.startswith("file:")
+    video_fps = 0.0
+    # Eventos de circulação com sentido. Com câmera em movimento (celular na mão) os
+    # eventos ficam pausados: a linha estática não acompanha a cena.
+    motion_guard = CameraMotionGuard()
+    crossing: Optional[LineCrossingDetector] = None
+    crossing_key = None
+    wrong_way_ids: set = set()       # track_ids que cruzaram na contramão (destacados no vídeo)
+    helmet = _make_helmet_checker()
+    seatbelt = _make_seatbelt_checker()
+    with _state_lock:
+        _live_state["helmet_enabled"] = helmet is not None
+        _live_state["seatbelt_enabled"] = seatbelt is not None
+    wall_start = time.time()
 
     cap = None
     if not is_synthetic:
-        actual_url = url
+        actual_url = url[len("file:"):] if is_file else url
         if url.startswith("youtube:"):
+            import shutil
             import subprocess
+            import sys
+
             video_id = url.split("youtube:")[1]
+            watch_url = f"https://www.youtube.com/watch?v={video_id}"
             try:
-                logger.info(f"[LIVE] Resolvendo URL do YouTube (ID {video_id}) via yt-dlp...")
-                import sys
-                venv_python = sys.executable
-                # Try Firefox first, then Chrome as fallback
-                for browser in ("firefox", "chrome"):
-                    yt_dlp_cmd = [
-                        venv_python, "-m", "yt_dlp",
-                        "--js-runtimes", "node",
-                        "--cookies-from-browser", browser,
-                        "-g", f"https://www.youtube.com/watch?v={video_id}"
-                    ]
+                logger.info("[LIVE] Resolvendo URL do YouTube (ID %s) via yt-dlp...", video_id)
+                yt_dlp_base = None
+                try:
+                    import yt_dlp  # noqa: F401
+                    yt_dlp_base = [sys.executable, "-m", "yt_dlp"]
+                except Exception:
+                    yt_dlp_bin = shutil.which("yt-dlp")
+                    if yt_dlp_bin:
+                        yt_dlp_base = [yt_dlp_bin]
+
+                if not yt_dlp_base:
+                    raise RuntimeError(
+                        "yt-dlp não está instalado. Instale com: pip install yt-dlp"
+                    )
+
+                # Live YouTube streams são HLS (m3u8); evite filtros "best" (pre-merged) e protocol^=http.
+                fmt_candidates = [
+                    "bestvideo[height<=720][protocol*=m3u8]/bestvideo[height<=720]/best[height<=720]/best",
+                    "bestvideo[protocol*=m3u8]/bestvideo/best",
+                ]
+                attempts = []
+                for fmt in fmt_candidates:
+                    attempts.append(yt_dlp_base + ["-g", "-f", fmt, watch_url])
+                    attempts.append(yt_dlp_base + ["--js-runtimes", "node", "-g", "-f", fmt, watch_url])
+                # fallback sem seletor de formato (yt-dlp escolhe; pode retornar video+audio)
+                attempts.append(yt_dlp_base + ["-g", watch_url])
+                for browser in ("firefox", "chrome", "chromium"):
+                    attempts.append(
+                        yt_dlp_base
+                        + ["--cookies-from-browser", browser, "-g", watch_url]
+                    )
+
+                last_err = None
+                actual_url = None
+                for cmd in attempts:
                     try:
-                        output = subprocess.check_output(yt_dlp_cmd, text=True, stderr=subprocess.PIPE)
-                        actual_url = next((line for line in output.split("\n") if line.startswith("http")), None)
-                        if actual_url:
-                            logger.info(f"[LIVE] YouTube URL resolvida usando cookies do {browser}")
-                            break
-                    except subprocess.CalledProcessError:
+                        output = subprocess.check_output(cmd, text=True, stderr=subprocess.PIPE, timeout=45)
+                        # yt-dlp -g pode retornar múltiplas URLs (video+audio). OpenCV precisa de 1 URL.
+                        urls = [line.strip() for line in output.splitlines() if line.strip().startswith("http")]
+                        if not urls:
+                            continue
+                        # Prefere manifest HLS (live) ou URL única.
+                        candidate = next((u for u in urls if ".m3u8" in u), urls[0])
+                        if len(urls) > 1 and ".m3u8" not in candidate:
+                            # video+audio separados não funcionam bem com cv2.VideoCapture; tenta próximo comando
+                            last_err = RuntimeError(f"yt-dlp retornou {len(urls)} URLs separadas (video+audio)")
+                            continue
+                        actual_url = candidate
+                        break
+                    except Exception as cmd_err:
+                        last_err = cmd_err
                         continue
-                else:
-                    raise ValueError("Falha ao extrair URL do YouTube com todos os navegadores")
+
                 if not actual_url:
-                    raise ValueError("Nenhuma URL extraída do yt-dlp")
+                    raise ValueError(f"Nenhuma URL extraída do yt-dlp: {last_err}")
+
             except Exception as e:
-                logger.error(f"[LIVE] Erro ao extrair link do YouTube: {e}")
+                logger.error("[LIVE] Erro ao extrair link do YouTube: %s", e)
                 with _state_lock:
-                    _live_state["error"] = f"Falha ao carregar YouTube ID {video_id}"
+                    _live_state["error"] = f"Falha ao carregar YouTube ID {video_id}: {e}"
                     _live_state["running"] = False
                 return
+
+        if isinstance(actual_url, str) and actual_url.startswith("https://"):
+            _ensure_tls_ca_bundle()
 
         cap = cv2.VideoCapture(actual_url)
         if not cap.isOpened():
@@ -510,6 +710,12 @@ def _live_processing_loop(url: str, camera_id: str):
                 _live_state["error"] = f"Não foi possível abrir câmera: {url}"
                 _live_state["running"] = False
             return
+        if is_file:
+            video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+            with _state_lock:
+                _live_state["video_total_frames"] = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+            logger.info("[LIVE] Vídeo gravado: %s (%.2f fps, %d frames)",
+                        actual_url, video_fps, _live_state["video_total_frames"])
 
     frame_idx = 0
     fps_counter = 0
@@ -520,167 +726,275 @@ def _live_processing_loop(url: str, camera_id: str):
 
     logger.info("[LIVE] Loop iniciado com Linha de Contagem: camera=%s url=%s", camera_id, url[:40])
 
-    while True:
-        with _state_lock:
-            if not _live_state["running"]:
-                break
-
-        try:
-            if is_synthetic:
-                frame = _make_synthetic_frame(frame_idx)
-                time.sleep(0.033)  # ~30 FPS sintético
-            else:
-                ret, frame = cap.read()
-                if not ret:
-                    time.sleep(0.1)
-                    continue
-                # Redimensiona mantendo proporção apenas se a imagem for maior que 1280px
-                h_orig, w_orig = frame.shape[:2]
-                if w_orig > 1280:
-                    new_h = int(h_orig * (1280 / w_orig))
-                    frame = cv2.resize(frame, (1280, new_h))
-
-                # ── Detecta frames duplicados (comum em YouTube HLS) ─────────────
-                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                if prev_frame_gray is not None:
-                    diff = cv2.absdiff(gray, prev_frame_gray)
-                    mean_diff = np.mean(diff)
-                    # YouTube HLS: frames "congelados" têm ruído ~0.7-0.8
-                    # Movimento real gera mean_diff > 5.0
-                    if mean_diff < 2.0:
-                        continue  # Pula frame duplicado/ruído
-                prev_frame_gray = gray.copy()
-
-            frame_idx += 1
-            fps_counter += 1
-
-            # Inferência
-            if detector is not None:
-                try:
-                    detections = detector.detect(frame)
-                except Exception:
-                    detections = _synthetic_detect(frame) if is_synthetic else []
-            else:
-                detections = _synthetic_detect(frame)
-
+    try:
+        while True:
             with _state_lock:
-                current_line_coords = list(_live_state.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
-                max_spd = float(_live_state.get("max_speed", 60.0))
-                dst_m = float(_live_state.get("dist_meters", 60.0))
+                if not _live_state["running"]:
+                    break
 
-            # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
-            detections = tracker.update(
-                detections, frame.shape[1], frame.shape[0], current_line_coords,
-                max_speed=max_spd, dist_meters=dst_m
-            )
+            try:
+                if is_synthetic:
+                    frame = _make_synthetic_frame(frame_idx)
+                    time.sleep(0.033)  # ~30 FPS sintético
+                else:
+                    ret, frame = cap.read()
+                    if not ret:
+                        if is_file:
+                            logger.info("[LIVE] Fim do vídeo gravado (%d frames).", frame_idx)
+                            with _state_lock:
+                                _live_state["finished"] = True
+                                _live_state["running"] = False
+                            break
+                        time.sleep(0.1)
+                        continue
+                    # Redimensiona mantendo proporção apenas se a imagem for maior que 1280px
+                    h_orig, w_orig = frame.shape[:2]
+                    if w_orig > 1280:
+                        new_h = int(h_orig * (1280 / w_orig))
+                        frame = cv2.resize(frame, (1280, new_h))
 
-            # Anotações visuais (desenha bounding boxes + velocidade km/h + IDs + Linha de Contagem Virtuais)
-            annotated = _draw_detections(frame.copy(), detections, tracker=tracker, line_coords=current_line_coords)
+                    # ── Detecta frames duplicados (comum em YouTube HLS) ─────────────
+                    # Não se aplica a vídeo gravado: lá todo frame é real.
+                    gray = None if is_file else cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    if gray is not None and prev_frame_gray is not None:
+                        diff = cv2.absdiff(gray, prev_frame_gray)
+                        mean_diff = np.mean(diff)
+                        # YouTube HLS: frames "congelados" têm ruído ~0.7-0.8
+                        # Movimento real gera mean_diff > 5.0
+                        if mean_diff < 2.0:
+                            continue  # Pula frame duplicado/ruído
+                    if gray is not None:
+                        prev_frame_gray = gray.copy()
 
-            # ── Salva no banco de dados ──────────────────────────────────────
-            # Infrações      → salva sempre
-            # Cruzamento     → salva sempre
-            # Veículo/moto/pedestre → salva 1x a cada SAVE_COOLDOWN_S por track_id
-            SAVE_COOLDOWN_S = 3.0
-            SAVE_CATEGORIES = {"vehicle", "car", "bus", "truck", "motorcycle",
-                               "person", "bicycle", "speed_violation",
-                               "helmet_violation", "no_helmet"}
+                frame_idx += 1
+                # Relógio do frame: tempo do vídeo para arquivo gravado, relógio real nos demais.
+                frame_time = (frame_idx / video_fps) if is_file else time.time()
+                if is_file and settings.VIDEO_REALTIME:
+                    ahead = frame_time - (time.time() - wall_start)
+                    if ahead > 0:
+                        time.sleep(ahead)
+                fps_counter += 1
 
-            now_save = time.time()
-            to_save = []
-            for d in detections:
-                cat = d.get("category", "other")
-                if cat not in SAVE_CATEGORIES:
-                    continue
-
-                tid = d.get("track_id")
-                key = tid if tid is not None else d.get("label", "det")
-
-                is_critical = (
-                    d.get("is_speed_violation")
-                    or d.get("just_crossed")
-                    or cat in {"speed_violation", "helmet_violation", "no_helmet"}
-                )
-
-                if is_critical:
-                    to_save.append(d)
-                    _last_saved_time[key] = now_save
-                elif now_save - _last_saved_time.get(key, 0) >= SAVE_COOLDOWN_S:
-                    to_save.append(d)
-                    _last_saved_time[key] = now_save
-
-            if to_save:
-                try:
-                    fid = generate_frame_id()
-                    saved_path = save_frame(annotated, fid)
-
-                    db = SessionLocal()
+                # Inferência
+                detector_ready = detector is not None and getattr(detector, "session", None) is not None
+                if detector_ready:
                     try:
-                        for d in to_save:
-                            db.add(
-                                DetectionModel(
-                                    id=str(_uuid.uuid4()),
-                                    label=d.get("label", "unknown"),
-                                    category=d.get("category"),
-                                    confidence=d.get("confidence", 0.0),
-                                    bbox=d.get("bbox", []),
-                                    camera_id=camera_id,
-                                    source_model="radar-virtual",
-                                    frame_path=saved_path,
-                                    track_id=str(d.get("track_id", "")),
-                                    speed_kmh=d.get("speed_kmh", 0.0),
+                        detections = detector.detect(frame)
+                    except Exception:
+                        logger.exception("[LIVE] Falha na inferência; usando fallback")
+                        detections = _synthetic_detect(frame) if is_synthetic else []
+                else:
+                    if is_synthetic:
+                        detections = _synthetic_detect(frame)
+                    else:
+                        detections = []
+                        with _state_lock:
+                            if not _live_state.get("error"):
+                                _live_state["error"] = (
+                                    "Modelo COCO não encontrado (models_local/yolov8n.onnx). "
+                                    "Detecção desativada para câmera real; use Demo Sintética ou instale os modelos."
                                 )
-                            )
-                        db.commit()
-                        logger.debug(f"[LIVE] Salvou {len(to_save)} detecção(ões) no DB (frame {fid})")
-                    finally:
-                        db.close()
-                except Exception as ex_db:
-                    import traceback
-                    logger.error(f"[LIVE] Erro ao salvar no DB: {ex_db}\n{traceback.format_exc()}")
+                            _live_state["running"] = False
+                        break
 
-            # Codifica como JPEG base64
-            ret2, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
-            if not ret2:
-                continue
-            b64 = base64.b64encode(buf).decode("ascii")
+                with _state_lock:
+                    current_line_coords = list(_live_state.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
+                    max_spd = float(_live_state.get("max_speed", 60.0))
+                    allowed_dir = _live_state.get("allowed_direction")
+                    dst_m = float(_live_state.get("dist_meters", 60.0))
 
-            # Atualiza FPS a cada segundo
-            now = time.time()
-            elapsed = now - fps_start
-            if elapsed >= 1.0:
-                fps_val = fps_counter / elapsed
-                fps_counter = 0
-                fps_start = now
-            else:
-                fps_val = _live_state.get("fps", 0.0)
+                # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
+                detections = tracker.update(
+                    detections, frame.shape[1], frame.shape[0], current_line_coords,
+                    max_speed=max_spd, dist_meters=dst_m, now=frame_time
+                )
+                if is_file:
+                    # Vídeo gravado (celular): o movimento da câmera contamina a velocidade,
+                    # então não exibimos km/h nem marcamos excesso. Contagem e detecção seguem.
+                    for d in detections:
+                        d["speed_kmh"] = 0.0
+                        d.pop("is_speed_violation", None)
+                        d.pop("display_label", None)
+                        if d.get("category") == "speed_violation":
+                            d["category"] = "vehicle"
 
-            with _state_lock:
-                _live_state["frames_processed"] = frame_idx
-                _live_state["total_detections_live"] += len(detections)
-                _live_state["vehicle_count_live"] = tracker.unique_vehicle_count
-                _live_state["fps"] = round(fps_val, 1)
-                _live_state["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
-                _live_state["last_frame_b64"] = b64
-                _live_state["last_detections"] = [
-                    {
-                        "label": f"{d.get('label', '?')} #{d.get('track_id', '')}",
-                        "category": d.get("category", "other"),
-                        "confidence": round(d.get("confidence", 0.0) * 100),
-                        "track_id": d.get("track_id"),
-                        "speed_kmh": d.get("speed_kmh", 0.0),
-                        "is_speed_violation": d.get("is_speed_violation", False),
-                    }
-                    for d in detections
-                ]
+                # ── Eventos de circulação com sentido na linha virtual ───────────
+                fh, fw = frame.shape[:2]
+                key_line = (tuple(current_line_coords), fw, fh)
+                if key_line != crossing_key:
+                    crossing_key = key_line
+                    try:
+                        ln = VirtualLine.from_normalized("linha", current_line_coords, fw, fh)
+                        ln = VirtualLine(ln.name, ln.p1, ln.p2, image_direction_labels(ln.p1, ln.p2))
+                        crossing = LineCrossingDetector([ln], classes=LINE_EVENT_CLASSES)
+                    except ValueError:
+                        crossing = None            # linha degenerada (P1 = P2)
+                cam_stable = motion_guard.is_stable(frame, [d["bbox"] for d in detections if d.get("bbox")])
+                new_line_events = []
+                if crossing is not None:
+                    if cam_stable:
+                        new_line_events = crossing.update(detections, fw, fh, frame_idx, frame_time if is_file else frame_time - wall_start)
+                    else:
+                        crossing.reset_positions()
+                new_event_dicts, wrong_way_dets = [], []
+                for ev in new_line_events:
+                    evd = ev.as_dict()
+                    evd["infracao"] = _wrong_way(ev.direction, allowed_dir, crossing)
+                    evd["sentido_permitido"] = allowed_dir if evd["infracao"] else None
+                    new_event_dicts.append(evd)
+                    if evd["infracao"]:
+                        wrong_way_ids.add(ev.track_id)
+                        det_ev = next((d for d in detections if d.get("track_id") == ev.track_id), None)
+                        if det_ev is not None:
+                            wrong_way_dets.append({**det_ev, "label": ev.label, "category": "wrong_way_violation",
+                                                   "source_model": "line-wrong-way"})
+                with _state_lock:
+                    wrong_way_total = _live_state.get("wrong_way_count", 0) + sum(e["infracao"] for e in new_event_dicts)
 
-        except Exception as e:
-            logger.error("[LIVE] Erro no loop: %s", e)
-            time.sleep(0.5)
+                # ── Capacete: motos rastreadas avaliadas pelo helmet.onnx ─────────
+                helmet_dets = []
+                if helmet is not None:
+                    for d in helmet.update(frame, detections, frame_idx):
+                        helmet_dets.append({**d, "label": "BikesNoHelmets", "category": "helmet_violation",
+                                            "source_model": "helmet-live"})
+                if seatbelt is not None:
+                    for d in seatbelt.update(frame, detections, frame_idx):
+                        helmet_dets.append({**d, "label": "person_without_seatbelt", "category": "seatbelt_violation",
+                                            "source_model": "seatbelt-live"})
 
-    if cap is not None:
-        cap.release()
-    logger.info("[LIVE] Loop encerrado: camera=%s", camera_id)
+                # Anotações visuais (desenha bounding boxes + velocidade km/h + IDs + Linha de Contagem Virtuais)
+                annotated = _draw_detections(frame.copy(), detections, tracker=tracker, line_coords=current_line_coords)
+                _draw_line_events_overlay(annotated, crossing, cam_stable, detections, wrong_way_ids,
+                                          allowed_dir, wrong_way_total)
+                if helmet is not None:
+                    helmet.draw(annotated, detections)
+                if seatbelt is not None:
+                    seatbelt.draw(annotated, detections)
+
+                # ── Salva no banco de dados ──────────────────────────────────────
+                SAVE_COOLDOWN_S = 3.0
+                SAVE_CATEGORIES = {"vehicle", "car", "bus", "truck", "motorcycle",
+                                   "person", "bicycle", "speed_violation",
+                                   "helmet_violation", "no_helmet"}
+
+                now_save = frame_time
+                to_save = []
+                for d in detections:
+                    cat = d.get("category", "other")
+                    if cat not in SAVE_CATEGORIES:
+                        continue
+
+                    tid = d.get("track_id")
+                    key = tid if tid is not None else d.get("label", "det")
+
+                    is_critical = (
+                        d.get("is_speed_violation")
+                        or d.get("just_crossed")
+                        or cat in {"speed_violation", "helmet_violation", "no_helmet"}
+                    )
+
+                    if is_critical:
+                        to_save.append(d)
+                        _last_saved_time[key] = now_save
+                    elif now_save - _last_saved_time.get(key, 0) >= SAVE_COOLDOWN_S:
+                        to_save.append(d)
+                        _last_saved_time[key] = now_save
+
+                # Contramão: um registro por infração, com o snapshot do frame do cruzamento
+                to_save.extend(wrong_way_dets)
+                # Sem capacete: um registro por moto, com o snapshot do frame da decisão
+                to_save.extend(helmet_dets)
+
+                if to_save:
+                    try:
+                        fid = generate_frame_id()
+                        saved_path = save_frame(annotated, fid)
+                        save_original(frame, saved_path)   # imagem limpa p/ conjuntos de teste
+
+                        db = SessionLocal()
+                        try:
+                            for d in to_save:
+                                db.add(
+                                    DetectionModel(
+                                        id=str(_uuid.uuid4()),
+                                        label=d.get("label", "unknown"),
+                                        category=d.get("category"),
+                                        confidence=d.get("confidence", 0.0),
+                                        bbox=d.get("bbox", []),
+                                        camera_id=camera_id,
+                                        # "radar-crossing" marca o registro da travessia da linha:
+                                        # /api/stats conta veículos por ele (= contador do Live)
+                                        source_model=d.get("source_model") or ("radar-crossing" if d.get("just_crossed") else "radar-virtual"),
+                                        frame_path=saved_path,
+                                        track_id=str(d.get("track_id", "")),
+                                        speed_kmh=d.get("speed_kmh", 0.0),
+                                    )
+                                )
+                            db.commit()
+                            logger.debug(f"[LIVE] Salvou {len(to_save)} detecção(ões) no DB (frame {fid})")
+                        finally:
+                            db.close()
+                    except Exception as ex_db:
+                        import traceback
+                        logger.error(f"[LIVE] Erro ao salvar no DB: {ex_db}\n{traceback.format_exc()}")
+
+                # Codifica como JPEG base64
+                ret2, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+                if not ret2:
+                    continue
+                b64 = base64.b64encode(buf).decode("ascii")
+
+                # Atualiza FPS a cada segundo
+                now = time.time()
+                elapsed = now - fps_start
+                if elapsed >= 1.0:
+                    fps_val = fps_counter / elapsed
+                    fps_counter = 0
+                    fps_start = now
+                else:
+                    fps_val = _live_state.get("fps", 0.0)
+
+                with _state_lock:
+                    _live_state["frames_processed"] = frame_idx
+                    _live_state["total_detections_live"] += len(detections)
+                    _live_state["vehicle_count_live"] = tracker.unique_vehicle_count
+                    if new_event_dicts:
+                        _live_state["line_events"] = (_live_state["line_events"] + new_event_dicts)[-LINE_EVENTS_MAX:]
+                    _live_state["wrong_way_count"] = wrong_way_total
+                    if helmet is not None:
+                        _live_state["helmet_counts"] = helmet.counts()
+                    if seatbelt is not None:
+                        _live_state["seatbelt_counts"] = seatbelt.counts()
+                    if crossing is not None:
+                        _live_state["line_direction_counts"] = _direction_counts(crossing)
+                    _live_state["camera_stable"] = cam_stable
+                    _live_state["camera_unstable_ratio"] = round(motion_guard.unstable_ratio, 3)
+                    _live_state["fps"] = round(fps_val, 1)
+                    _live_state["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
+                    _live_state["last_frame_b64"] = b64
+                    _live_state["last_detections"] = [
+                        {
+                            "label": f"{d.get('display_label') or d.get('label', '?')} #{d.get('track_id', '')}",
+                            "category": d.get("category", "other"),
+                            "confidence": round(d.get("confidence", 0.0) * 100),
+                            "track_id": d.get("track_id"),
+                            "speed_kmh": d.get("speed_kmh", 0.0),
+                            "is_speed_violation": d.get("is_speed_violation", False),
+                        }
+                        for d in detections
+                    ]
+
+            except Exception as e:
+                logger.error("[LIVE] Erro no loop: %s", e)
+                time.sleep(0.5)
+    finally:
+        if cap is not None:
+            cap.release()
+        with _state_lock:
+            # Garante que o estado não fique preso como "running" se a thread morrer.
+            if _live_state.get("camera_id") == camera_id:
+                _live_state["running"] = False
+        logger.info("[LIVE] Loop encerrado: camera=%s", camera_id)
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -690,7 +1004,8 @@ def list_cameras():
     """Retorna as câmeras pré-configuradas disponíveis."""
     return {"cameras": [
         {"id": k, "label": v["label"], "description": v["description"]}
-        for k, v in PUBLIC_CAMERAS.items()
+        for k, v in _available_cameras().items()
+        if settings.ALLOW_SYNTHETIC_DEMO or v["url"] != "synthetic"
     ]}
 
 
@@ -699,11 +1014,22 @@ def start_live(camera_id: str = "demo_synthetic"):
     """Inicia o processamento ao vivo de uma câmera."""
     global _live_state
 
+    cameras = _available_cameras()
+    cam_cfg = cameras.get(camera_id)
+    if cam_cfg and cam_cfg["url"] == "synthetic" and not settings.ALLOW_SYNTHETIC_DEMO:
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Fonte sintética desabilitada (ALLOW_SYNTHETIC_DEMO=false)."},
+        )
+
     with _state_lock:
         if _live_state["running"]:
-            return JSONResponse(status_code=409, content={"detail": "Câmera já está em processamento. Pare primeiro."})
+            current = _live_state.get("camera_id")
+            if current == camera_id:
+                return {"status": "already_running", "camera_id": camera_id, "label": _live_state.get("camera_label")}
+            return JSONResponse(status_code=409, content={"detail": f"Câmera '{current}' já está em processamento. Pare primeiro."})
 
-        cam = PUBLIC_CAMERAS.get(camera_id)
+        cam = cam_cfg
         if not cam:
             return JSONResponse(status_code=404, content={"detail": f"Câmera '{camera_id}' não encontrada."})
 
@@ -721,6 +1047,15 @@ def start_live(camera_id: str = "demo_synthetic"):
             "last_frame_b64": None,
             "last_detections": [],
             "error": None,
+            "finished": False,
+            "video_total_frames": 0,
+            "line_events": [],
+            "line_direction_counts": {},
+            "camera_stable": True,
+            "camera_unstable_ratio": 0.0,
+            "wrong_way_count": 0,          # allowed_direction é mantido entre sessões
+            "helmet_counts": {},
+            "seatbelt_counts": {},
         })
 
     t = threading.Thread(
@@ -796,7 +1131,68 @@ def live_status():
             "fps": s["fps"],
             "uptime_seconds": uptime,
             "error": s["error"],
+            "finished": s.get("finished", False),
+            "video_total_frames": s.get("video_total_frames", 0),
+            "line_direction_counts": dict(s.get("line_direction_counts", {})),
+            "line_events_total": len(s.get("line_events", [])),
+            "camera_stable": s.get("camera_stable", True),
+            "camera_unstable_ratio": s.get("camera_unstable_ratio", 0.0),
+            "allowed_direction": s.get("allowed_direction"),
+            "wrong_way_count": s.get("wrong_way_count", 0),
+            "helmet_enabled": s.get("helmet_enabled", False),
+            "helmet_counts": dict(s.get("helmet_counts", {})),
+            "seatbelt_enabled": s.get("seatbelt_enabled", False),
+            "seatbelt_counts": dict(s.get("seatbelt_counts", {})),
         }
+
+
+@router.post("/direction")
+def update_direction_config(req: DirectionConfigRequest):
+    """Define o sentido permitido na linha; cruzamentos no sentido oposto viram infração (contramão)."""
+    allowed = (req.allowed or "").strip() or None
+    if allowed is not None and allowed not in DIRECTION_CHOICES:
+        return JSONResponse(status_code=422, content={
+            "detail": f"Sentido inválido: '{allowed}'. Use um de {list(DIRECTION_CHOICES)} ou vazio."})
+    with _state_lock:
+        _live_state["allowed_direction"] = allowed
+    logger.info("[LIVE] Sentido permitido: %s", allowed or "(sem regra)")
+    return {"status": "updated", "allowed_direction": allowed}
+
+
+@router.get("/line-events")
+def live_line_events(format: str = "json"):
+    """Eventos de circulação (linha virtual, com sentido) da sessão Live atual ou da última.
+
+    Não indicam infração. format=csv devolve um CSV para a planilha de validação.
+    """
+    with _state_lock:
+        events = list(_live_state.get("line_events", []))
+        camera_id = _live_state.get("camera_id")
+        counts = dict(_live_state.get("line_direction_counts", {}))
+        unstable = _live_state.get("camera_unstable_ratio", 0.0)
+        allowed = _live_state.get("allowed_direction")
+        wrong_way = _live_state.get("wrong_way_count", 0)
+    if format == "csv":
+        import csv
+        import io
+        from fastapi.responses import Response
+        buf = io.StringIO()
+        wr = csv.DictWriter(buf, fieldnames=["camera_id", "linha", "track_id", "classe", "sentido", "frame", "tempo_s",
+                                             "infracao", "sentido_permitido"], extrasaction="ignore")
+        wr.writeheader()
+        for ev in events:
+            wr.writerow({"camera_id": camera_id, **ev,
+                         "infracao": "contramao" if ev.get("infracao") else "",
+                         "sentido_permitido": ev.get("sentido_permitido") or ""})
+        name = "eventos_linha_" + "".join(c if c.isalnum() else "_" for c in (camera_id or "live")) + ".csv"
+        return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return {"camera_id": camera_id, "events": events, "counts": counts,
+            "camera_unstable_ratio": unstable,
+            "allowed_direction": allowed, "wrong_way_count": wrong_way,
+            "observacao": ("Infração = cruzamento no sentido oposto ao permitido (contramão), "
+                           "válido só com câmera parada e sentido configurado corretamente."
+                           if allowed else "Sem sentido permitido definido: eventos de circulação, sem infração.")}
 
 
 @router.get("/stream")
@@ -821,10 +1217,36 @@ async def live_stream():
                 total_dets = _live_state["total_detections_live"]
                 v_count = _live_state.get("vehicle_count_live", 0)
                 res = _live_state.get("resolution", "640x480")
+                dir_counts = dict(_live_state.get("line_direction_counts", {}))
+                cam_stable = _live_state.get("camera_stable", True)
+                unstable_ratio = _live_state.get("camera_unstable_ratio", 0.0)
+                recent_line_events = _live_state.get("line_events", [])[-5:]
+                allowed_dir = _live_state.get("allowed_direction")
+                wrong_way = _live_state.get("wrong_way_count", 0)
+                helmet_enabled = _live_state.get("helmet_enabled", False)
+                helmet_counts = dict(_live_state.get("helmet_counts", {}))
+                seatbelt_enabled = _live_state.get("seatbelt_enabled", False)
+                seatbelt_counts = dict(_live_state.get("seatbelt_counts", {}))
 
-            if not running and b64 is None:
-                # Envia evento de parada e encerra o stream
-                yield "event: stopped\ndata: {}\n\n"
+            if not running:
+                # Encerra o SSE quando o processamento for parado ou morrer.
+                import json
+                with _state_lock:
+                    payload = {
+                        "error": _live_state.get("error"),
+                        "finished": _live_state.get("finished", False),
+                        "vehicle_count_live": _live_state.get("vehicle_count_live", 0),
+                        "frames_processed": _live_state.get("frames_processed", 0),
+                        "line_direction_counts": dict(_live_state.get("line_direction_counts", {})),
+                        "camera_unstable_ratio": _live_state.get("camera_unstable_ratio", 0.0),
+                        "allowed_direction": _live_state.get("allowed_direction"),
+                        "wrong_way_count": _live_state.get("wrong_way_count", 0),
+                        "helmet_enabled": _live_state.get("helmet_enabled", False),
+                        "helmet_counts": dict(_live_state.get("helmet_counts", {})),
+                        "seatbelt_enabled": _live_state.get("seatbelt_enabled", False),
+                        "seatbelt_counts": dict(_live_state.get("seatbelt_counts", {})),
+                    }
+                yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break
 
             if b64 is None or b64 == last_frame_sent:
@@ -841,6 +1263,16 @@ async def live_stream():
                 "total_detections_live": total_dets,
                 "vehicle_count_live": v_count,
                 "resolution": res,
+                "line_direction_counts": dir_counts,
+                "camera_stable": cam_stable,
+                "camera_unstable_ratio": unstable_ratio,
+                "line_events_recent": recent_line_events,
+                "allowed_direction": allowed_dir,
+                "wrong_way_count": wrong_way,
+                "helmet_enabled": helmet_enabled,
+                "helmet_counts": helmet_counts,
+                "seatbelt_enabled": seatbelt_enabled,
+                "seatbelt_counts": seatbelt_counts,
             })
             yield f"data: {payload}\n\n"
 

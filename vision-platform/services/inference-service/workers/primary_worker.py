@@ -11,8 +11,10 @@ from core.settings import settings
 logger = logging.getLogger(__name__)
 
 
-def _crop_motorcycle_region(frame: np.ndarray, bbox: list, padding: float = 0.3) -> np.ndarray:
-    """Recorta região da moto com padding para análise de capacete."""
+def _crop_region_with_metadata(
+    frame: np.ndarray, bbox: list, padding: float
+) -> tuple[np.ndarray, tuple[int, int, int, int], tuple[int, int]]:
+    """Recorta região com padding e retorna (crop, crop_bbox_px, orig_shape)."""
     h, w = frame.shape[:2]
     x1, y1, x2, y2 = bbox
 
@@ -21,27 +23,43 @@ def _crop_motorcycle_region(frame: np.ndarray, bbox: list, padding: float = 0.3)
     x2_px = int(x2 * w)
     y2_px = int(y2 * h)
 
-    box_w = x2_px - x1_px
-    box_h = y2_px - y1_px
+    box_w = max(0, x2_px - x1_px)
+    box_h = max(0, y2_px - y1_px)
     pad_w = int(box_w * padding)
     pad_h = int(box_h * padding)
 
-    x1_px = max(0, x1_px - pad_w)
-    y1_px = max(0, y1_px - pad_h)
-    x2_px = min(w, x2_px + pad_w)
-    y2_px = min(h, y2_px + pad_h)
+    x1_px = max(0, min(w, x1_px - pad_w))
+    y1_px = max(0, min(h, y1_px - pad_h))
+    x2_px = max(0, min(w, x2_px + pad_w))
+    y2_px = max(0, min(h, y2_px + pad_h))
+
+    if x2_px <= x1_px or y2_px <= y1_px:
+        return frame.copy(), (0, 0, w, h), (h, w)
 
     crop = frame[y1_px:y2_px, x1_px:x2_px].copy()
 
     if crop.shape[0] < 64 or crop.shape[1] < 64:
-        return frame.copy()
+        return frame.copy(), (0, 0, w, h), (h, w)
 
+    return crop, (x1_px, y1_px, x2_px, y2_px), (h, w)
+
+
+def _crop_motorcycle_region(frame: np.ndarray, bbox: list, padding: float = 0.3) -> np.ndarray:
+    """Recorta região da moto com padding para análise de capacete."""
+    crop, _, _ = _crop_region_with_metadata(frame, bbox, padding)
     return crop
 
 
 def _crop_vehicle_region(frame: np.ndarray, bbox: list, padding: float = 0.2) -> np.ndarray:
     """Recorta região do veículo com padding para análise de cinto."""
     return _crop_motorcycle_region(frame, bbox, padding)
+
+
+def _crop_vehicle_region_with_metadata(
+    frame: np.ndarray, bbox: list, padding: float = 0.2
+) -> tuple[np.ndarray, tuple[int, int, int, int], tuple[int, int]]:
+    """Recorta região do veículo com padding e retorna metadados reais do recorte."""
+    return _crop_region_with_metadata(frame, bbox, padding)
 
 
 def _is_in_counting_roi(bbox: list, counting_roi: list) -> bool:
@@ -56,33 +74,60 @@ def _is_in_counting_roi(bbox: list, counting_roi: list) -> bool:
     return rx1 <= cx <= rx2 and ry1 <= cy <= ry2
 
 
-def _adjust_bbox_to_original(crop_bbox: list, crop_origin: tuple, orig_shape: tuple) -> list:
+def _adjust_bbox_to_original(
+    crop_bbox: list,
+    crop_origin: tuple,
+    orig_shape: tuple,
+    crop_shape: tuple | None = None,
+) -> list:
     """
     Converte bbox do crop (normalizado 0-1) para coordenadas do frame original.
     crop_origin: (x_offset, y_offset) em pixels do crop no frame original
     orig_shape: (height, width) do frame original
+    crop_shape: (height, width) em pixels do crop real
     """
     cx1, cy1, cx2, cy2 = crop_bbox
     ox, oy = crop_origin
     oh, ow = orig_shape
+    ch, cw = crop_shape if crop_shape is not None else orig_shape
 
-    # Coordenadas do crop em pixels
-    crop_w = int((cx2 - cx1) * ow)
-    crop_h = int((cy2 - cy1) * oh)
+    if oh <= 0 or ow <= 0 or ch <= 0 or cw <= 0:
+        return [0.0, 0.0, 0.0, 0.0]
 
-    # Converte bbox normalizado do crop para pixels absolutos no crop
-    bx1_crop = int(cx1 * crop_w)
-    by1_crop = int(cy1 * crop_h)
-    bx2_crop = int(cx2 * crop_w)
-    by2_crop = int(cy2 * crop_h)
+    bx1 = (ox + cx1 * cw) / ow
+    by1 = (oy + cy1 * ch) / oh
+    bx2 = (ox + cx2 * cw) / ow
+    by2 = (oy + cy2 * ch) / oh
 
-    # Ajusta para frame original
-    bx1 = (ox + bx1_crop) / ow
-    by1 = (oy + by1_crop) / oh
-    bx2 = (ox + bx2_crop) / ow
-    by2 = (oy + by2_crop) / oh
+    return [
+        max(0.0, min(1.0, float(bx1))),
+        max(0.0, min(1.0, float(by1))),
+        max(0.0, min(1.0, float(bx2))),
+        max(0.0, min(1.0, float(by2))),
+    ]
 
-    return [bx1, by1, bx2, by2]
+
+def _prepare_road_crop(
+    road_detector: RoadDetector,
+    frame: np.ndarray,
+    road_bbox: list,
+    padding: float = 0.05,
+) -> tuple[np.ndarray, tuple[int, int], tuple[int, int]]:
+    """
+    Executa `road_detector.crop_to_road()` e retorna `(road_crop, (ox, oy), (ch, cw))`
+    alinhado exatamente aos deslocamentos e dimensões do recorte produzido.
+    """
+    orig_h, orig_w = frame.shape[:2]
+    road_crop = road_detector.crop_to_road(frame, road_bbox, padding=padding)
+    crop_h, crop_w = road_crop.shape[:2]
+
+    if crop_h == orig_h and crop_w == orig_w:
+        return road_crop, (0, 0), (crop_h, crop_w)
+
+    rx1, ry1, _, _ = road_bbox
+    crop_origin_x = max(0, min(orig_w, int(rx1 * orig_w) - int(orig_w * padding)))
+    crop_origin_y = max(0, min(orig_h, int(ry1 * orig_h) - int(orig_h * padding)))
+    return road_crop, (crop_origin_x, crop_origin_y), (crop_h, crop_w)
 
 
 def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None):
@@ -133,13 +178,9 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
             # ============================================================
             # ETAPA 2: Recorta para região da pista
             # ============================================================
-            road_crop = road_detector.crop_to_road(frame, road_bbox, padding=0.05)
-            crop_h, crop_w = road_crop.shape[:2]
-
-            # Origem do crop no frame original (para ajustar bboxes depois)
-            rx1, ry1, rx2, ry2 = road_bbox
-            crop_origin_x = max(0, int(rx1 * orig_w) - int(orig_w * 0.05))
-            crop_origin_y = max(0, int(ry1 * orig_h) - int(orig_h * 0.05))
+            road_crop, (crop_origin_x, crop_origin_y), (crop_h, crop_w) = _prepare_road_crop(
+                road_detector, frame, road_bbox, padding=0.05
+            )
 
             # ============================================================
             # ETAPA 3: Detecção de veículos na pista
@@ -154,7 +195,8 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
                 orig_bbox = _adjust_bbox_to_original(
                     det["bbox"],
                     (crop_origin_x, crop_origin_y),
-                    (orig_h, orig_w)
+                    (orig_h, orig_w),
+                    crop_shape=(crop_h, crop_w),
                 )
                 det["bbox"] = orig_bbox
                 adjusted_detections.append(det)
@@ -241,7 +283,9 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
                 vehicles.sort(key=lambda d: 0 if d.get("priority") == "high" else 1)
 
                 for veh_det in vehicles:
-                    vehicle_crop = _crop_vehicle_region(frame, veh_det["bbox"])
+                    vehicle_crop, crop_bbox, orig_shape = _crop_vehicle_region_with_metadata(
+                        frame, veh_det["bbox"]
+                    )
 
                     seatbelt_payload = {
                         "frame_id":     frame_id,
@@ -249,6 +293,8 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
                         "timestamp":    time.time(),
                         "camera_id":    settings.CAMERA_ID,
                         "vehicle_bbox": veh_det["bbox"],
+                        "crop_bbox":    crop_bbox,
+                        "orig_shape":   orig_shape,
                         "vehicle_label": veh_det.get("label", "vehicle"),
                         "priority":     veh_det.get("priority", "normal"),
                     }

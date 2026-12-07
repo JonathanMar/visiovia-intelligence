@@ -11,6 +11,9 @@ from infrastructure.database.database import (
 )
 from api.health import router as health_router
 from api.stats import router as stats_router
+from api.model_metrics import router as model_metrics_router
+from api.batch import router as batch_router
+from api.test_sets import router as test_sets_router
 from api.live import router as live_router
 from api.upload import router as upload_router
 from workers.capture_worker import capture_worker
@@ -39,6 +42,16 @@ async def lifespan(application: FastAPI):
     # ── Diretório de frames ──
     os.makedirs(settings.FRAMES_DIR, exist_ok=True)
     logger.info(f"Frames serão salvos em: {settings.FRAMES_DIR}")
+
+    processes: list[mp.Process] = []
+
+    if not settings.ENABLE_BACKGROUND_PIPELINE:
+        logger.warning(
+            "ENABLE_BACKGROUND_PIPELINE=false: modo dashboard-only, "
+            "nenhum worker de captura/inferência será iniciado."
+        )
+        yield
+        return
 
     # ── Filas de comunicação ──
     frame_queue     = mp.Queue(maxsize=settings.MAX_QUEUE_SIZE)
@@ -80,6 +93,9 @@ app = FastAPI(
 
 app.include_router(health_router)
 app.include_router(stats_router)
+app.include_router(model_metrics_router)
+app.include_router(batch_router)
+app.include_router(test_sets_router)
 app.include_router(live_router)
 app.include_router(upload_router)
 
