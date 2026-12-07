@@ -41,10 +41,12 @@ visiovia-intelligence/
 ├── scripts/
 │   └── run-dashboard-dev.sh                # Inicialização em modo dashboard-only (sem workers RTSP)
 ├── tcc_validation_results/                 # Artefatos e relatórios gerados pela suíte de validação
+├── validacao/                              # Planilha de gabarito por vídeo e listas das fotos de teste limpas
+├── models_local/                           # Pesos ONNX (não versionados), exportações da validação e conjuntos de teste
 └── vision-platform/
     ├── services/
     │   ├── inference-service/              # Serviço principal ativo (API, workers, detectores e UI)
-    │   │   ├── api/                        # Rotas FastAPI (health, stats, live, upload)
+    │   │   ├── api/                        # Rotas FastAPI (health, stats, live, upload, batch, model_metrics, test_sets)
     │   │   ├── core/                       # Settings (Pydantic) e configuração de logging
     │   │   ├── infrastructure/             # Banco SQLite, detectores ONNX/PT/COCO/Road, RTSP e storage
     │   │   ├── static/                     # Interface web (Chart.js, ECharts, SSE)
@@ -94,7 +96,10 @@ O [inference-service](file:///home/user01/Documents/codes/visiovia-intelligence/
 
 2. **Pipeline Interativo sob Demanda (`/api/live` e `/api/upload`)**:
    - **Modo Ao Vivo ([api/live.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/api/live.py)):** executa em thread dedicada (`threading.Thread`) sobre fontes de vídeo gravadas (`VIDEOS_DIR`, identificadas como `video:<arquivo>`), fluxos externos (`yt-dlp`) ou câmera sintética (`ALLOW_SYNTHETIC_DEMO`). Aplica `COCODetector`, rastreamento via `CentroidTracker`, radar virtual de velocidade, gravação seletiva no banco (imediata para infrações/travessias com `source_model="radar-crossing"` e cooldown de `3,0 s` para demais detecções) e transmissão de quadros anotados em Base64 via SSE.
-   - **Modo Upload ([api/upload.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/api/upload.py)):** permite submissão assíncrona de imagens (pipeline simples ou completo) e arquivos de vídeo MP4/AVI/MOV/MKV com `frame_skip` configurável.
+   - **Linhas virtuais com sentido de circulação ([domain/line_crossing.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/domain/line_crossing.py)):** cada linha registra no máximo um evento por (linha, `track_id`), com margem de histerese. O sentido da travessia é rotulado na imagem (descendo/subindo ou para a direita/para a esquerda). Quando o operador define o sentido permitido (`/api/live/direction`), a travessia no sentido oposto gera `wrong_way_violation` (`source_model="line-wrong-way"`). O `CameraMotionGuard` mede o fluxo óptico (Lucas-Kanade) apenas no fundo da imagem, fora das caixas, e suspende os eventos quando a câmera (celular na mão) se move.
+   - **Capacete e cinto por objeto rastreado ([helmet_live.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/helmet_live.py)):** `LiveHelmetChecker` (motos) e `LiveSeatbeltChecker` (carros, caminhões e ônibus) analisam o recorte de cada `track_id` a cada `N` quadros e só confirmam a infração após uma votação mínima (`LIVE_HELMET_MIN_VOTES`), registrando uma infração por veículo (`helmet-live`/`seatbelt-live`).
+   - **Modo Upload ([api/upload.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/api/upload.py)):** processa imagens avulsas (COCO e, com `full_pipeline`, capacete e cinto na imagem inteira e nos recortes de motos/veículos via [specialists.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/specialists.py)) e arquivos de vídeo MP4/AVI/MOV/MKV com `frame_skip` configurável.
+   - **Processamento em lote ([api/batch.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/api/batch.py)):** processa uma pasta inteira (selecionada no navegador ou por caminho no servidor) ou os conjuntos de validação/teste dos datasets rotulados, alimentando a fila de validação com a câmera `lote:<nome>`. Útil para infrações raras nos vídeos de campo.
 
 ---
 
@@ -106,8 +111,8 @@ Parâmetros padrão definidos em [core/settings.py](file:///home/user01/Document
 |---|---|---|---|---|---|
 | Detecção Primária | [coco_detector.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/coco_detector.py) (`COCODetector`) | `yolov8n.onnx` | `[1, 3, 640, 640]` (letterbox, pad `114`) | `[1, 84, 8400]` — 8 classes monitoradas (`0: person`, `1: bicycle`, `2: car`, `3: motorcycle`, `5: bus`, `7: truck`, `9: traffic light`, `11: stop sign`) | Threshold por classe (`0.40` pessoa/sinalização, `0.25` veículos) + NMS IoU `0.45` |
 | Segmentação de Pista | [road_detector.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/road_detector.py) (`RoadDetector`) | `road.onnx` (ou fallback morfológico HSV) | `[1, 3, 1024, 1024]` | Máscara binária da pista + `road_bbox` + `counting_line_roi` (`COUNTING_LINE_Y=0.7 ± 0.15`) | Fallback HSV (`S < 50`, `40 < V < 200`, morfologia `15×15`) quando modelo ausente |
-| Capacete | [helmet_worker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/workers/helmet_worker.py) (`ONNXDetector`) | `helmet.onnx` | `[1, 3, 416, 416]` | `0: BikesHelmets` (`motorcycle`), `1: BikesNoHelmets` (`helmet_violation`) | Limiar `CONFIDENCE_THRESHOLD = 0.5` |
-| Cinto de Segurança | [seatbelt_worker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/workers/seatbelt_worker.py) (`ONNXDetector`, `allow_mock=False`) | `seatbelt.onnx` | `[1, 3, 640, 640]` (BGR→RGB, letterbox, pad `114`) | `[1, 6, 8400]` (`xywh` em pixels) — `0: person_without_seatbelt` (`seatbelt_violation`), `1: person_with_seatbelt` (`seatbelt_ok`) | Reversão de letterbox + NMS class-aware IoU `0.45` + remapeamento por `crop_bbox` e `orig_shape` |
+| Capacete | [specialists.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/specialists.py) / [helmet_live.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/helmet_live.py) (`ONNXDetector`) | `helmet.onnx` (YOLO11s) | `[1, 3, 640, 640]` (BGR→RGB, letterbox, pad `114`) | `[1, 6, N]` — `0: BikesHelmets` (`motorcycle`), `1: BikesNoHelmets` (`helmet_violation`) | Limiar `0.40` + NMS agnóstico à classe + remapeamento do recorte para o quadro |
+| Cinto de Segurança | [specialists.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/infrastructure/detectors/specialists.py) / [seatbelt_worker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/workers/seatbelt_worker.py) (`ONNXDetector`, `allow_mock=False`) | `seatbelt.onnx` | `[1, 3, 640, 640]` (BGR→RGB, letterbox, pad `114`) | `[1, 6, 8400]` (`xywh` em pixels) — `0: person_without_seatbelt` (`seatbelt_violation`), `1: person_with_seatbelt` (`seatbelt_ok`) | Reversão de letterbox + NMS class-aware IoU `0.45` + remapeamento por `crop_bbox` e `orig_shape` |
 
 ---
 
@@ -158,7 +163,11 @@ As detecções são armazenadas na tabela `detections` (`id`, `timestamp`, `labe
 | Métricas | `GET` | `/api/violations/speeders` | Top `N` registros ordenados por `speed_kmh` decrescente |
 | Detecções | `GET` | `/api/detections` | Lista paginada/filtrada por `category` e `camera_id` |
 | Detecções | `POST` | `/api/detections/{detection_id}/feedback` | Registra validação humana (`is_correct: bool`) |
+| Detecções | `GET` | `/api/detections/review-queue` | Fila da validação rápida (somente pendentes, com filtro por categoria/câmera) |
 | Detecções | `GET` | `/api/frames/{detection_id}` | Retorna o snapshot JPEG associado ao registro |
+| Detecções | `POST` | `/api/detections/{detection_id}/testset` | Salva a imagem (original, sem anotações) e o rótulo YOLO num conjunto de teste por contexto |
+| Detecções | `GET` | `/api/testsets` | Lista os conjuntos de teste por contexto e o número de imagens |
+| Validação | `GET` | `/api/validation/models` | Precisão de campo por modelo/classe com IC 95% (Wilson) e métricas offline (`format=json\|csv`) |
 | Sistema | `POST` | `/api/reset` | Remove registros do banco (global ou por `camera_id`) |
 | Ao Vivo | `GET` | `/api/live/cameras` | Lista fontes configuradas (câmeras externas, vídeos em `VIDEOS_DIR` e demo sintético se habilitado) |
 | Ao Vivo | `POST` | `/api/live/start` | Inicia thread de processamento ao vivo para `camera_id` |
@@ -167,11 +176,17 @@ As detecções são armazenadas na tabela `detections` (`id`, `timestamp`, `labe
 | Ao Vivo | `GET` | `/api/live/stream` | Fluxo SSE com quadro anotado em JPEG Base64 e lista de detecções |
 | Ao Vivo | `POST` | `/api/live/line` | Atualiza em tempo real as coordenadas normalizadas `(x1, y1, x2, y2)` da linha virtual |
 | Ao Vivo | `POST` | `/api/live/speed` | Atualiza `max_speed` (km/h) e `dist_meters` (m) |
-| Upload | `POST` | `/api/upload/image` | Processa imagem avulsa com `COCODetector` |
-| Upload | `POST` | `/api/upload/image/full` | Processa imagem com estágios COCO, capacete e cinto |
+| Ao Vivo | `POST` | `/api/live/direction` | Define o sentido permitido de cada linha (travessias opostas geram contramão) |
+| Ao Vivo | `GET` | `/api/live/line-events` | Eventos de travessia das linhas virtuais (sentido, `track_id`, contramão) |
+| Upload | `POST` | `/api/upload/image` | Processa imagem avulsa com `COCODetector` (`full_pipeline` adiciona capacete e cinto; `only_specialists` grava só as infrações) |
+| Upload | `POST` | `/api/upload/image/full` | Atalho para `/api/upload/image` com `full_pipeline=true` |
 | Upload | `POST` | `/api/upload/video` | Inicia thread em background para processamento de vídeo (`frame_skip` 1–30) |
 | Upload | `GET` | `/api/upload/status` | Consulta progresso do processamento de vídeo |
 | Upload | `POST` | `/api/upload/video/cancel` | Cancela processamento de vídeo em andamento |
+| Lote | `GET` | `/api/batch/presets` | Conjuntos rotulados disponíveis, com aviso quando o modelo em uso viu as imagens no treino |
+| Lote | `POST` | `/api/batch/start` | Processa um conjunto (`preset`) ou uma pasta do servidor (`folder`) em background |
+| Lote | `GET` | `/api/batch/status` | Progresso do lote (processadas, com detecção, detecções salvas, erros) |
+| Lote | `POST` | `/api/batch/cancel` | Cancela o lote em andamento |
 
 ---
 
@@ -197,7 +212,7 @@ As detecções são armazenadas na tabela `detections` (`id`, `timestamp`, `labe
 ### 7.2. Suíte de Testes Automatizados
 
 Os testes localizam-se em [vision-platform/tests/](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/):
-- Unitários: [test_postprocessing.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_postprocessing.py), [test_tracker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_tracker.py), [test_seatbelt_onnx.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_seatbelt_onnx.py), [test_primary_worker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_primary_worker.py), [test_dashboard_mode.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_dashboard_mode.py) e [test_recorded_video.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_recorded_video.py).
+- Unitários: [test_postprocessing.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_postprocessing.py), [test_tracker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_tracker.py), [test_seatbelt_onnx.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_seatbelt_onnx.py), [test_primary_worker.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_primary_worker.py), [test_dashboard_mode.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_dashboard_mode.py) [test_recorded_video.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_recorded_video.py), [test_line_crossing.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_line_crossing.py), [test_helmet_live.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_helmet_live.py), [test_specialists.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_specialists.py), [test_model_metrics.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_model_metrics.py) e [test_batch_and_test_sets.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/unit/test_batch_and_test_sets.py).
 - Integração: [test_api.py](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/tests/integration/test_api.py).
 
 Execução a partir da raiz do repositório:
@@ -222,3 +237,31 @@ Os dados brutos armazenados em [tcc_validation_metrics.json](file:///home/user01
 | Benchmark API REST (`TestClient`) | 20 requisições por rota | `/health/live` (`200`, média `4,64 ms`); `/health/ready` (`503` por ausência de modelos ONNX, média `4,46 ms`); `/api/stats` (`200`, média `9,75 ms`); `/api/timeline?hours=24` (`200`, média `5,62 ms`); `/api/detections?limit=10` (`200`, média `8,65 ms`) |
 
 > **Observação metodológica:** os 30 falsos positivos registrados na avaliação de imagens decorrem do adaptador heurístico por cor utilizado na ausência de pesos ONNX (que gera caixas espúrias na faixa central em 100% das amostras sintéticas), mantendo precisão em `50,0%` abaixo da meta de `85,0%` estipulada para modelos reais treinados. Os detalhes por imagem e por classe constam em [tcc_validation_report.md](file:///home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/tcc_validation_report.md) e [tcc_validation_report.html](file:///home/user01/Documents/codes/visiovia-intelligence/tcc_validation_results/tcc_validation_report.html).
+
+---
+
+## 9. Validação dos Modelos (Resultados do TCC)
+
+### 9.1. Métricas offline (imagens rotuladas fora do treino)
+
+| Modelo | Conjunto de teste | Precisão | Revocação | mAP50 | mAP50-95 |
+|---|---|---|---|---|---|
+| Capacete (`helmet.onnx`, YOLO11s) | 181 fotos do teste limpo (sem cópias aumentadas do treino) — [lista](validacao/capacete_teste_limpo_181.txt) | 72,4% | 62,0% | 66,3% | 34,8% |
+| Cinto (`seatbelt.onnx` v1.0.0, YOLOv8n) | 57 fotos nunca vistas pelo v1.0.0 — [lista](validacao/cinto_v1_ineditas_57.txt) | 76,5% | 65,0% | 73,2% | 37,8% |
+| Veículos/motos/pessoas (`yolov8n.onnx`) | COCO val2017 (métrica oficial Ultralytics) | — | — | — | 37,3% |
+
+### 9.2. Validação em campo (painel "Desempenho dos modelos")
+
+A **Validação rápida** do dashboard (setas: → próxima, ← anterior, ↑ correto, ↓ incorreto) registra `is_correct` em cada detecção. O endpoint [`/api/validation/models`](file:///home/user01/Documents/codes/visiovia-intelligence/vision-platform/services/inference-service/api/model_metrics.py) agrupa as respostas por modelo (COCO, capacete, cinto e contramão) e por classe, e calcula a precisão de campo $\hat p = \text{corretas} / \text{validadas}$ com o intervalo de confiança de 95% de Wilson:
+
+$$\frac{\hat p + \frac{z^2}{2n} \pm z\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}, \qquad z = 1{,}96$$
+
+Amostras com menos de 30 validações são sinalizadas como pequenas. A validação humana mede apenas a **precisão** (falsos positivos); a **revocação** e a acurácia de contagem vêm do gabarito por vídeo em [planilha_validacao.xlsx](validacao/planilha_validacao.xlsx) e das métricas offline.
+
+### 9.3. Lotes de imagens e conjuntos de teste por contexto
+
+- **Lotes (aba "Lote" do card de upload):** uma pasta do computador, um caminho no servidor ou um dos conjuntos dos datasets (`HELMET_DATASET_DIR`, `SEATBELT_DATASET_DIR`, `SEATBELT_CLEAN_DATASET_DIR`). Conjuntos que o modelo em uso viu no treino são exibidos com aviso de vazamento. Por padrão, gravam-se só as detecções de capacete e cinto.
+- **Imagem original e gabarito:** ao lado de cada snapshot anotado (`<id>.jpg`) ficam a imagem limpa (`<id>_orig.jpg`) e, para imagens de dataset, o rótulo YOLO original (`<id>_gt.txt`).
+- **Conjuntos de teste por contexto:** na validação rápida, o botão "Salvar no conjunto" (tecla **T**) copia a imagem para `models_local/test_sets/<contexto>/<modelo>/` no formato YOLO (`images/`, `labels/`, `data.yaml`, `meta.jsonl`). O rótulo é o gabarito do dataset ou a detecção validada (ou corrigida); detecções pendentes ou incorretas sem correção são recusadas. Para avaliar um contexto: `yolo val model=models_local/helmet.onnx data=models_local/test_sets/<contexto>/helmet/data.yaml`.
+
+> **Privacidade:** `models_local/validation/` e `models_local/test_sets/` contêm imagens reais com pessoas e não são versionados.

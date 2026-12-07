@@ -63,6 +63,8 @@ uvicorn main:app --reload
 - Executar a suíte de testes (`pytest`) e verificadores estáticos (`ruff`, `mypy`, `bandit`).
 - Não versionar arquivos `.env`, credenciais, senhas, tokens ou chaves de API.
 - Não versionar pesos de modelos (`.pt`, `.onnx`) nem ambientes virtuais (`.venv/`, `env/`).
+- Não versionar imagens reais com pessoas (`models_local/validation/`, `models_local/test_sets/`, frames e vídeos de validação).
+- Números apresentados como resultado devem vir de inferência real em imagens fora do treino; não usar mocks ou dados sintéticos como resultado.
 - Atualizar a documentação técnica caso haja alteração de contrato ou comportamento.
 
 ---
