@@ -33,6 +33,13 @@ migrate_database()
 client = TestClient(app, raise_server_exceptions=False)
 
 
+@pytest.fixture(autouse=True)
+def _sem_login(monkeypatch):
+    """Estes testes cobrem os endpoints; o login tem testes próprios (tests/unit/test_auth.py)."""
+    from core.settings import settings
+    monkeypatch.setattr(settings, "AUTH_ENABLED", False)
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Testes: /health/live
 # ──────────────────────────────────────────────────────────────────────────────

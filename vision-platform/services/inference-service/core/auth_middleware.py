@@ -1,0 +1,133 @@
+"""
+auth_middleware.py — Exige login em todo o painel e na API (middleware ASGI puro,
+compatível com o SSE do Live).
+
+Política
+--------
+- Públicos: /health/*, /login, /api/auth/{status,login,setup,logout}.
+- Sem sessão: /api/* e /docs → 401 JSON; páginas → redirecionamento para /login.
+- Senha provisória (must_change_password): só /api/auth/me, /password e /logout.
+- Métodos que alteram dados (POST/PUT/PATCH/DELETE):
+    * leitor → 403;
+    * /api/auth/users*, /api/auth/audit, /api/auth/sessions e POST /api/reset → só admin;
+    * cabeçalho Origin, se presente, precisa ser do mesmo host (defesa contra CSRF,
+      junto com o cookie SameSite=Lax).
+- O usuário autenticado fica em request.state.user (dict com id, username, role, full_name).
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Optional
+from urllib.parse import quote, urlsplit
+
+import anyio
+
+from core.settings import settings
+
+PUBLIC_EXACT = {"/login", "/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/logout",
+                "/favicon.ico"}
+PUBLIC_PREFIXES = ("/health",)
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+ADMIN_PREFIXES = ("/api/auth/users", "/api/auth/audit", "/api/auth/sessions")
+ADMIN_UNSAFE_EXACT = {"/api/reset"}
+ALLOWED_WHILE_MUST_CHANGE = {"/api/auth/me", "/api/auth/password", "/api/auth/logout"}
+SELF_SERVICE_UNSAFE = {"/api/auth/password", "/api/auth/logout"}
+
+
+def _is_public(path: str) -> bool:
+    return path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIXES)
+
+
+def _cookie(headers: dict, name: str) -> Optional[str]:
+    raw = headers.get("cookie", "")
+    for part in raw.split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name:
+            return v
+    return None
+
+
+def _resolve_user(token: str) -> Optional[dict]:
+    # Import tardio: os testes trocam SessionLocal por um banco temporário
+    from infrastructure.database import database
+    from infrastructure.auth_service import resolve_session
+    db = database.SessionLocal()
+    try:
+        u = resolve_session(db, token)
+        if u is None:
+            return None
+        return {"id": u.id, "username": u.username, "role": u.role, "full_name": u.full_name,
+                "must_change_password": bool(u.must_change_password)}
+    finally:
+        db.close()
+
+
+class AuthMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def _send_json(self, send, status: int, payload: dict, extra_headers: Optional[list] = None):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers = [(b"content-type", b"application/json; charset=utf-8"),
+                   (b"content-length", str(len(body)).encode())] + (extra_headers or [])
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
+    async def _redirect(self, send, location: str):
+        await send({"type": "http.response.start", "status": 303,
+                    "headers": [(b"location", location.encode()), (b"content-length", b"0")]})
+        await send({"type": "http.response.body", "body": b""})
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not settings.AUTH_ENABLED:
+            return await self.app(scope, receive, send)
+
+        path = scope.get("path", "")
+        method = scope.get("method", "GET").upper()
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        is_api = path.startswith("/api/") or path in ("/docs", "/redoc", "/openapi.json")
+
+        # CSRF: requisição que altera dados vinda de outra origem
+        if method not in SAFE_METHODS:
+            origin = headers.get("origin")
+            if origin and origin != "null" and urlsplit(origin).netloc != headers.get("host", ""):
+                return await self._send_json(send, 403, {"detail": "Origem da requisição não permitida.",
+                                                         "code": "bad_origin"})
+
+        if _is_public(path):
+            return await self.app(scope, receive, send)
+
+        token = _cookie(headers, settings.AUTH_COOKIE_NAME)
+        user = await anyio.to_thread.run_sync(_resolve_user, token) if token else None
+        if user is None:
+            if is_api:
+                return await self._send_json(send, 401, {"detail": "Faça login para continuar.",
+                                                         "code": "not_authenticated"})
+            qs = scope.get("query_string", b"").decode("latin-1")
+            target = path + (f"?{qs}" if qs else "")
+            return await self._redirect(send, "/login" + ("" if path == "/" else f"?next={quote(target)}"))
+
+        if user["must_change_password"] and path not in ALLOWED_WHILE_MUST_CHANGE:
+            if is_api:
+                return await self._send_json(send, 403, {"detail": "Troque a senha provisória para continuar.",
+                                                         "code": "must_change_password"})
+            return await self._redirect(send, "/login?trocar=1")
+
+        if path.startswith(ADMIN_PREFIXES) and user["role"] != "admin":
+            return await self._send_json(send, 403, {"detail": "Apenas administradores.", "code": "forbidden"})
+        if method not in SAFE_METHODS and path not in SELF_SERVICE_UNSAFE:
+            if user["role"] == "leitor":
+                return await self._send_json(send, 403, {"detail": "Seu perfil (leitor) só permite consulta.",
+                                                         "code": "forbidden"})
+            if path in ADMIN_UNSAFE_EXACT and user["role"] != "admin":
+                return await self._send_json(send, 403, {"detail": "Apenas administradores podem apagar dados.",
+                                                         "code": "forbidden"})
+
+        scope.setdefault("state", {})["user"] = user
+        return await self.app(scope, receive, send)
+
+
+def current_user(request) -> Optional[dict]:
+    """Usuário da requisição (None com AUTH_ENABLED=false)."""
+    return getattr(request.state, "user", None)

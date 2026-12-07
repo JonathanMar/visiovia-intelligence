@@ -52,6 +52,40 @@
     .toast.warn  { border-left: 3px solid var(--warning); }
 
     /* ─── HEADER ────────────────────────────── */
+    /* ── Login: usuário, menu e diálogos ── */
+    .user-chip { position: relative; }
+    .user-role { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .user-menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border);
+                 border-radius: 6px; box-shadow: 0 6px 18px rgba(31,45,61,.12); min-width: 190px; z-index: 50; padding: 4px; }
+    .user-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .5rem .7rem;
+                        font: inherit; font-size: .8rem; color: var(--text); border-radius: 4px; cursor: pointer; }
+    .user-menu button:hover { background: var(--surface2); }
+    #readonly-banner { background: #fff8e6; border-bottom: 1px solid #ecd9a8; color: #6b5310; font-size: .8rem; padding: .45rem 1.5rem; }
+    .auth-dlg { border: 1px solid var(--border); border-radius: 8px; padding: 1.1rem 1.25rem; width: min(420px, calc(100vw - 32px));
+                color: var(--text); background: var(--surface); }
+    .auth-dlg.wide { width: min(900px, calc(100vw - 32px)); }
+    .auth-dlg::backdrop { background: rgba(20, 30, 45, .45); }
+    .auth-dlg h3 { margin: 0 0 .6rem; font-size: 1rem; }
+    .auth-dlg h4 { margin: 1rem 0 .4rem; font-size: .85rem; }
+    .auth-dlg label { display: block; font-size: .78rem; color: var(--muted); margin: .55rem 0 0; }
+    .auth-dlg input, .auth-dlg select { width: 100%; padding: .4rem .5rem; border: 1px solid #cfd8e3; border-radius: 4px; font: inherit; font-size: .82rem; margin-top: .2rem; }
+    .dlg-hint { font-size: .74rem; color: var(--muted); margin: .5rem 0; }
+    .dlg-msg { font-size: .8rem; min-height: 1.1em; margin: .4rem 0; }
+    .dlg-msg.err { color: var(--danger); } .dlg-msg.ok { color: var(--success); }
+    .dlg-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
+    .tbl-wrap { overflow-x: auto; max-height: 50vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+    .auth-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+    .auth-table th, .auth-table td { padding: .4rem .5rem; border-bottom: 1px solid var(--surface2); text-align: left; vertical-align: middle; white-space: nowrap; }
+    .auth-table th { background: var(--surface2); position: sticky; top: 0; }
+    .auth-table td.detail { white-space: normal; max-width: 320px; color: var(--muted); }
+    .auth-table select, .auth-table input { width: auto; margin: 0; padding: .2rem .3rem; font-size: .75rem; }
+    .auth-table .lnk { background: none; border: 0; color: var(--primary); cursor: pointer; font: inherit; font-size: .75rem; padding: 0 .25rem; }
+    .new-user { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .8rem; font-size: .8rem; }
+    .new-user input, .new-user select { width: auto; flex: 1 1 140px; margin: 0; }
+    .new-user .btn { flex: 0 0 auto; }
+    .audit-filters { display: flex; gap: .4rem; margin-bottom: .5rem; flex-wrap: wrap; }
+    .audit-filters input, .audit-filters select { width: auto; flex: 1 1 160px; margin: 0; }
+    .temp-pass { font-family: monospace; font-size: .9rem; background: var(--surface2); padding: .15rem .4rem; border-radius: 4px; user-select: all; }
     header {
       position: sticky; top: 0; z-index: 100;
       background: #ffffff; border-bottom: 2px solid #1f4f8a;
@@ -409,9 +443,62 @@
     </select>
     <div class="badge-live"><div class="live-dot"></div>Monitoramento ativo</div>
     <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">Modo de validação (banca)</button>
-    <button class="btn danger" onclick="resetDatabase()">Limpar registros</button>
+    <button class="btn danger" id="btn-reset-db" onclick="resetDatabase()">Limpar registros</button>
+    <div class="user-chip" id="user-chip" hidden>
+      <button class="btn" id="user-btn" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false">
+        <span id="user-name">—</span> <span id="user-role" class="user-role"></span> ▾
+      </button>
+      <div class="user-menu" id="user-menu" role="menu" hidden>
+        <button role="menuitem" onclick="openPasswordDialog()">Alterar senha</button>
+        <button role="menuitem" class="admin-only" onclick="openUsersDialog()">Usuários e acessos</button>
+        <button role="menuitem" class="admin-only" onclick="openAuditDialog()">Auditoria</button>
+        <button role="menuitem" onclick="logout()">Sair</button>
+      </div>
+    </div>
   </div>
 </header>
+<div id="readonly-banner" hidden>Perfil <strong>leitor</strong>: somente consulta. Validar, operar câmeras e alterar configurações exige perfil operador ou administrador.</div>
+
+<dialog id="dlg-password" class="auth-dlg">
+  <form method="dialog" onsubmit="submitPasswordChange(event)">
+    <h3>Alterar senha</h3>
+    <label>Senha atual <input type="password" id="pw-cur" autocomplete="current-password" required></label>
+    <label>Nova senha <input type="password" id="pw-new" autocomplete="new-password" required></label>
+    <label>Repita a nova senha <input type="password" id="pw-new2" autocomplete="new-password" required></label>
+    <p class="dlg-hint">Mínimo de 10 caracteres, sem conter o nome de usuário. As outras sessões abertas serão encerradas.</p>
+    <p class="dlg-msg" id="pw-msg"></p>
+    <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-users" class="auth-dlg wide">
+  <h3>Usuários e acessos</h3>
+  <p class="dlg-hint"><strong>Administrador</strong>: tudo, inclusive usuários e apagar dados. <strong>Operador</strong>: valida, opera câmeras, envia mídia e configura regras. <strong>Leitor</strong>: só consulta.</p>
+  <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Usuário</th><th>Nome</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody id="users-tbody"></tbody></table></div>
+  <form class="new-user" onsubmit="createUser(event)">
+    <strong>Novo usuário</strong>
+    <input id="nu-user" placeholder="usuário (ex.: maria.silva)" autocapitalize="none" required>
+    <input id="nu-name" placeholder="nome completo">
+    <select id="nu-role"><option value="operador">operador</option><option value="leitor">leitor</option><option value="admin">administrador</option></select>
+    <button type="submit" class="btn primary">Criar</button>
+  </form>
+  <p class="dlg-hint">O sistema gera uma senha provisória, mostrada uma única vez; no primeiro acesso a pessoa define a própria.</p>
+  <p class="dlg-msg" id="users-msg"></p>
+  <h4>Sessões abertas</h4>
+  <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Usuário</th><th>Último uso</th><th>IP</th><th>Navegador</th></tr></thead><tbody id="sessions-tbody"></tbody></table></div>
+  <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Fechar</button></div>
+</dialog>
+
+<dialog id="dlg-audit" class="auth-dlg wide">
+  <h3>Auditoria</h3>
+  <div class="audit-filters">
+    <input id="au-user" placeholder="usuário">
+    <select id="au-action"><option value="">todas as ações</option><option>login</option><option>login_failed</option><option>login_blocked</option><option>logout</option><option>password_changed</option><option>user_created</option><option>user_updated</option><option>validation</option><option>data_reset</option><option>setup_admin</option></select>
+    <button class="btn" onclick="loadAudit()">Filtrar</button>
+  </div>
+  <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Detalhe</th><th>IP</th></tr></thead><tbody id="audit-tbody"></tbody></table></div>
+  <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Fechar</button></div>
+</dialog>
 
 <main>
 
@@ -459,9 +546,9 @@
       <div class="stat-icon" style="background:rgba(244,63,94,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 14.14 14.14"/></svg>
       </div>
-      <div class="stat-label">Infrações (Radar)</div>
+      <div class="stat-label">Excesso de velocidade (estimado)</div>
       <div class="stat-value c-danger" id="s-speed-viol">—</div>
-      <div class="stat-sub">Excesso de velocidade</div>
+      <div class="stat-sub">Radar virtual (proxy, calibrável)</div>
     </div>
     <div class="card stat-card">
       <div class="stat-icon" style="background:rgba(139,92,246,.15)">
@@ -475,7 +562,7 @@
       <div class="stat-icon" style="background:rgba(16,185,129,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--success)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
       </div>
-      <div class="stat-label">Velocidade Média</div>
+      <div class="stat-label">Velocidade média estimada</div>
       <div class="stat-value c-success" id="s-avg-speed">—</div>
       <div class="stat-sub" id="s-avg-speed-sub">km/h</div>
     </div>
@@ -491,7 +578,7 @@
       <div class="stat-icon" style="background:rgba(245,158,11,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M12 8v4M12 16h.01"/></svg>
       </div>
-      <div class="stat-label">P95 Velocidade</div>
+      <div class="stat-label">P95 velocidade estimada</div>
       <div class="stat-value c-warning" id="s-p95-speed">—</div>
       <div class="stat-sub" id="s-p95-speed-sub">km/h</div>
     </div>
@@ -523,7 +610,7 @@
     </div>
     <!-- Radar Speed -->
     <div class="card analytics-infer">
-      <div class="card-title">Radar Virtual — Velocidade</div>
+      <div class="card-title">Radar virtual — velocidade estimada (proxy)</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem;">
         <div>
           <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">Média</div>
@@ -565,7 +652,7 @@
     </div>
     <!-- Speed Timeline Chart -->
     <div class="card" style="padding:1.25rem;">
-      <div class="card-title">Velocidade Média por Hora</div>
+      <div class="card-title">Velocidade média estimada por hora</div>
       <div class="chart-wrap"><canvas id="speedTimelineChart"></canvas></div>
     </div>
     <!-- Donut Chart -->
@@ -592,7 +679,7 @@
       </div>
 
       <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
-        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Taxa de Infração de Velocidade</div>
+        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Taxa de excesso de velocidade (estimado)</div>
         <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: .2rem;" id="bm-speed-local">0.0%</div>
         <div style="font-size: .75rem; color: var(--muted); margin-top: .2rem;">Média Nacional DNIT: <strong>4.2%</strong></div>
         <div style="font-size: .72rem; font-weight: 600; color: var(--success); margin-top: .4rem;" id="bm-speed-status">✓ Baixo Risco (Dentro do Limite)</div>
@@ -624,10 +711,13 @@
       <select id="cam-select"><option value="">Carregando câmeras...</option></select>
       <button class="btn primary" id="btn-start" onclick="startLive()">▶ Iniciar</button>
       <button class="btn stop" id="btn-stop" style="display:none" onclick="stopLive()">⏹ Parar</button>
+      <label title="Vídeo gravado: pula quadros quando o processamento não acompanha, para tocar na velocidade real. Desmarque para processar todos os quadros (resultado idêntico entre execuções; use nas rodadas de validação do TCC)." style="display:flex;align-items:center;gap:.3rem;white-space:nowrap;font-size:.78rem;">
+        <input type="checkbox" id="chk-realtime" checked> Tempo real
+      </label>
       <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
-      <label>V-Máx (km/h):</label>
+      <label title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
       <input type="number" id="inp-max-speed" value="60" min="20" max="140" style="width:65px" onchange="onSpeedConfigChange()">
-      <label>Dist. Pista (m):</label>
+      <label title="Calibração do radar virtual: metros reais equivalentes à altura do quadro. Sem homografia: a estimativa é um proxy, não medição legal.">Calibração (m na altura do quadro):</label>
       <input type="number" id="inp-dist-meters" value="20" min="5" max="100" style="width:60px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
@@ -663,6 +753,7 @@
           <div class="fps-badge" id="fps-badge">0 FPS</div>
           <div class="live-ovl-badge" id="ovl-live">AO VIVO</div>
           <canvas id="live-canvas"></canvas>
+          <canvas id="zone-draw" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
           <div id="placeholder">
             <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
             <span>Selecione uma câmera e clique em "Iniciar" para exibir o processamento.</span>
@@ -698,6 +789,29 @@
           <div style="margin-top:.3rem;"><span style="color:#5f6f82;">Motos:</span> <span id="lv-helmet-counts" style="font-weight:600;">—</span></div>
           <div style="margin-top:.2rem;"><span style="color:#5f6f82;">Carros:</span> <span id="lv-seatbelt-counts" style="font-weight:600;">—</span></div>
           <div id="lv-helmet-note" style="margin-top:.2rem;font-size:.72rem;color:#66788c;">Cada moto/carro é avaliado pelo modelo em vários frames; a decisão sai por votação. Objetos pequenos demais não são avaliados. O cinto exige câmera elevada vendo o para-brisa.</div>
+        </div>
+        <div id="lv-zones" style="margin:.25rem 0 .25rem;padding:.55rem .7rem;border:1px solid var(--border, #d7dde5);border-radius:6px;background:#fff;font-size:.78rem;color:#2c3e52;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
+            <strong style="font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:#5f6f82;">Zonas, linhas de regra e lotação</strong>
+            <a href="/api/live/zones" target="_blank" style="font-size:.72rem;" title="Zonas, parâmetros e eventos da sessão">JSON</a>
+          </div>
+          <div id="lv-zone-counts" style="margin-top:.3rem;font-weight:600;">—</div>
+          <div id="lv-zone-list" style="margin-top:.3rem;"></div>
+          <div style="display:flex;gap:.35rem;margin-top:.4rem;align-items:center;">
+            <select id="zn-kind" style="flex:1 1 0;min-width:0;padding:.25rem .35rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;background:#fff;">
+              <option value="no_parking">Proibido estacionar (art. 181)</option>
+              <option value="sidewalk">Calçada / canteiro (art. 193)</option>
+              <option value="crosswalk">Faixa de pedestres (arts. 214 e 182)</option>
+              <option value="line:forbidden">Linha: conversão/retorno proibido (arts. 206/207)</option>
+              <option value="line:stop">Linha: PARE, faixa de retenção (art. 208)</option>
+            </select>
+            <button class="btn" id="zn-draw-btn" onclick="toggleZoneDraw()" style="flex:0 0 auto;white-space:nowrap;font-size:.72rem;padding:.25rem .55rem;">Desenhar</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:.4rem;margin-top:.4rem;font-size:.74rem;color:#5f6f82;">
+            Estacionado após (s):
+            <input id="zn-dwell" type="number" min="5" step="5" value="60" onchange="saveZones()" style="width:4.5rem;padding:.2rem .3rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;">
+          </label>
+          <div id="zn-hint" style="margin-top:.25rem;font-size:.72rem;color:#66788c;">Clique em "Desenhar" e marque os vértices no vídeo; termine com duplo clique. Linha de regra: 2 cliques, e escolha na lista o sentido em que ela vale (PARE: o sentido de quem chega à placa). Essas linhas são independentes da linha de contagem. Tudo fica salvo por câmera e só vale com câmera fixa. A moto com 3 ou mais ocupantes é avaliada sempre.</div>
         </div>
         <div class="feed-title">Eventos recentes</div>
         <div class="feed-list" id="live-feed">
@@ -902,6 +1016,84 @@
     </div>
   </div>
 
+
+  <!-- ── RELATÓRIO CIENTÍFICO / VALIDAÇÃO (TCC) ── -->
+  <div class="card" style="padding:1.25rem 1.5rem;" id="sci-report-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div class="card-title" style="margin:0;">Relatório científico / validação (TCC)</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:900px;">
+          Métricas do protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md). Precisão com IC 95% de Wilson sobre as
+          unidades validadas; revocação e F1 apenas onde há gabarito de ocorrências. Velocidade é <b>estimada (proxy)</b>,
+          dependente da calibração; os resultados dependem do cenário e não se generalizam sem novos testes.
+        </div>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:.74rem;color:#5f6f82;">Unidade:
+          <select id="sci-by" onchange="fetchSciReport()" style="font-size:.74rem;padding:.25rem .4rem;border:1px solid #cfd8e3;border-radius:4px;">
+            <option value="event">evento (objeto rastreado)</option>
+            <option value="detection">detecção (registro)</option>
+          </select>
+        </label>
+        <a class="btn" id="sci-export-json" href="/api/validation/export?format=json" style="text-decoration:none;font-size:.78rem;">Exportar relatório (JSON)</a>
+        <a class="btn" id="sci-export-csv" href="/api/validation/export?format=csv" style="text-decoration:none;font-size:.78rem;">Exportar relatório (CSV)</a>
+      </div>
+    </div>
+
+    <div id="sci-summary" style="font-size:.78rem;color:#2c3e52;margin-top:.8rem;">Carregando…</div>
+
+    <div style="overflow-x:auto;margin-top:.7rem;">
+      <table style="width:100%;border-collapse:collapse;font-size:.76rem;" id="sci-class-table">
+        <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
+          <th style="padding:.35rem;">Classe / infração</th><th style="padding:.35rem;">n</th><th style="padding:.35rem;">TP</th>
+          <th style="padding:.35rem;">FP</th><th style="padding:.35rem;">FN</th><th style="padding:.35rem;">Precisão (IC 95%)</th>
+          <th style="padding:.35rem;">Revocação (IC 95%)</th><th style="padding:.35rem;">F1</th><th style="padding:.35rem;">Por origem</th>
+          <th style="padding:.35rem;">Pendentes</th>
+        </tr></thead>
+        <tbody id="sci-class-body"></tbody>
+      </table>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Matriz de confusão (linhas = predito, colunas = real)</div>
+        <div id="sci-matrices" style="font-size:.74rem;"></div>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Configuração do experimento</div>
+        <div id="sci-config" style="font-size:.72rem;color:#2c3e52;"></div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Ground truth de contagem</div>
+        <form id="gt-form" onsubmit="saveGroundTruth(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem .6rem;font-size:.74rem;">
+          <label style="grid-column:1 / -1;">Câmera / vídeo
+            <input id="gt-camera" list="gt-camera-list" required placeholder="ex.: video:A001_..._C001.mov" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;">
+            <datalist id="gt-camera-list"></datalist>
+          </label>
+          <label>Veículos que cruzaram a linha (real)<input id="gt-vehicles" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Contagem do sistema (opcional)<input id="gt-system" type="number" min="0" placeholder="usa o resumo offline" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Motos sem capacete (real)<input id="gt-helmet" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Contramão (real)<input id="gt-wrongway" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Sem cinto (real)<input id="gt-seatbelt" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Observações<input id="gt-notes" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <div style="grid-column:1 / -1;"><button class="btn primary" type="submit" style="font-size:.76rem;">Salvar gabarito</button>
+            <span style="color:#6b7c8f;margin-left:.4rem;">Campos vazios não entram no cálculo.</span></div>
+        </form>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Erro de contagem (sistema × real)</div>
+        <div id="sci-counting" style="font-size:.74rem;"></div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Velocidade estimada (proxy)</div>
+        <div id="sci-speed" style="font-size:.74rem;"></div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Ablação do pós-processamento</div>
+        <div id="sci-ablation" style="font-size:.74rem;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── DETECTIONS TABLE ── -->
   <div class="card">
     <div class="table-header">
@@ -915,10 +1107,17 @@
           <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
           <div class="pill" onclick="setFilter(this,'person')">Pessoas</div>
           <div class="pill" onclick="setFilter(this,'motorcycle')">Motos</div>
-          <div class="pill" onclick="setFilter(this,'speed_violation')">Velocidade</div>
+          <div class="pill" onclick="setFilter(this,'speed_violation')" title="Velocidade estimada por radar virtual (proxy)">Velocidade (estim.)</div>
           <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
           <div class="pill" onclick="setFilter(this,'seatbelt_violation')">Cinto</div>
           <div class="pill" onclick="setFilter(this,'wrong_way_violation')">Contramão</div>
+          <div class="pill" onclick="setFilter(this,'illegal_parking_violation')">Estac. proibido</div>
+          <div class="pill" onclick="setFilter(this,'sidewalk_violation')">Na calçada</div>
+          <div class="pill" onclick="setFilter(this,'pedestrian_priority_violation')">Pref. pedestre</div>
+          <div class="pill" onclick="setFilter(this,'crosswalk_stop_violation')">Parado na faixa</div>
+          <div class="pill" onclick="setFilter(this,'moto_overload_violation')">Moto +1 passag.</div>
+          <div class="pill" onclick="setFilter(this,'forbidden_crossing_violation')">Conversão proibida</div>
+          <div class="pill" onclick="setFilter(this,'stop_sign_violation')">Não parou no PARE</div>
         </div>
         <button class="btn primary" onclick="openReview()" style="padding:.35rem .75rem;font-size:.75rem;">Validação rápida (fila)</button>
         <button class="btn danger" onclick="resetDatabase(false)" style="padding:.35rem .75rem;font-size:.75rem;">Limpar registros da câmera</button>
@@ -948,21 +1147,49 @@
 
 <!-- MODAL -->
 <!-- Review / Validação rápida -->
+<div id="review-viewer" style="display:none;position:fixed;inset:0;background:#0d1117;z-index:1300;overflow:hidden;user-select:none;">
+  <div id="rvw-stage" style="position:absolute;left:0;top:0;transform-origin:0 0;cursor:grab;line-height:0;">
+    <img id="rvw-img" alt="Frame ampliado" draggable="false" style="display:block;image-rendering:auto;">
+    <canvas id="rvw-canvas" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;"></canvas>
+  </div>
+  <div style="position:absolute;top:.6rem;left:.6rem;right:.6rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;pointer-events:none;">
+    <div id="rvw-info" style="background:rgba(13,17,23,.78);color:#e6edf3;font-size:.78rem;padding:.35rem .6rem;border-radius:4px;"></div>
+    <div style="display:flex;gap:.35rem;pointer-events:auto;">
+      <button class="btn" onclick="viewerZoom(1.4)" title="Aproximar (+)">+</button>
+      <button class="btn" onclick="viewerZoom(1/1.4)" title="Afastar (−)">−</button>
+      <button class="btn" onclick="viewerFit()" title="Imagem inteira (0)">Inteira</button>
+      <button class="btn" onclick="viewerFocusBox()" title="Ampliar na detecção (B)">Detecção</button>
+      <button class="btn" onclick="viewerToggleBox()" title="Mostrar/ocultar caixa (H)">Caixa</button>
+      <button class="btn" onclick="closeViewer()" title="Fechar (Esc)">Fechar</button>
+    </div>
+  </div>
+  <div style="position:absolute;bottom:.6rem;left:50%;transform:translateX(-50%);background:rgba(13,17,23,.78);color:#c9d4df;font-size:.74rem;padding:.35rem .7rem;border-radius:4px;white-space:nowrap;">
+    Roda do mouse: zoom · arrastar: mover · duplo clique: alternar zoom · <b>B</b> detecção · <b>0</b> inteira · <b>H</b> caixa ·
+    <b>↑</b> correto · <b>↓</b> incorreto · <b>← →</b> navegar · <b>Esc</b> fechar
+  </div>
+</div>
 <div id="review-modal" style="display:none;position:fixed;inset:0;background:rgba(31,45,61,.45);z-index:1200;align-items:center;justify-content:center;padding:1rem;">
   <div style="background:#fff;border:1px solid #d7dde5;border-radius:6px;max-width:1280px;width:100%;max-height:94vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.18);">
     <div style="display:flex;justify-content:space-between;align-items:center;padding:.9rem 1rem;border-bottom:1px solid #e3e8ee;gap:1rem;">
       <div>
         <div style="font-weight:700;font-size:.95rem;color:#24364a;">Validação rápida de detecções (TCC)</div>
-        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Só aparecem detecções ainda não validadas. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto.</div>
+        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Só aparecem detecções ainda não validadas. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto · <b>F</b> tela cheia · <b>Z</b> ampliar detecção.</div>
         <div class="pills" id="review-filters" style="margin-top:.5rem;">
           <div class="pill" data-cat="" onclick="setReviewFilter(null)">Todas</div>
           <div class="pill" data-cat="vehicle" onclick="setReviewFilter('vehicle')">Veículos</div>
           <div class="pill" data-cat="person" onclick="setReviewFilter('person')">Pessoas</div>
           <div class="pill" data-cat="motorcycle" onclick="setReviewFilter('motorcycle')">Motos</div>
-          <div class="pill" data-cat="speed_violation" onclick="setReviewFilter('speed_violation')">Velocidade</div>
+          <div class="pill" data-cat="speed_violation" onclick="setReviewFilter('speed_violation')">Velocidade (estim.)</div>
           <div class="pill" data-cat="helmet_violation" onclick="setReviewFilter('helmet_violation')">Capacete</div>
           <div class="pill" data-cat="seatbelt_violation" onclick="setReviewFilter('seatbelt_violation')">Cinto</div>
           <div class="pill" data-cat="wrong_way_violation" onclick="setReviewFilter('wrong_way_violation')">Contramão</div>
+          <div class="pill" data-cat="illegal_parking_violation" onclick="setReviewFilter('illegal_parking_violation')">Estac. proibido</div>
+          <div class="pill" data-cat="sidewalk_violation" onclick="setReviewFilter('sidewalk_violation')">Na calçada</div>
+          <div class="pill" data-cat="pedestrian_priority_violation" onclick="setReviewFilter('pedestrian_priority_violation')">Pref. pedestre</div>
+          <div class="pill" data-cat="crosswalk_stop_violation" onclick="setReviewFilter('crosswalk_stop_violation')">Parado na faixa</div>
+          <div class="pill" data-cat="moto_overload_violation" onclick="setReviewFilter('moto_overload_violation')">Moto +1 passag.</div>
+          <div class="pill" data-cat="forbidden_crossing_violation" onclick="setReviewFilter('forbidden_crossing_violation')">Conversão proibida</div>
+          <div class="pill" data-cat="stop_sign_violation" onclick="setReviewFilter('stop_sign_violation')">Não parou no PARE</div>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;">
@@ -972,7 +1199,13 @@
     </div>
     <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:0;">
       <div style="padding:1rem;border-right:1px solid #e8ecf1;background:#f8fafc;">
-        <div style="font-size:.72rem;color:#5f6f82;margin-bottom:.5rem;">Imagem capturada (clique e arraste para desenhar a caixa correta; arraste para ajustar).</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem;">
+          <div style="font-size:.72rem;color:#5f6f82;">Imagem capturada (clique e arraste para desenhar a caixa correta).</div>
+          <div style="display:flex;gap:.35rem;flex-shrink:0;">
+            <button class="btn" style="padding:.25rem .55rem;font-size:.72rem;" onclick="openViewer(true)" title="Tela cheia já ampliada na detecção (tecla Z)">Ampliar detecção</button>
+            <button class="btn" style="padding:.25rem .55rem;font-size:.72rem;" onclick="openViewer(false)" title="Tela cheia com zoom (tecla F)">Tela cheia</button>
+          </div>
+        </div>
         <div id="review-canvas-wrap" style="position:relative;display:inline-block;max-width:100%;border:1px solid #cfd8e3;background:#eef2f6;line-height:0;">
           <img id="review-img" src="" alt="Frame" style="display:block;max-width:100%;max-height:62vh;height:auto;">
           <canvas id="review-canvas" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;"></canvas>
@@ -985,6 +1218,10 @@
         </div>
       </div>
       <div style="padding:1rem;">
+        <div style="margin-bottom:.8rem;">
+          <div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;margin-bottom:.3rem;">Detecção ampliada <span style="text-transform:none;">(clique para abrir em tela cheia)</span></div>
+          <canvas id="review-crop" width="320" height="200" onclick="openViewer(true)" title="Abrir em tela cheia na detecção" style="width:100%;height:200px;background:#1b2531;border:1px solid #cfd8e3;border-radius:4px;cursor:zoom-in;display:block;"></canvas>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;font-size:.78rem;">
           <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">ID</div><div id="rv-id" style="font-family:monospace;font-size:.72rem;word-break:break-all;">—</div></div>
           <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Horário</div><div id="rv-time">—</div></div>
@@ -1005,6 +1242,13 @@
           <option value="motorcycle">motorcycle</option>
           <option value="seatbelt_violation">seatbelt_violation (sem cinto)</option>
           <option value="wrong_way_violation">wrong_way_violation (contramão)</option>
+          <option value="illegal_parking_violation">illegal_parking_violation (estacionamento proibido)</option>
+          <option value="sidewalk_violation">sidewalk_violation (veículo na calçada)</option>
+          <option value="pedestrian_priority_violation">pedestrian_priority_violation (sem preferência ao pedestre)</option>
+          <option value="crosswalk_stop_violation">crosswalk_stop_violation (parado na faixa)</option>
+          <option value="moto_overload_violation">moto_overload_violation (moto com +1 passageiro)</option>
+          <option value="forbidden_crossing_violation">forbidden_crossing_violation (conversão/retorno proibido)</option>
+          <option value="stop_sign_violation">stop_sign_violation (não parou no pare)</option>
           <option value="seatbelt_ok">seatbelt_ok (com cinto)</option>
           <option value="vehicle">vehicle</option>
           <option value="person">person</option>
@@ -1054,6 +1298,159 @@
 
 <script>
   /* ── Utilities ─────────────────────────────────────────── */
+  // Categorias de infração (destaque vermelho no feed e na tabela)
+  const VIOLATION_CATS = ['speed_violation','helmet_violation','wrong_way_violation','seatbelt_violation',
+    'illegal_parking_violation','sidewalk_violation','pedestrian_priority_violation','crosswalk_stop_violation',
+    'moto_overload_violation','forbidden_crossing_violation','stop_sign_violation'];
+
+
+  // ── Login: sessão, perfil e administração de usuários ─────────────────────
+  // Toda chamada à API passa por aqui: sessão vencida → tela de login;
+  // senha provisória → troca obrigatória; sem permissão → aviso.
+  const _rawFetch = window.fetch.bind(window);
+  let _lastForbiddenToast = 0;
+  window.fetch = async (...args) => {
+    const r = await _rawFetch(...args);
+    if (r.status === 401) {
+      const u = String(args[0] || '');
+      if (!u.includes('/api/auth/')) location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+    } else if (r.status === 403) {
+      r.clone().json().then(d => {
+        if (d.code === 'must_change_password') location.href = '/login?trocar=1';
+        else if (d.code === 'forbidden' && Date.now() - _lastForbiddenToast > 3000) {
+          _lastForbiddenToast = Date.now(); if (typeof toast === 'function') toast(d.detail || 'Sem permissão.', 'err');
+        }
+      }).catch(() => {});
+    }
+    return r;
+  };
+
+  let currentUser = null;
+  function escA(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function fmtDate(iso) { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('pt-BR'); }
+
+  async function loadCurrentUser() {
+    try {
+      const r = await fetch('/api/auth/me'); if (!r.ok) return;
+      currentUser = await r.json();
+      if (!currentUser.auth_enabled) return;              // login desativado: sem menu
+      document.getElementById('user-chip').hidden = false;
+      document.getElementById('user-name').textContent = currentUser.full_name || currentUser.username;
+      document.getElementById('user-role').textContent = currentUser.role_label || currentUser.role;
+      document.body.dataset.role = currentUser.role;
+      document.querySelectorAll('.admin-only').forEach(el => el.hidden = currentUser.role !== 'admin');
+      document.getElementById('btn-reset-db').hidden = currentUser.role !== 'admin';
+      document.getElementById('readonly-banner').hidden = currentUser.role !== 'leitor';
+    } catch (_) {}
+  }
+  loadCurrentUser();
+
+  function toggleUserMenu(ev) {
+    ev.stopPropagation();
+    const m = document.getElementById('user-menu'), b = document.getElementById('user-btn');
+    m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden));
+  }
+  document.addEventListener('click', e => {
+    const m = document.getElementById('user-menu');
+    if (m && !m.hidden && !e.target.closest('#user-chip')) { m.hidden = true; document.getElementById('user-btn').setAttribute('aria-expanded', 'false'); }
+  });
+
+  async function logout() {
+    try { await _rawFetch('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+    location.href = '/login';
+  }
+
+  function dlgMsg(id, text, kind = 'err') { const el = document.getElementById(id); el.innerHTML = text || ''; el.className = 'dlg-msg ' + kind; }
+
+  function openPasswordDialog() {
+    document.getElementById('user-menu').hidden = true;
+    ['pw-cur', 'pw-new', 'pw-new2'].forEach(id => document.getElementById(id).value = '');
+    dlgMsg('pw-msg', ''); document.getElementById('dlg-password').showModal();
+  }
+  async function submitPasswordChange(ev) {
+    ev.preventDefault();
+    const cur = document.getElementById('pw-cur').value, nw = document.getElementById('pw-new').value;
+    if (nw !== document.getElementById('pw-new2').value) { dlgMsg('pw-msg', 'As senhas não conferem.'); return; }
+    const r = await fetch('/api/auth/password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                   body: JSON.stringify({ current_password: cur, new_password: nw }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('pw-msg', escA(d.detail || 'Erro ao trocar a senha.')); return; }
+    document.getElementById('dlg-password').close(); toast('Senha alterada. As outras sessões foram encerradas.', 'ok');
+  }
+
+  let roleLabels = { admin: 'administrador', operador: 'operador', leitor: 'leitor' };
+  async function openUsersDialog() {
+    document.getElementById('user-menu').hidden = true; dlgMsg('users-msg', '');
+    document.getElementById('dlg-users').showModal(); await loadUsers();
+  }
+  async function loadUsers() {
+    const [ur, sr] = await Promise.all([fetch('/api/auth/users'), fetch('/api/auth/sessions')]);
+    if (!ur.ok) { dlgMsg('users-msg', 'Não foi possível carregar os usuários.'); return; }
+    const d = await ur.json(); roleLabels = d.roles || roleLabels;
+    document.getElementById('users-tbody').innerHTML = d.users.map(u => {
+      const me = currentUser && u.id === currentUser.id;
+      const status = !u.is_active ? '<span style="color:var(--danger)">desativado</span>'
+        : u.locked_until ? `<span style="color:var(--warning)">bloqueado até ${fmtDate(u.locked_until)}</span>`
+        : u.must_change_password ? 'senha provisória' : 'ativo';
+      return `<tr>
+        <td><strong>${escA(u.username)}</strong>${me ? ' (você)' : ''}</td>
+        <td>${escA(u.full_name || '—')}</td>
+        <td><select onchange="updateUser('${u.id}', {role: this.value}, this)">${Object.entries(roleLabels).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td>${status}</td>
+        <td>${fmtDate(u.last_login_at)}</td>
+        <td>
+          <button class="lnk" onclick="updateUser('${u.id}', {reset_password: true})">redefinir senha</button>
+          ${u.locked_until ? `<button class="lnk" onclick="updateUser('${u.id}', {unlock: true})">desbloquear</button>` : ''}
+          ${me ? '' : `<button class="lnk" style="color:${u.is_active ? 'var(--danger)' : 'var(--success)'}" onclick="updateUser('${u.id}', {is_active: ${!u.is_active}})">${u.is_active ? 'desativar' : 'reativar'}</button>`}
+        </td></tr>`;
+    }).join('');
+    if (sr.ok) {
+      const s = await sr.json();
+      document.getElementById('sessions-tbody').innerHTML = s.sessions.length ? s.sessions.map(x =>
+        `<tr><td>${escA(x.username)}</td><td>${fmtDate(x.last_seen_at)}</td><td>${escA(x.ip || '—')}</td><td class="detail">${escA((x.user_agent || '').slice(0, 80))}</td></tr>`).join('')
+        : '<tr><td colspan="4">Nenhuma sessão aberta.</td></tr>';
+    }
+  }
+  function showTempPassword(username, pass) {
+    dlgMsg('users-msg', `Senha provisória de <strong>${escA(username)}</strong>: <span class="temp-pass">${escA(pass)}</span> — copie agora; ela não será mostrada de novo.`, 'ok');
+  }
+  async function updateUser(id, patch, selectEl) {
+    if (patch.is_active === false && !confirm('Desativar este usuário? As sessões dele serão encerradas.')) { return; }
+    if (patch.reset_password && !confirm('Gerar uma senha provisória para este usuário? A senha atual deixa de valer.')) { return; }
+    const r = await fetch(`/api/auth/users/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('users-msg', escA(d.detail || 'Erro ao atualizar.')); await loadUsers(); return; }
+    await loadUsers();
+    if (d.temporary_password) showTempPassword(d.user.username, d.temporary_password);
+    else dlgMsg('users-msg', 'Alteração salva.', 'ok');
+  }
+  async function createUser(ev) {
+    ev.preventDefault();
+    const body = { username: document.getElementById('nu-user').value, full_name: document.getElementById('nu-name').value,
+                   role: document.getElementById('nu-role').value };
+    const r = await fetch('/api/auth/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('users-msg', escA(d.detail || 'Erro ao criar.')); return; }
+    document.getElementById('nu-user').value = ''; document.getElementById('nu-name').value = '';
+    await loadUsers(); showTempPassword(d.user.username, d.temporary_password);
+  }
+
+  const AUDIT_NAMES = { login: 'entrou', login_failed: 'falha de login', login_blocked: 'login bloqueado', logout: 'saiu',
+    password_changed: 'trocou a senha', password_change_failed: 'errou a senha atual', user_created: 'criou usuário',
+    user_updated: 'alterou usuário', validation: 'validou detecção', data_reset: 'apagou registros', setup_admin: 'criou o 1º administrador' };
+  async function openAuditDialog() { document.getElementById('user-menu').hidden = true; document.getElementById('dlg-audit').showModal(); await loadAudit(); }
+  async function loadAudit() {
+    const q = new URLSearchParams({ limit: 300 });
+    const u = document.getElementById('au-user').value.trim(), a = document.getElementById('au-action').value;
+    if (u) q.set('username', u); if (a) q.set('action', a);
+    const r = await fetch('/api/auth/audit?' + q); if (!r.ok) return;
+    const d = await r.json();
+    document.getElementById('audit-tbody').innerHTML = d.events.length ? d.events.map(e =>
+      `<tr><td>${fmtDate(e.timestamp)}</td><td>${escA(e.username || '—')}</td><td>${escA(AUDIT_NAMES[e.action] || e.action)}</td>
+       <td class="detail">${escA(Object.entries(e.detail || {}).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · '))}</td><td>${escA(e.ip || '—')}</td></tr>`).join('')
+      : '<tr><td colspan="5">Nenhum evento.</td></tr>';
+  }
+
   function toast(msg, type = 'ok') {
     const c = document.getElementById('toasts');
     const t = document.createElement('div');
@@ -1082,7 +1479,8 @@
   function tagHTML(cat) {
     const m = { vehicle:['Veículo','tag-v'], motorcycle:['Moto','tag-m'], person:['Pessoa','tag-p'],
                  speed_violation:['Excesso Vel.','tag-d'], helmet_violation:['S/ Capacete','tag-d'],
-                 seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'], wrong_way_violation:['Contramão','tag-d'] };
+                 seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'], wrong_way_violation:['Contramão','tag-d'],
+                 illegal_parking_violation:['Estac. proibido','tag-d'], sidewalk_violation:['Na calçada','tag-d'], pedestrian_priority_violation:['Pref. pedestre','tag-d'], crosswalk_stop_violation:['Parado na faixa','tag-d'], moto_overload_violation:['Moto +1 passag.','tag-d'], forbidden_crossing_violation:['Conversão proibida','tag-d'], stop_sign_violation:['Não parou no PARE','tag-d'] };
     const [lbl, cls] = m[cat] || [cat||'Outro','tag-o'];
     return `<span class="tag ${cls}">${lbl}</span>`;
   }
@@ -1111,8 +1509,8 @@
     }}
   });
 
-  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', wrong_way_violation:'#8e2f6f', other:'#7a8796' };
-  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', other:'Outros' };
+  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', wrong_way_violation:'#8e2f6f', illegal_parking_violation:'#9a5b13', sidewalk_violation:'#7b4fa0', pedestrian_priority_violation:'#b03a2e', crosswalk_stop_violation:'#6d4c41', moto_overload_violation:'#c2185b', forbidden_crossing_violation:'#d84315', stop_sign_violation:'#b71c1c', other:'#7a8796' };
+  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Excesso de velocidade (estim.)', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', other:'Outros' };
 
   const donutChart = new Chart(document.getElementById('donutChart'), {
     type: 'doughnut',
@@ -1135,11 +1533,125 @@
     }
   });
 
+
+  /* ── Relatório científico (protocolo de avaliação) ───────────────────── */
+  const sciEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const sciPct = v => v == null ? '—' : (100 * v).toFixed(1).replace('.', ',') + '%';
+  const sciCi = ci => (ci && ci[0] != null) ? `${sciPct(ci[0])} – ${sciPct(ci[1])}` : '';
+  const sciNum = v => v == null ? '—' : String(v);
+  const SCI_TD = 'style="padding:.35rem;border-bottom:1px solid #eef1f5;vertical-align:top;"';
+
+  function sciQuery() {
+    const cam = document.getElementById('global-cam-filter')?.value || '';
+    const by = document.getElementById('sci-by')?.value || 'event';
+    return `by=${by}` + (cam ? `&camera_id=${encodeURIComponent(cam)}` : '');
+  }
+
+  async function fetchSciReport() {
+    const q = sciQuery();
+    document.getElementById('sci-export-json').href = `/api/validation/export?format=json&${q}`;
+    document.getElementById('sci-export-csv').href = `/api/validation/export?format=csv&${q}`;
+    let r;
+    try { r = await fetch(`/api/validation/report?${q}`).then(x => x.json()); }
+    catch (e) { document.getElementById('sci-summary').textContent = 'Não foi possível carregar o relatório.'; return; }
+
+    const a = r.accuracy || {};
+    document.getElementById('sci-summary').innerHTML = r.units_validated
+      ? `<b>${r.units_validated}</b> unidade(s) validada(s) · <b>${r.records_pending}</b> registro(s) pendente(s) · ` +
+        `acurácia geral <b>${sciPct(a.value)}</b> (IC 95%: ${sciCi(a.ci95)}; n=${a.n}).<br>` +
+        `<span style="color:#6b7c8f;">${sciEsc(r.unit_definition)}</span>`
+      : 'Sem dados suficientes: nenhuma detecção validada neste filtro. Use a validação rápida (fila) para começar.';
+
+    const rows = (r.classes || []).filter(c => c.n || c.pending || c.with_ground_truth);
+    document.getElementById('sci-class-body').innerHTML = rows.length ? rows.map(c => {
+      const g = c.with_ground_truth;
+      const small = c.n && !c.reliable ? ' <span title="amostra menor que 30" style="color:#b26a00;">⚠ n&lt;30</span>' : '';
+      const origins = (c.by_origin || []).map(o => `${sciEsc(o.origin)}: ${o.tp}/${o.n} (${sciPct(o.precision)})`).join('<br>');
+      const rec = g ? `${sciPct(g.recall)}<br><span style="color:#6b7c8f;">${sciCi(g.recall_ci95)}</span><br><span style="color:#6b7c8f;font-size:.68rem;">${sciEsc(g.coverage)}</span>` : '<span style="color:#8a99ab;">sem gabarito</span>';
+      return `<tr><td ${SCI_TD}><b>${sciEsc(c.name)}</b>${small}</td><td ${SCI_TD}>${c.n}</td><td ${SCI_TD}>${c.tp}</td><td ${SCI_TD}>${c.fp}</td>` +
+             `<td ${SCI_TD}>${g ? g.fn : '—'}</td><td ${SCI_TD}>${sciPct(c.precision)}<br><span style="color:#6b7c8f;">${sciCi(c.precision_ci95)}</span></td>` +
+             `<td ${SCI_TD}>${rec}</td><td ${SCI_TD}>${g && g.f1 != null ? g.f1.toFixed(3).replace('.', ',') : '—'}</td>` +
+             `<td ${SCI_TD}>${origins || '—'}</td><td ${SCI_TD}>${c.pending}</td></tr>`;
+    }).join('') : `<tr><td colspan="10" style="padding:.8rem;color:#8a99ab;">Sem dados suficientes.</td></tr>`;
+
+    const mats = Object.entries(r.confusion_matrices || {});
+    document.getElementById('sci-matrices').innerHTML = mats.length ? mats.map(([name, m]) => {
+      const head = m.names_cols.map(n => `<th style="padding:.25rem .4rem;border:1px solid #e3e8ee;background:#f6f8fb;">${sciEsc(n)}</th>`).join('');
+      const body = m.matrix.map((row, i) => `<tr><th style="padding:.25rem .4rem;border:1px solid #e3e8ee;background:#f6f8fb;text-align:left;">${sciEsc(m.names_rows[i])}</th>` +
+        row.map((v, j) => `<td style="padding:.25rem .4rem;border:1px solid #e3e8ee;text-align:right;${m.rows_predicted[i] === m.cols_actual[j] ? 'font-weight:700;' : ''}">${v}</td>`).join('') + '</tr>').join('');
+      return `<div style="margin-bottom:.7rem;"><div style="color:#5f6f82;margin-bottom:.2rem;">${sciEsc(name)} (n=${m.n})</div>` +
+             `<table style="border-collapse:collapse;"><thead><tr><th style="padding:.25rem .4rem;border:1px solid #e3e8ee;">predito \\ real</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    }).join('') : '<span style="color:#8a99ab;">Sem dados suficientes.</span>';
+
+    const ct = r.counting || {};
+    document.getElementById('sci-counting').innerHTML = ct.n
+      ? `<table style="border-collapse:collapse;width:100%;"><thead><tr style="color:#5f6f82;text-align:left;"><th>Câmera/vídeo</th><th>Sistema</th><th>Real</th><th>Erro</th></tr></thead><tbody>` +
+        ct.items.map(i => `<tr><td>${sciEsc(i.id)}</td><td>${i.system}</td><td>${i.ground_truth}</td><td>${i.error > 0 ? '+' : ''}${i.error}</td></tr>`).join('') +
+        `</tbody></table><div style="margin-top:.3rem;">MAE = <b>${ct.mae.toFixed(2).replace('.', ',')}</b> veículo(s) por vídeo · acerto global = <b>${sciPct(ct.global_accuracy)}</b> (n=${ct.n})</div>` +
+        `<div style="color:#6b7c8f;margin-top:.2rem;">${sciEsc(ct.definition)}</div>`
+      : '<span style="color:#8a99ab;">Sem gabarito de contagem. Preencha o formulário ao lado.</span>';
+
+    const sp = r.speed || {}, st = sp.stats || {};
+    const kmh = v => v == null ? '—' : v.toFixed(1).replace('.', ',');
+    document.getElementById('sci-speed').innerHTML = st.n
+      ? `n=${st.n} · média ${kmh(st.mean)} · mín ${kmh(st.min)} · máx ${kmh(st.max)} · p95 ${kmh(st.p95)} km/h · excessos estimados: ${sp.violations_estimated}`
+      : 'Sem medições de velocidade (desativada em vídeos gravados com câmera na mão).';
+    document.getElementById('sci-speed').innerHTML += `<div style="color:#6b7c8f;margin-top:.2rem;">Calibração: ${sciEsc(sp.calibration?.dist_meters)} m na altura do quadro · limite ${sciEsc(sp.calibration?.max_speed_kmh)} km/h. ${sciEsc(sp.warning)}</div>`;
+
+    const ab = r.ablation;
+    document.getElementById('sci-ablation').innerHTML = ab
+      ? `<table style="border-collapse:collapse;width:100%;"><tbody>` +
+        Object.entries(ab.variants.counting).map(([k, d]) => `<tr><td style="padding:.15rem .3rem;">${k}</td><td>${sciEsc(d)}</td><td style="text-align:right;"><b>${ab.totals.counting[k]}</b></td></tr>`).join('') +
+        Object.entries(ab.variants.helmet).map(([k, d]) => `<tr><td style="padding:.15rem .3rem;">${k}</td><td>${sciEsc(d)}</td><td style="text-align:right;"><b>${ab.totals.helmet[k]}</b></td></tr>`).join('') +
+        `</tbody></table><div style="color:#6b7c8f;margin-top:.2rem;">${ab.videos.length} vídeo(s); gerado em ${sciEsc(ab.generated_at)}. ${sciEsc(ab.note)}</div>`
+      : '<span style="color:#8a99ab;">Ablação não executada (scripts/ablation_eventos.py).</span>';
+
+    const cams = (r.by_source || []).map(s => s.camera_id).filter(c => c && !c.startsWith('lote:'));
+    document.getElementById('gt-camera-list').innerHTML = cams.map(c => `<option value="${sciEsc(c)}">`).join('');
+    fetchSciConfig();
+  }
+
+  let sciConfigLoaded = false;
+  async function fetchSciConfig() {
+    if (sciConfigLoaded) return;
+    try {
+      const d = await fetch('/api/validation/export?format=json').then(x => x.json());
+      const c = d.experiment_config, p = c.pipeline, live = c.live_session || {};
+      const mrow = (k, m) => `<tr><td style="padding:.15rem .3rem;">${k}</td><td>${m.file.exists ? sciEsc(m.file.path.split('/').pop()) : 'ausente'}</td>` +
+        `<td style="font-family:monospace;">${m.file.sha256 ? m.file.sha256.slice(0, 12) : '—'}</td><td>${m.file.size_bytes ? (m.file.size_bytes / 1048576).toFixed(1) + ' MB' : '—'}</td></tr>`;
+      document.getElementById('sci-config').innerHTML =
+        `<table style="border-collapse:collapse;width:100%;"><thead><tr style="color:#5f6f82;text-align:left;"><th>Modelo</th><th>Arquivo</th><th>SHA-256</th><th>Tamanho</th></tr></thead><tbody>` +
+        mrow('detector geral', c.models.coco) + mrow('capacete', c.models.helmet) + mrow('cinto', c.models.seatbelt) + `</tbody></table>` +
+        `<div style="margin-top:.4rem;line-height:1.5;">git ${sciEsc((c.git.commit || '?').slice(0, 9))} (${sciEsc(c.git.branch)}${c.git.dirty ? ', com alterações não commitadas' : ''}) · Python ${sciEsc(c.versions.python)} · ONNX Runtime ${sciEsc(c.versions.onnxruntime)}<br>` +
+        `Confiança: COCO ${c.models.coco.confidence} · especialistas ${c.models.helmet.confidence_live} · votação ${p.helmet_min_votes} votos a cada ${p.helmet_every_n} quadros · caixa mín. ${p.helmet_min_box_px}/${p.seatbelt_min_box_px} px<br>` +
+        `Rastreador: ${p.tracker.max_distance_px} px / ${p.tracker.max_disappeared_frames} quadros · histerese ${p.line_hysteresis_px} px · frame_skip ${p.frame_skip} · target_fps ${p.target_fps}<br>` +
+        `Linha: ${sciEsc(JSON.stringify(live.line_coords))} · sentido permitido: ${sciEsc(live.allowed_direction || 'não definido')} · ` +
+        `velocidade estimada: dist_meters ${sciEsc(live.dist_meters)} m, limite ${sciEsc(live.max_speed)} km/h</div>`;
+      sciConfigLoaded = true;
+    } catch (e) { document.getElementById('sci-config').textContent = 'Configuração indisponível.'; }
+  }
+
+  async function saveGroundTruth(ev) {
+    ev.preventDefault();
+    const int = id => { const v = document.getElementById(id).value; return v === '' ? null : parseInt(v, 10); };
+    const events = {};
+    [['gt-helmet', 'helmet_violation'], ['gt-wrongway', 'wrong_way_violation'], ['gt-seatbelt', 'seatbelt_violation']]
+      .forEach(([id, k]) => { const v = int(id); if (v != null) events[k] = v; });
+    const body = { camera_id: document.getElementById('gt-camera').value.trim(), ground_truth_vehicle_count: int('gt-vehicles'),
+                   system_vehicle_count: int('gt-system'), ground_truth_events: events,
+                   notes: document.getElementById('gt-notes').value || null };
+    const r = await fetch('/api/validation/ground-truth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) { toast('Gabarito não salvo: ' + JSON.stringify(d.detail), 'warn'); return; }
+    toast(`Gabarito salvo para ${body.camera_id}.`, 'ok');
+    fetchSciReport();
+  }
+
   async function fetchModelMetrics() {
     try {
       const cam = document.getElementById('global-cam-filter')?.value || '';
       const d = await fetch('/api/validation/models' + (cam ? `?camera_id=${encodeURIComponent(cam)}` : '')).then(r => r.json());
-      const short = { coco: 'Veículos/motos/pessoas', helmet: 'Capacete', seatbelt: 'Cinto', wrong_way: 'Contramão' };
+      const short = { coco: 'Veículos/motos/pessoas', helmet: 'Capacete', seatbelt: 'Cinto', wrong_way: 'Contramão', zone_rules: 'Zonas e lotação' };
       const withData = d.models.filter(m => m.validated > 0);
       modelPrecisionChart.data.labels = withData.map(m => `${short[m.model]} (n=${m.validated})`);
       modelPrecisionChart.data.datasets[0].data = withData.map(m => [m.ci95_low, m.ci95_high]);
@@ -1177,7 +1689,7 @@
       labels: [],
       datasets: [
         {
-          label: 'Velocidade Média (km/h)',
+          label: 'Velocidade média estimada (km/h)',
           data: [],
           borderColor: '#2e7d5b',
           backgroundColor: 'rgba(46,125,91,.08)',
@@ -1417,7 +1929,7 @@
         return;
       }
       tbody.innerHTML = d.items.map(i => {
-        const isViol = ['speed_violation','helmet_violation','wrong_way_violation'].includes(i.category);
+        const isViol = VIOLATION_CATS.includes(i.category);
         const ts = i.timestamp ? new Date(i.timestamp+'Z').toLocaleString('pt-BR') : '—';
         const conf = Math.round((i.confidence||0)*100);
         const frame = i.has_frame ? `<button class="thumb-btn" onclick="openReviewById('${i.id}')">
@@ -1524,7 +2036,113 @@
     try { await loadReviewQueue(); } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
   }
 
-  function closeReview() { document.getElementById('review-modal').style.display = 'none'; }
+  function closeReview() { closeViewer(); document.getElementById('review-modal').style.display = 'none'; }
+
+  /* ── Recorte ampliado e visualizador em tela cheia da validação ── */
+  // Recorte da região da caixa (com margem), em resolução original da imagem.
+  function reviewCropRect(img, box, margin = 1.0, minPx = 64) {
+    const W = img.naturalWidth, H = img.naturalHeight;
+    let x1 = box.x1*W, y1 = box.y1*H, x2 = box.x2*W, y2 = box.y2*H;
+    const bw = Math.max(x2-x1, minPx), bh = Math.max(y2-y1, minPx);
+    const cx = (x1+x2)/2, cy = (y1+y2)/2;
+    const w = Math.min(W, bw*(1+2*margin)), h = Math.min(H, bh*(1+2*margin));
+    const sx = Math.min(Math.max(0, cx-w/2), W-w), sy = Math.min(Math.max(0, cy-h/2), H-h);
+    return {sx, sy, w, h};
+  }
+  function drawReviewCrop() {
+    const c = document.getElementById('review-crop'); if (!c) return;
+    const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    c.width = Math.round((r.width || 320) * dpr); c.height = Math.round(200 * dpr);
+    const ctx = c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+    const img = document.getElementById('review-img');
+    if (!reviewBox || !img.complete || !img.naturalWidth) {
+      ctx.fillStyle = '#8b98a6'; ctx.font = `${12*dpr}px IBM Plex Sans, Arial`; ctx.textAlign = 'center';
+      ctx.fillText(reviewBox ? 'Carregando…' : 'Sem caixa de detecção', c.width/2, c.height/2); return;
+    }
+    const {sx, sy, w, h} = reviewCropRect(img, reviewBox);
+    const s = Math.min(c.width/w, c.height/h), dw = w*s, dh = h*s, dx = (c.width-dw)/2, dy = (c.height-dh)/2;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, w, h, dx, dy, dw, dh);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    ctx.strokeStyle = '#ffd33d'; ctx.lineWidth = 2*dpr;
+    ctx.strokeRect(dx+(reviewBox.x1*W-sx)*s, dy+(reviewBox.y1*H-sy)*s, (reviewBox.x2-reviewBox.x1)*W*s, (reviewBox.y2-reviewBox.y1)*H*s);
+    ctx.fillStyle = 'rgba(13,17,23,.7)'; ctx.fillRect(4*dpr, 4*dpr, 64*dpr, 18*dpr);
+    ctx.fillStyle = '#fff'; ctx.font = `${11*dpr}px IBM Plex Sans, Arial`; ctx.textAlign = 'left';
+    ctx.fillText(`${(s/dpr).toFixed(1)}×`, 9*dpr, 17*dpr);
+  }
+
+  const viewer = {s: 1, tx: 0, ty: 0, showBox: true, drag: null};
+  function viewerOpen() { return document.getElementById('review-viewer').style.display === 'block'; }
+  function openViewer(focusBox) {
+    if (!reviewItems[reviewIdx]) return;
+    document.getElementById('review-viewer').style.display = 'block';
+    viewerLoad(focusBox);
+  }
+  function closeViewer() { const v = document.getElementById('review-viewer'); if (v) v.style.display = 'none'; }
+  function viewerLoad(focusBox) {
+    const src = document.getElementById('review-img'), img = document.getElementById('rvw-img');
+    const done = () => { drawViewerBox(); (focusBox === false || (focusBox === undefined && !viewer.focusNext)) ? viewerFit() : viewerFocusBox(); };
+    if (focusBox !== undefined) viewer.focusNext = !!focusBox;   // mantém o modo ao navegar pela fila
+    if (img.getAttribute('src') === src.getAttribute('src') && img.complete && img.naturalWidth) { done(); return; }
+    img.onload = done; img.src = src.getAttribute('src');
+  }
+  function viewerApply() {
+    document.getElementById('rvw-stage').style.transform = `translate(${viewer.tx}px,${viewer.ty}px) scale(${viewer.s})`;
+    drawViewerBox();
+    const it = reviewItems[reviewIdx];
+    document.getElementById('rvw-info').textContent = it
+      ? `${reviewIdx+1}/${reviewItems.length} · ${it.label || '—'} · ${Math.round((it.confidence||0)*100)}% · zoom ${Math.round(viewer.s*100)}%`
+      : '';
+  }
+  function viewerFit() {
+    const img = document.getElementById('rvw-img'); if (!img.naturalWidth) return;
+    const W = innerWidth, H = innerHeight;
+    viewer.s = Math.min(W/img.naturalWidth, H/img.naturalHeight);
+    viewer.tx = (W - img.naturalWidth*viewer.s)/2; viewer.ty = (H - img.naturalHeight*viewer.s)/2;
+    viewerApply();
+  }
+  function viewerFocusBox() {
+    const img = document.getElementById('rvw-img'); if (!img.naturalWidth) return;
+    if (!reviewBox) { viewerFit(); return; }
+    const {sx, sy, w, h} = reviewCropRect(img, reviewBox, 0.8, 32);
+    const W = innerWidth, H = innerHeight;
+    viewer.s = Math.min(W/w, H/h, 12);
+    viewer.tx = W/2 - (sx + w/2)*viewer.s; viewer.ty = H/2 - (sy + h/2)*viewer.s;
+    viewerApply();
+  }
+  function viewerZoom(f, cx = innerWidth/2, cy = innerHeight/2) {
+    const s2 = Math.min(Math.max(viewer.s*f, 0.05), 40);
+    viewer.tx = cx - (cx - viewer.tx)*(s2/viewer.s); viewer.ty = cy - (cy - viewer.ty)*(s2/viewer.s);
+    viewer.s = s2; viewerApply();
+  }
+  function viewerToggleBox() { viewer.showBox = !viewer.showBox; drawViewerBox(); }
+  function drawViewerBox() {
+    const img = document.getElementById('rvw-img'), c = document.getElementById('rvw-canvas');
+    if (!img.naturalWidth) return;
+    if (c.width !== img.naturalWidth || c.height !== img.naturalHeight) { c.width = img.naturalWidth; c.height = img.naturalHeight; }
+    const ctx = c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);
+    if (!reviewBox || !viewer.showBox) return;
+    const W = c.width, H = c.height, lw = Math.max(1, 2/viewer.s);
+    ctx.strokeStyle = '#ffd33d'; ctx.lineWidth = lw; ctx.setLineDash([6*lw, 4*lw]);
+    ctx.strokeRect(reviewBox.x1*W, reviewBox.y1*H, (reviewBox.x2-reviewBox.x1)*W, (reviewBox.y2-reviewBox.y1)*H);
+  }
+  (function bindViewer() {
+    const v = document.getElementById('review-viewer'), st = document.getElementById('rvw-stage');
+    v.addEventListener('wheel', e => { e.preventDefault(); viewerZoom(e.deltaY < 0 ? 1.2 : 1/1.2, e.clientX, e.clientY); }, {passive: false});
+    v.addEventListener('mousedown', e => {
+      if (e.target.closest('button')) return;
+      viewer.drag = {x: e.clientX - viewer.tx, y: e.clientY - viewer.ty}; st.style.cursor = 'grabbing'; e.preventDefault();
+    });
+    window.addEventListener('mousemove', e => { if (!viewer.drag) return; viewer.tx = e.clientX - viewer.drag.x; viewer.ty = e.clientY - viewer.drag.y; viewerApply(); });
+    window.addEventListener('mouseup', () => { if (viewer.drag) { viewer.drag = null; st.style.cursor = 'grab'; } });
+    v.addEventListener('dblclick', e => {
+      if (e.target.closest('button')) return;
+      const img = document.getElementById('rvw-img');
+      const fit = Math.min(innerWidth/img.naturalWidth, innerHeight/img.naturalHeight);
+      viewer.s > fit*1.05 ? viewerFit() : viewerZoom(3, e.clientX, e.clientY);
+    });
+    window.addEventListener('resize', () => { if (viewerOpen()) viewerApply(); });
+  })();
   function reviewPrev() { if (reviewIdx > 0) { reviewIdx--; loadReviewItem(); } }
   function reviewNext() { if (reviewIdx < reviewItems.length - 1) { reviewIdx++; loadReviewItem(); } else { toast('Fim da fila.', 'ok'); } }
 
@@ -1538,12 +2156,20 @@
       : 'Tudo validado: nenhuma detecção pendente neste filtro.';
     reviewBox = null;
     const c = document.getElementById('review-canvas'); c.width = 0; c.height = 0;
+    drawReviewCrop();
+    if (viewerOpen()) closeViewer();
   }
 
   // Atalhos: → próxima · ← anterior · ↑ correto · ↓ incorreto (fora de campos de texto)
   document.addEventListener('keydown', e => {
     if (document.getElementById('review-modal').style.display !== 'flex') return;
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    if (viewerOpen()) {
+      const v = {Escape: closeViewer, '+': () => viewerZoom(1.4), '=': () => viewerZoom(1.4), '-': () => viewerZoom(1/1.4),
+                 '0': viewerFit, b: viewerFocusBox, B: viewerFocusBox, h: viewerToggleBox, H: viewerToggleBox,
+                 f: closeViewer, F: closeViewer}[e.key];
+      if (v) { e.preventDefault(); v(); return; }
+    } else if (['f','F','z','Z'].includes(e.key)) { e.preventDefault(); openViewer(e.key.toLowerCase() === 'z'); return; }
     const act = {ArrowRight: reviewNext, ArrowLeft: reviewPrev,
                  ArrowUp: () => submitReview(true), ArrowDown: () => submitReview(false),
                  Escape: closeReview, t: saveToTestSet, T: saveToTestSet}[e.key];
@@ -1556,7 +2182,7 @@
     if (!it) { showReviewEmpty(); return; }
     const img = document.getElementById('review-img');
     img.style.display = 'block';
-    img.onload = () => { syncReviewCanvas(); drawReview(); };
+    img.onload = () => { syncReviewCanvas(); drawReview(); if (viewerOpen()) viewerLoad(); };
     img.src = `/api/frames/${it.id}`;
     document.getElementById('review-counter').textContent = `${reviewIdx+1} de ${reviewItems.length} pendente(s)`;
     document.getElementById('rv-id').textContent = it.id || '—';
@@ -1599,6 +2225,8 @@
     ctx.font = '12px IBM Plex Sans, Arial'; const tw = ctx.measureText(label).width;
     ctx.fillStyle = '#1f4f8a'; ctx.fillRect(x, Math.max(0,y-18), tw+8, 18);
     ctx.fillStyle = '#fff'; ctx.fillText(label, x+4, Math.max(12,y-5));
+    drawReviewCrop();
+    if (viewerOpen()) drawViewerBox();
   }
   function clearReviewBox(){ reviewBox=null; drawReview(); }
   function resetReviewBox(){ const it=reviewItems[reviewIdx]; reviewBox=(it&&Array.isArray(it.bbox)&&it.bbox.length===4)?{x1:+it.bbox[0],y1:+it.bbox[1],x2:+it.bbox[2],y2:+it.bbox[3]}:null; drawReview(); }
@@ -1701,7 +2329,7 @@
   function updateFeedUI(dets) {
     if (!dets || !dets.length) return;
     const html = dets.map(d => {
-      const isViol = ['speed_violation','helmet_violation','wrong_way_violation'].includes(d.category);
+      const isViol = VIOLATION_CATS.includes(d.category);
       const cat = isViol ? 'violation' : (d.category||'other');
       const speedPill = d.speed_kmh != null
         ? `<span class="speed-pill ${isViol ? 'speed-err' : 'speed-ok'}">${parseFloat(d.speed_kmh).toFixed(1)} km/h</span>`
@@ -1725,7 +2353,7 @@
     const maxS = parseFloat(document.getElementById('inp-max-speed').value);
     const dist = document.getElementById('inp-dist-meters').value;
     const spd = first.speed_kmh != null ? parseFloat(first.speed_kmh) : null;
-    const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO DE VELOCIDADE' : 'DENTRO DO LIMITE');
+    const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO (ESTIMADO)' : 'DENTRO DO LIMITE (ESTIMADO)');
     document.getElementById('academic-formula').innerHTML = `
       <strong>Modelo Cinemático:</strong> Δd_m = Δpx · (d_frame / H_frame) &nbsp;|&nbsp; v_inst = 3,6 · (Δd_m / Δt) &nbsp;|&nbsp; v_t = α·v_inst + (1−α)·v_{t−1} (α=0,7 se n≤5; 0,3 se n&gt;5; teto 180 km/h)<br>
       <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
@@ -1768,6 +2396,149 @@
       allowedDirection = val || '';
       toast(val ? `Sentido permitido: ${val}. O sentido oposto será marcado como contramão.` : 'Regra de sentido removida.', 'ok');
     } catch(e) { toast('Erro ao definir sentido: ' + e.message, 'err'); refreshAllowedOptions(); }
+  }
+
+
+  // ── Regras de zona (domain/zone_rules.py) ─────────────────────────────────
+  const ZONE_KIND_NAMES = { no_parking: 'proibido estacionar', sidewalk: 'calçada/canteiro', crosswalk: 'faixa de pedestres' };
+  const ZONE_EVENT_NAMES = { illegal_parking_violation: 'estacionamento proibido', sidewalk_violation: 'na calçada',
+    pedestrian_priority_violation: 'sem preferência ao pedestre', crosswalk_stop_violation: 'parado na faixa',
+    moto_overload_violation: 'moto com +1 passageiro', forbidden_crossing_violation: 'conversão proibida',
+    stop_sign_violation: 'não parou no PARE' };
+  const LINE_KIND_NAMES = { forbidden: 'conversão proibida', stop: 'PARE' };
+  let zones = [], ruleLines = [], zoneParams = {}, zoneDrawing = null;
+  // Mesmo critério do servidor (image_direction_labels) para nomear os sentidos de uma linha
+  function lineLabels(p) {
+    const [[x1, y1], [x2, y2]] = p; const nx = -(y2 - y1), ny = (x2 - x1);
+    if (Math.abs(ny) >= Math.abs(nx)) return ny > 0 ? ['descendo', 'subindo'] : ['subindo', 'descendo'];
+    return nx > 0 ? ['para a direita', 'para a esquerda'] : ['para a esquerda', 'para a direita'];
+  }
+
+  function escHtml(t) { return String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function renderZoneList() {
+    const el = document.getElementById('lv-zone-list'); if (!el) return;
+    el.innerHTML = zones.length ? zones.map((z, i) =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;font-size:.74rem;padding:.1rem 0;">
+         <span>${escHtml(z.name)} <span style="color:#66788c;">(${ZONE_KIND_NAMES[z.kind] || z.kind}, ${z.points.length} pts)</span></span>
+         <a href="#" onclick="removeZone(${i});return false;" style="color:var(--danger, #c0392b);">remover</a></div>`).join('')
+      : '<span style="font-size:.74rem;color:#66788c;">Nenhuma zona definida.</span>';
+    el.innerHTML += ruleLines.map((l, i) =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;gap:.3rem;font-size:.74rem;padding:.1rem 0;">
+         <span>${escHtml(l.name)} <span style="color:#66788c;">(${LINE_KIND_NAMES[l.kind] || l.kind})</span></span>
+         <select onchange="setLineDirection(${i}, this.value)" style="font-size:.7rem;padding:.1rem;border:1px solid #cfd8e3;border-radius:4px;">
+           <option value="">qualquer sentido</option>
+           ${lineLabels(l.points).map(d => `<option value="${d}" ${l.direction === d ? 'selected' : ''}>${d}</option>`).join('')}
+         </select>
+         <a href="#" onclick="removeRuleLine(${i});return false;" style="color:var(--danger, #c0392b);">remover</a></div>`).join('');
+  }
+  function setLineDirection(i, v) { ruleLines[i].direction = v || null; saveZones(); }
+  function removeRuleLine(i) { ruleLines.splice(i, 1); saveZones(); }
+
+  async function loadZones() {
+    try {
+      const d = await fetch('/api/live/zones').then(r => r.json());
+      zones = d.zones || []; ruleLines = d.lines || []; zoneParams = d.params || {};
+      if (zoneParams.parking_dwell_s) document.getElementById('zn-dwell').value = zoneParams.parking_dwell_s;
+      renderZoneList(); updateZoneUI({ zone_counts: d.counts || {} });
+    } catch(e) {}
+  }
+
+  async function saveZones() {
+    const dwell = parseFloat(document.getElementById('zn-dwell').value) || 60;
+    try {
+      const r = await fetch('/api/live/zones', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ zones, lines: ruleLines, params: { parking_dwell_s: dwell } }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail);
+      zones = d.zones; ruleLines = d.lines || [];
+      if (!d.saved) toast('Zonas aplicadas, mas não salvas: inicie uma câmera para salvá-las nela.', 'warn');
+    } catch(e) { toast('Erro ao salvar zonas: ' + e.message, 'err'); }
+    renderZoneList();
+  }
+
+  function removeZone(i) { zones.splice(i, 1); saveZones(); }
+
+  // Área útil do vídeo dentro do canvas (object-fit: contain deixa faixas pretas)
+  function liveContentRect() {
+    const r = liveCanvas.getBoundingClientRect();
+    const iw = liveCanvas.width || 4, ih = liveCanvas.height || 3;
+    const s = Math.min(r.width / iw, r.height / ih);
+    const w = iw * s, h = ih * s;
+    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h, box: r };
+  }
+
+  function drawZonePreview() {
+    const c = document.getElementById('zone-draw'); const rr = liveContentRect();
+    c.width = rr.box.width; c.height = rr.box.height;
+    const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
+    if (!zoneDrawing) return;
+    const ox = rr.left - rr.box.left, oy = rr.top - rr.box.top;
+    ctx.strokeStyle = '#ffd400'; ctx.fillStyle = 'rgba(255,212,0,.25)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    zoneDrawing.points.forEach(([x, y], k) => { const px = ox + x * rr.width, py = oy + y * rr.height; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    if (zoneDrawing.points.length > 2) { ctx.closePath(); ctx.fill(); }
+    ctx.stroke();
+    zoneDrawing.points.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(ox + x * rr.width, oy + y * rr.height, 4, 0, 6.3); ctx.fillStyle = '#ffd400'; ctx.fill(); });
+  }
+
+  function toggleZoneDraw() {
+    const btn = document.getElementById('zn-draw-btn'), ov = document.getElementById('zone-draw');
+    if (zoneDrawing) { finishZone(); return; }
+    const kind = document.getElementById('zn-kind').value;
+    zoneDrawing = { kind, points: [] };
+    ov.style.pointerEvents = 'auto'; ov.style.cursor = 'crosshair';
+    btn.textContent = 'Concluir';
+    toast(kind.startsWith('line:') ? 'Clique nas duas pontas da linha sobre o vídeo.'
+          : 'Clique nos vértices da zona sobre o vídeo; duplo clique ou "Concluir" para fechar.', 'ok');
+    drawZonePreview();
+  }
+
+  function finishZone() {
+    const btn = document.getElementById('zn-draw-btn'), ov = document.getElementById('zone-draw');
+    const zd = zoneDrawing; zoneDrawing = null;
+    ov.style.pointerEvents = 'none'; ov.style.cursor = ''; btn.textContent = 'Desenhar';
+    drawZonePreview();
+    if (zd && zd.kind.startsWith('line:')) {
+      if (zd.points.length !== 2) { toast('A linha precisa de 2 pontos.', 'warn'); return; }
+      const kind = zd.kind.slice(5);
+      let n = ruleLines.filter(l => l.kind === kind).length + 1, name;
+      do { name = `${LINE_KIND_NAMES[kind]} ${n++}`; } while (ruleLines.some(l => l.name === name));
+      ruleLines.push({ name, kind, points: zd.points, direction: kind === 'stop' ? lineLabels(zd.points)[0] : null });
+      if (kind === 'stop') toast(`PARE: vale para "${ruleLines[ruleLines.length-1].direction}". Ajuste o sentido na lista se preciso.`, 'ok');
+      saveZones(); return;
+    }
+    if (!zd || zd.points.length < 3) { if (zd) toast('A zona precisa de pelo menos 3 pontos.', 'warn'); return; }
+    const n = zones.filter(z => z.kind === zd.kind).length + 1;
+    zones.push({ name: `${ZONE_KIND_NAMES[zd.kind]} ${n}`, kind: zd.kind, points: zd.points });
+    saveZones();
+  }
+
+  (function initZoneDraw() {
+    const ov = document.getElementById('zone-draw'); if (!ov) return;
+    ov.addEventListener('click', e => {
+      if (!zoneDrawing) return;
+      const rr = liveContentRect();
+      const x = (e.clientX - rr.left) / rr.width, y = (e.clientY - rr.top) / rr.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      zoneDrawing.points.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+      drawZonePreview();
+      if (zoneDrawing.kind.startsWith('line:') && zoneDrawing.points.length === 2) finishZone();
+    });
+    ov.addEventListener('dblclick', e => { e.preventDefault(); if (zoneDrawing && !zoneDrawing.kind.startsWith('line:')) { zoneDrawing.points.pop(); finishZone(); } });
+    window.addEventListener('resize', drawZonePreview);
+    loadZones();
+  })();
+
+  function updateZoneUI(data) {
+    const el = document.getElementById('lv-zone-counts'); if (!el) return;
+    const zc = data.zone_counts || {};
+    const parts = Object.entries(zc).filter(([, v]) => v > 0).map(([k, v]) => `${ZONE_EVENT_NAMES[k] || k}: ${v}`);
+    el.innerHTML = parts.length ? `<span style="color:var(--danger, #c0392b)">${parts.join(' · ')}</span>` : 'nenhuma suspeita ainda';
+    if (!zoneDrawing && ((data.zones && JSON.stringify(data.zones) !== JSON.stringify(zones))
+        || (data.rule_lines && JSON.stringify(data.rule_lines) !== JSON.stringify(ruleLines)))) {
+      zones = data.zones || zones; ruleLines = data.rule_lines || ruleLines; renderZoneList();
+    }
   }
 
   function updateHelmetUI(data) {
@@ -1815,7 +2586,8 @@
     if (!camId) { toast('Selecione uma câmera antes de iniciar.', 'warn'); return; }
     try {
       setStatus('Iniciando processamento...', 'var(--primary)');
-      const r = await fetch(`/api/live/start?camera_id=${encodeURIComponent(camId)}`, { method:'POST' });
+      const rt = document.getElementById('chk-realtime').checked;
+      const r = await fetch(`/api/live/start?camera_id=${encodeURIComponent(camId)}&realtime=${rt}`, { method:'POST' });
       const data = await r.json();
       if (!r.ok) { setStatus(`Erro: ${data.detail||'falha ao iniciar'}`, 'var(--danger)'); return; }
 
@@ -1860,6 +2632,7 @@
           document.getElementById('lv-vehicles').textContent = (data.vehicle_count_live||0).toLocaleString('pt-BR');
           updateDirectionUI(data);
           updateHelmetUI(data);
+          updateZoneUI(data);
 
           updateFeedUI(data.detections);
           updateAcademic(data);
@@ -1875,6 +2648,7 @@
             const dc = d.line_direction_counts || {};
             const parts = Object.entries(dc).map(([k, v]) => `${k}: ${v}`);
             msg += parts.length ? ` Sentido: ${parts.join(', ')}.` : ' Sentido: nenhum evento.';
+            if (d.frames_skipped) msg += ` Tempo real: ${d.frames_skipped.toLocaleString('pt-BR')} quadro(s) pulado(s) para acompanhar o vídeo.`;
             if ((d.camera_unstable_ratio||0) > 0.3) msg += ` Atenção: câmera em movimento em ${Math.round(d.camera_unstable_ratio*100)}% dos frames (eventos de sentido pausados nesses trechos).`;
             if (d.allowed_direction) msg += ` Contramão (sentido permitido: ${d.allowed_direction}): ${d.wrong_way_count || 0} infração(ões).`;
             if (d.helmet_enabled) {
@@ -1886,6 +2660,9 @@
               msg += ` Cinto: ${sc.com_cinto || 0} com, ${sc.sem_cinto || 0} sem (infração).`;
             }
             updateHelmetUI(d);
+            updateZoneUI(d);
+            const zt = Object.values(d.zone_counts || {}).reduce((a, b) => a + b, 0);
+            if (zt) msg += ` Regras de zona/lotação: ${zt} suspeita(s) para validar.`;
             updateDirectionUI({line_direction_counts: dc, finished: true, camera_unstable_ratio: d.camera_unstable_ratio,
                                allowed_direction: d.allowed_direction, wrong_way_count: d.wrong_way_count});
             color = 'var(--success)';
@@ -2460,20 +3237,20 @@
   }
 
   function getCategoryColor(cat) {
-    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', other:'#4b5563' };
+    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', illegal_parking_violation:'#d97706', sidewalk_violation:'#9333ea', pedestrian_priority_violation:'#e11d48', crosswalk_stop_violation:'#a16207', moto_overload_violation:'#db2777', forbidden_crossing_violation:'#ea580c', stop_sign_violation:'#b91c1c', other:'#4b5563' };
     return colors[cat] || '#4b5563';
   }
   function getCategoryTagClass(cat) {
-    const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', wrong_way_violation:'tag-d', other:'tag-o' };
+    const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', wrong_way_violation:'tag-d', illegal_parking_violation:'tag-d', sidewalk_violation:'tag-d', pedestrian_priority_violation:'tag-d', crosswalk_stop_violation:'tag-d', moto_overload_violation:'tag-d', forbidden_crossing_violation:'tag-d', stop_sign_violation:'tag-d', other:'tag-o' };
     return classes[cat] || 'tag-o';
   }
   function getCategoryLabel(cat) {
-    const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', other:'Outro' };
+    const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', other:'Outro' };
     return labels[cat] || cat;
   }
 
   /* ── Polling ────────────────────────────────────────────── */
-  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); }
+  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); fetchSciReport(); }
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());

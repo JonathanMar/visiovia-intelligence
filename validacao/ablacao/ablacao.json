@@ -1,0 +1,313 @@
+{
+  "generated_at": "2026-12-07T06:13:35.423408+00:00",
+  "git_commit": "7aad78f1a6a71974ca298294825901f3d01f2558",
+  "python": "3.12.3",
+  "platform": "Linux-7.2.15-76070215-generic-x86_64-with-glibc2.39",
+  "config": {
+    "line": [
+      0.0,
+      0.6,
+      1.0,
+      0.6
+    ],
+    "max_width": 1280,
+    "naive_band_frac": 0.02,
+    "tracker": {
+      "max_distance_px": 90,
+      "max_disappeared_frames": 15
+    },
+    "helmet": {
+      "conf": 0.4,
+      "every_n": 4,
+      "min_votes": 3,
+      "min_box_px": 48
+    },
+    "models": {
+      "coco": "/home/user01/Documents/codes/visiovia-intelligence/models_local/yolov8n.onnx",
+      "helmet": "/home/user01/Documents/codes/visiovia-intelligence/models_local/helmet.onnx"
+    }
+  },
+  "variants": {
+    "counting": {
+      "L0": "detector sem rastreador (detecções por quadro na faixa da linha)",
+      "L1": "+ rastreador + linha (evento único por track, sem histerese)",
+      "L2": "+ histerese de 6 px",
+      "L3": "+ proteção contra movimento da câmera (configuração atual)",
+      "LR": "contador do CentroidTracker (usado no processamento offline)"
+    },
+    "helmet": {
+      "H0": "por inferência (cada resultado 'sem capacete' vira alerta)",
+      "H1": "por track, 1 voto",
+      "H2": "por track, 3 votos (configuração atual)"
+    }
+  },
+  "videos": [
+    {
+      "video": "A001_1123339 PM_C001.mov",
+      "frames": 2521,
+      "duration_s": 105.1,
+      "camera_unstable_frac": 0.3475,
+      "counting": {
+        "L0": 37,
+        "L1": 8,
+        "L2": 7,
+        "L3": 4,
+        "LR": 8
+      },
+      "helmet": {
+        "H0": 150,
+        "H1": 32,
+        "H2": 14,
+        "motos_avaliadas": 32,
+        "inferencias": 151
+      },
+      "processing_s": 319.9
+    },
+    {
+      "video": "A001_1123341 PM_C002.mov",
+      "frames": 279,
+      "duration_s": 11.6,
+      "camera_unstable_frac": 0.828,
+      "counting": {
+        "L0": 12,
+        "L1": 2,
+        "L2": 2,
+        "L3": 0,
+        "LR": 2
+      },
+      "helmet": {
+        "H0": 9,
+        "H1": 3,
+        "H2": 1,
+        "motos_avaliadas": 3,
+        "inferencias": 9
+      },
+      "processing_s": 34.8
+    },
+    {
+      "video": "A001_1123342 PM_C003.mov",
+      "frames": 1314,
+      "duration_s": 54.8,
+      "camera_unstable_frac": 0.328,
+      "counting": {
+        "L0": 15,
+        "L1": 4,
+        "L2": 4,
+        "L3": 1,
+        "LR": 4
+      },
+      "helmet": {
+        "H0": 10,
+        "H1": 3,
+        "H2": 1,
+        "motos_avaliadas": 11,
+        "inferencias": 42
+      },
+      "processing_s": 157.0
+    },
+    {
+      "video": "A001_1123343 PM_C004.mov",
+      "frames": 397,
+      "duration_s": 16.5,
+      "camera_unstable_frac": 0.2922,
+      "counting": {
+        "L0": 24,
+        "L1": 3,
+        "L2": 2,
+        "L3": 1,
+        "LR": 3
+      },
+      "helmet": {
+        "H0": 5,
+        "H1": 2,
+        "H2": 0,
+        "motos_avaliadas": 14,
+        "inferencias": 68
+      },
+      "processing_s": 56.6
+    },
+    {
+      "video": "A001_1123344 PM_C005.mov",
+      "frames": 114,
+      "duration_s": 4.8,
+      "camera_unstable_frac": 0.7982,
+      "counting": {
+        "L0": 3,
+        "L1": 1,
+        "L2": 1,
+        "L3": 0,
+        "LR": 1
+      },
+      "helmet": {
+        "H0": 2,
+        "H1": 0,
+        "H2": 0,
+        "motos_avaliadas": 1,
+        "inferencias": 9
+      },
+      "processing_s": 15.5
+    },
+    {
+      "video": "A001_1123346 PM_C006.mov",
+      "frames": 241,
+      "duration_s": 10.0,
+      "camera_unstable_frac": 0.0415,
+      "counting": {
+        "L0": 2,
+        "L1": 1,
+        "L2": 1,
+        "L3": 1,
+        "LR": 1
+      },
+      "helmet": {
+        "H0": 0,
+        "H1": 0,
+        "H2": 0,
+        "motos_avaliadas": 3,
+        "inferencias": 13
+      },
+      "processing_s": 34.7
+    },
+    {
+      "video": "A001_1123348 PM_C007.mov",
+      "frames": 197,
+      "duration_s": 8.2,
+      "camera_unstable_frac": 0.5939,
+      "counting": {
+        "L0": 33,
+        "L1": 7,
+        "L2": 6,
+        "L3": 1,
+        "LR": 8
+      },
+      "helmet": {
+        "H0": 26,
+        "H1": 2,
+        "H2": 3,
+        "motos_avaliadas": 7,
+        "inferencias": 48
+      },
+      "processing_s": 35.8
+    },
+    {
+      "video": "A001_1123348 PM_C008.mov",
+      "frames": 298,
+      "duration_s": 12.4,
+      "camera_unstable_frac": 0.7047,
+      "counting": {
+        "L0": 40,
+        "L1": 2,
+        "L2": 1,
+        "L3": 0,
+        "LR": 3
+      },
+      "helmet": {
+        "H0": 13,
+        "H1": 4,
+        "H2": 1,
+        "motos_avaliadas": 7,
+        "inferencias": 29
+      },
+      "processing_s": 47.4
+    },
+    {
+      "video": "A001_1123349 PM_C009.mov",
+      "frames": 219,
+      "duration_s": 9.1,
+      "camera_unstable_frac": 0.347,
+      "counting": {
+        "L0": 82,
+        "L1": 9,
+        "L2": 7,
+        "L3": 1,
+        "LR": 7
+      },
+      "helmet": {
+        "H0": 24,
+        "H1": 5,
+        "H2": 3,
+        "motos_avaliadas": 12,
+        "inferencias": 56
+      },
+      "processing_s": 53.4
+    },
+    {
+      "video": "A001_1123349 PM_C010.mov",
+      "frames": 89,
+      "duration_s": 3.7,
+      "camera_unstable_frac": 0.2809,
+      "counting": {
+        "L0": 262,
+        "L1": 7,
+        "L2": 6,
+        "L3": 6,
+        "LR": 7
+      },
+      "helmet": {
+        "H0": 11,
+        "H1": 2,
+        "H2": 2,
+        "motos_avaliadas": 10,
+        "inferencias": 39
+      },
+      "processing_s": 29.1
+    },
+    {
+      "video": "A001_1123349 PM_C011.mov",
+      "frames": 238,
+      "duration_s": 9.9,
+      "camera_unstable_frac": 0.4202,
+      "counting": {
+        "L0": 280,
+        "L1": 8,
+        "L2": 7,
+        "L3": 6,
+        "LR": 7
+      },
+      "helmet": {
+        "H0": 6,
+        "H1": 3,
+        "H2": 1,
+        "motos_avaliadas": 10,
+        "inferencias": 20
+      },
+      "processing_s": 64.8
+    },
+    {
+      "video": "A001_1123350 PM_C012.mov",
+      "frames": 208,
+      "duration_s": 8.7,
+      "camera_unstable_frac": 0.2692,
+      "counting": {
+        "L0": 78,
+        "L1": 3,
+        "L2": 3,
+        "L3": 1,
+        "LR": 3
+      },
+      "helmet": {
+        "H0": 4,
+        "H1": 2,
+        "H2": 1,
+        "motos_avaliadas": 2,
+        "inferencias": 5
+      },
+      "processing_s": 29.2
+    }
+  ],
+  "totals": {
+    "counting": {
+      "L0": 868,
+      "L1": 55,
+      "L2": 47,
+      "L3": 22,
+      "LR": 54
+    },
+    "helmet": {
+      "H0": 260,
+      "H1": 58,
+      "H2": 27
+    }
+  },
+  "note": "Ablação do pós-processamento com modelos fixos. Sem gabarito, mostra quantos eventos cada variante gera; o erro de contagem (MAE) por variante exige o gabarito manual por vídeo."
+}

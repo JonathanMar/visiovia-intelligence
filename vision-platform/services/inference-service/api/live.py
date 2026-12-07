@@ -14,6 +14,7 @@ import asyncio
 import base64
 import logging
 import time
+import queue
 import threading
 import uuid as _uuid
 from typing import AsyncGenerator, Optional
@@ -30,6 +31,10 @@ from core.settings import settings
 from infrastructure.detectors.helmet_live import LiveHelmetChecker, LiveSeatbeltChecker
 from domain.line_crossing import (
     CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
+)
+from domain.zone_rules import (
+    RULE_LINE_KIND_LABELS, RULE_LINE_KINDS, ZONE_CATEGORIES, ZONE_KIND_LABELS, ZONE_KINDS,
+    RuleLine, Zone, ZoneRuleEngine, ZoneRuleParams,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,6 +107,26 @@ class LineConfigRequest(BaseModel):
 DIRECTION_CHOICES = ("descendo", "subindo", "para a direita", "para a esquerda")
 
 
+class ZoneIn(BaseModel):
+    name: str
+    kind: str                       # no_parking | sidewalk | crosswalk
+    points: list[list[float]]       # [[x, y], ...] normalizados [0-1]
+
+
+class RuleLineIn(BaseModel):
+    name: str
+    kind: str                       # forbidden | stop
+    points: list[list[float]]       # [[x1, y1], [x2, y2]] normalizados
+    direction: Optional[str] = None # sentido na imagem em que a regra vale; None = qualquer
+
+
+class ZonesConfigRequest(BaseModel):
+    zones: list[ZoneIn] = []
+    lines: Optional[list[RuleLineIn]] = None   # None = mantém as linhas atuais
+    params: Optional[dict] = None   # campos de ZoneRuleParams (ex.: {"parking_dwell_s": 120})
+    camera_id: Optional[str] = None # padrão: câmera da sessão atual
+
+
 class DirectionConfigRequest(BaseModel):
     allowed: Optional[str] = None   # None = sem regra de sentido (não gera infração)
 
@@ -140,7 +165,15 @@ _live_state: dict = {
     # Cinto (seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados)
     "seatbelt_enabled": False,
     "seatbelt_counts": {},         # {"com_cinto": n, "sem_cinto": m} (veículos decididos)
+    # Regras de zona (domain/zone_rules.py): polígonos normalizados por câmera
+    "zones": [],                   # [{"name", "kind", "points": [[x, y], ...]}]
+    "rule_lines": [],              # linhas de regra (PARE, conversão proibida); não mexem na linha de contagem
+    "zone_params": {},             # sobrescreve ZoneRuleParams (ex.: parking_dwell_s)
+    "frames_skipped": 0,           # quadros pulados para acompanhar o tempo real (VIDEO_DROP_FRAMES)
+    "zone_counts": {},             # {categoria: n}
+    "zone_events": [],             # eventos {categoria, track_id, classe, zona, frame, tempo_s, ...}
 }
+ZONE_EVENTS_MAX = 500
 
 # Classes que geram eventos de circulação na linha
 LINE_EVENT_CLASSES = ("car", "motorcycle", "bus", "truck", "bicycle")
@@ -384,7 +417,8 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, line_color, 1, cv2.LINE_AA)
 
     # Categorias de infração → destaque vermelho
-    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet", "wrong_way_violation"}
+    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet", "wrong_way_violation",
+                            "seatbelt_violation", *ZONE_CATEGORIES}
 
     COLOR_MAP = {
         "vehicle":          (255, 140,   0),   # laranja
@@ -589,6 +623,101 @@ def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDe
     cv2.putText(img, text, (8, h - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 1, cv2.LINE_AA)
 
 
+# ── Zonas: persistência por câmera e desenho ─────────────────────────────────
+ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255)}
+LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200)}
+ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
+              "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
+              "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
+              "moto_overload_violation": "MOTO +1 PASSAG."}
+
+
+def _load_zones_file() -> dict:
+    import json
+    from pathlib import Path
+    p = Path(settings.ZONES_PATH)
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception as e:
+        logger.warning("[LIVE] zonas.json ilegível (%s); ignorado", e)
+        return {}
+
+
+def _save_zones_file(camera_id: str, zones: list[dict], params: dict, lines: Optional[list] = None) -> None:
+    import json
+    import os
+    from pathlib import Path
+    p = Path(settings.ZONES_PATH)
+    data = _load_zones_file()
+    data[camera_id] = {"zones": zones, "params": params, "lines": lines or []}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _build_zone_engine(zones: list[dict], params: dict, previous: Optional[ZoneRuleEngine] = None,
+                       lines: Optional[list[dict]] = None) -> ZoneRuleEngine:
+    valid, valid_lines = [], []
+    for z in zones:
+        try:
+            valid.append(Zone.from_dict(z))
+        except (ValueError, TypeError) as e:
+            logger.warning("[LIVE] zona ignorada: %s", e)
+    for ln in lines or []:
+        try:
+            valid_lines.append(RuleLine.from_dict(ln))
+        except (ValueError, TypeError) as e:
+            logger.warning("[LIVE] linha de regra ignorada: %s", e)
+    known = ZoneRuleParams.__dataclass_fields__
+    prm = ZoneRuleParams(**{k: v for k, v in (params or {}).items() if k in known})
+    eng = ZoneRuleEngine(valid, prm, lines=valid_lines)
+    if previous is not None:            # zonas mudaram no meio da sessão: mantém o histórico
+        eng.events = previous.events
+        eng._fired = previous._fired
+    return eng
+
+
+def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: list, cam_stable: bool) -> None:
+    if engine is None:
+        return
+    h, w = img.shape[:2]
+    if engine.zones:
+        overlay = img.copy()
+        for z in engine.zones:
+            pts = np.array([[int(x * w), int(y * h)] for x, y in z.points], dtype=np.int32)
+            color = ZONE_COLORS.get(z.kind, (200, 200, 200))
+            cv2.fillPoly(overlay, [pts], color)
+            cv2.polylines(img, [pts], True, color, 2, cv2.LINE_AA)
+            cv2.putText(img, z.name, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+        alpha = 0.18 if cam_stable else 0.06
+        cv2.addWeighted(overlay, alpha, img, 1 - alpha, 0, img)
+    for ln in engine.lines:
+        (x1, y1), (x2, y2) = ln.points
+        p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
+        color = LINE_COLORS.get(ln.kind, (0, 0, 255))
+        cv2.line(img, p1, p2, color, 3, cv2.LINE_AA)
+        tag = ("PARE" if ln.kind == "stop" else "PROIBIDO") + (f" ({ln.direction})" if ln.direction else "")
+        cv2.putText(img, f"{ln.name}: {tag}", (p1[0] + 4, max(14, p1[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                    color, 2, cv2.LINE_AA)
+    flagged = engine.flagged()
+    for d in detections:
+        cat = flagged.get(d.get("track_id"))
+        if cat is None or not d.get("bbox"):
+            continue
+        x1, y1, x2, y2 = d["bbox"]
+        p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
+        cv2.rectangle(img, p1, p2, (0, 0, 255), 3)
+        txt = f"{ZONE_SHORT.get(cat, cat)} #{d.get('track_id')}"
+        (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        cv2.rectangle(img, (p1[0], p2[1]), (p1[0] + tw + 8, p2[1] + th + 8), (0, 0, 255), -1)
+        cv2.putText(img, txt, (p1[0] + 4, p2[1] + th + 3), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                    (255, 255, 255), 1, cv2.LINE_AA)
+
+
 def _make_helmet_checker() -> Optional[LiveHelmetChecker]:
     """Verificador de capacete do Live (None se desativado ou sem helmet.onnx)."""
     if not settings.LIVE_HELMET:
@@ -603,6 +732,52 @@ def _make_seatbelt_checker() -> Optional[LiveSeatbeltChecker]:
         return None
     checker = LiveSeatbeltChecker()
     return checker if checker.enabled else None
+
+
+def _persist_records(annotated: np.ndarray, frame: np.ndarray, to_save: list[dict], camera_id: str) -> None:
+    """Salva o snapshot (anotado + original) e os registros de um quadro no banco."""
+    try:
+        fid = generate_frame_id()
+        saved_path = save_frame(annotated, fid)
+        save_original(frame, saved_path)   # imagem limpa p/ conjuntos de teste
+
+        db = SessionLocal()
+        try:
+            for d in to_save:
+                db.add(
+                    DetectionModel(
+                        id=str(_uuid.uuid4()),
+                        label=d.get("label", "unknown"),
+                        category=d.get("category"),
+                        confidence=d.get("confidence", 0.0),
+                        bbox=d.get("bbox", []),
+                        camera_id=camera_id,
+                        # "radar-crossing" marca o registro da travessia da linha:
+                        # /api/stats conta veículos por ele (= contador do Live)
+                        source_model=d.get("source_model") or ("radar-crossing" if d.get("just_crossed") else "radar-virtual"),
+                        frame_path=saved_path,
+                        track_id=str(d.get("track_id", "")),
+                        speed_kmh=d.get("speed_kmh", 0.0),
+                    )
+                )
+            db.commit()
+            logger.debug(f"[LIVE] Salvou {len(to_save)} detecção(ões) no DB (frame {fid})")
+        finally:
+            db.close()
+    except Exception as ex_db:
+        import traceback
+        logger.error(f"[LIVE] Erro ao salvar no DB: {ex_db}\n{traceback.format_exc()}")
+
+
+def _persist_worker(q: "queue.Queue") -> None:
+    while True:
+        item = q.get()
+        try:
+            if item is None:
+                return
+            _persist_records(*item)
+        finally:
+            q.task_done()
 
 
 def _live_processing_loop(url: str, camera_id: str):
@@ -622,6 +797,8 @@ def _live_processing_loop(url: str, camera_id: str):
     wrong_way_ids: set = set()       # track_ids que cruzaram na contramão (destacados no vídeo)
     helmet = _make_helmet_checker()
     seatbelt = _make_seatbelt_checker()
+    zone_engine: Optional[ZoneRuleEngine] = None
+    zone_key = None
     with _state_lock:
         _live_state["helmet_enabled"] = helmet is not None
         _live_state["seatbelt_enabled"] = seatbelt is not None
@@ -723,6 +900,13 @@ def _live_processing_loop(url: str, camera_id: str):
     JPEG_QUALITY = 75
     _last_saved_time: dict = {}   # track_id → timestamp da última vez que foi salvo no DB
     prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
+    frames_skipped = 0
+    with _state_lock:
+        drop_frames = bool(_live_state.get("drop_frames", settings.VIDEO_DROP_FRAMES))
+    persist_q: queue.Queue = queue.Queue(maxsize=32)
+    persist_thread = threading.Thread(target=_persist_worker, args=(persist_q,), daemon=True,
+                                      name=f"live-persist-{camera_id}")
+    persist_thread.start()
 
     logger.info("[LIVE] Loop iniciado com Linha de Contagem: camera=%s url=%s", camera_id, url[:40])
 
@@ -737,10 +921,20 @@ def _live_processing_loop(url: str, camera_id: str):
                     frame = _make_synthetic_frame(frame_idx)
                     time.sleep(0.033)  # ~30 FPS sintético
                 else:
+                    # Vídeo gravado em tempo real: se o processamento ficou para trás do relógio,
+                    # pula quadros (grab sem decodificar a imagem) em vez de exibir em câmera lenta.
+                    if is_file and video_fps and settings.VIDEO_REALTIME and drop_frames:
+                        behind = int((time.time() - wall_start) * video_fps) - frame_idx - 1
+                        for _ in range(max(0, min(behind, int(video_fps)))):
+                            if not cap.grab():
+                                break
+                            frame_idx += 1
+                            frames_skipped += 1
                     ret, frame = cap.read()
                     if not ret:
                         if is_file:
                             logger.info("[LIVE] Fim do vídeo gravado (%d frames).", frame_idx)
+                            persist_q.join()   # registros gravados antes de anunciar o fim
                             with _state_lock:
                                 _live_state["finished"] = True
                                 _live_state["running"] = False
@@ -802,6 +996,9 @@ def _live_processing_loop(url: str, camera_id: str):
                     max_spd = float(_live_state.get("max_speed", 60.0))
                     allowed_dir = _live_state.get("allowed_direction")
                     dst_m = float(_live_state.get("dist_meters", 60.0))
+                    zones_cfg = list(_live_state.get("zones", []))
+                    lines_cfg = list(_live_state.get("rule_lines", []))
+                    zone_params_cfg = dict(_live_state.get("zone_params", {}))
 
                 # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
                 detections = tracker.update(
@@ -862,6 +1059,20 @@ def _live_processing_loop(url: str, camera_id: str):
                         helmet_dets.append({**d, "label": "person_without_seatbelt", "category": "seatbelt_violation",
                                             "source_model": "seatbelt-live"})
 
+                # ── Regras de zona (calçada, faixa, estacionamento) e lotação da moto ──
+                zkey = (repr(zones_cfg), repr(lines_cfg), repr(sorted(zone_params_cfg.items())))
+                if zkey != zone_key:
+                    zone_key = zkey
+                    zone_engine = _build_zone_engine(zones_cfg, zone_params_cfg, zone_engine, lines_cfg)
+                zone_dets, new_zone_events = [], []
+                for zev in zone_engine.update(detections, frame_idx, frame_time if is_file else frame_time - wall_start,
+                                              camera_stable=cam_stable):
+                    new_zone_events.append(zev.as_dict())
+                    det_z = next((d for d in detections if d.get("track_id") == zev.track_id), None)
+                    if det_z is not None:
+                        zone_dets.append({**det_z, "label": zev.label, "category": zev.category,
+                                          "source_model": "zone-rules"})
+
                 # Anotações visuais (desenha bounding boxes + velocidade km/h + IDs + Linha de Contagem Virtuais)
                 annotated = _draw_detections(frame.copy(), detections, tracker=tracker, line_coords=current_line_coords)
                 _draw_line_events_overlay(annotated, crossing, cam_stable, detections, wrong_way_ids,
@@ -870,6 +1081,7 @@ def _live_processing_loop(url: str, camera_id: str):
                     helmet.draw(annotated, detections)
                 if seatbelt is not None:
                     seatbelt.draw(annotated, detections)
+                _draw_zones(annotated, zone_engine, detections, cam_stable)
 
                 # ── Salva no banco de dados ──────────────────────────────────────
                 SAVE_COOLDOWN_S = 3.0
@@ -904,39 +1116,13 @@ def _live_processing_loop(url: str, camera_id: str):
                 to_save.extend(wrong_way_dets)
                 # Sem capacete: um registro por moto, com o snapshot do frame da decisão
                 to_save.extend(helmet_dets)
+                # Regras de zona: um registro por (infração, objeto)
+                to_save.extend(zone_dets)
 
                 if to_save:
-                    try:
-                        fid = generate_frame_id()
-                        saved_path = save_frame(annotated, fid)
-                        save_original(frame, saved_path)   # imagem limpa p/ conjuntos de teste
-
-                        db = SessionLocal()
-                        try:
-                            for d in to_save:
-                                db.add(
-                                    DetectionModel(
-                                        id=str(_uuid.uuid4()),
-                                        label=d.get("label", "unknown"),
-                                        category=d.get("category"),
-                                        confidence=d.get("confidence", 0.0),
-                                        bbox=d.get("bbox", []),
-                                        camera_id=camera_id,
-                                        # "radar-crossing" marca o registro da travessia da linha:
-                                        # /api/stats conta veículos por ele (= contador do Live)
-                                        source_model=d.get("source_model") or ("radar-crossing" if d.get("just_crossed") else "radar-virtual"),
-                                        frame_path=saved_path,
-                                        track_id=str(d.get("track_id", "")),
-                                        speed_kmh=d.get("speed_kmh", 0.0),
-                                    )
-                                )
-                            db.commit()
-                            logger.debug(f"[LIVE] Salvou {len(to_save)} detecção(ões) no DB (frame {fid})")
-                        finally:
-                            db.close()
-                    except Exception as ex_db:
-                        import traceback
-                        logger.error(f"[LIVE] Erro ao salvar no DB: {ex_db}\n{traceback.format_exc()}")
+                    # Gravação em thread separada (JPEG + SQLite custavam ~20% do laço).
+                    # Fila limitada: se encher, o laço espera; nenhum registro é descartado.
+                    persist_q.put((annotated, frame, to_save, camera_id))
 
                 # Codifica como JPEG base64
                 ret2, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
@@ -956,6 +1142,7 @@ def _live_processing_loop(url: str, camera_id: str):
 
                 with _state_lock:
                     _live_state["frames_processed"] = frame_idx
+                    _live_state["frames_skipped"] = frames_skipped
                     _live_state["total_detections_live"] += len(detections)
                     _live_state["vehicle_count_live"] = tracker.unique_vehicle_count
                     if new_event_dicts:
@@ -965,6 +1152,9 @@ def _live_processing_loop(url: str, camera_id: str):
                         _live_state["helmet_counts"] = helmet.counts()
                     if seatbelt is not None:
                         _live_state["seatbelt_counts"] = seatbelt.counts()
+                    _live_state["zone_counts"] = zone_engine.counts()
+                    if new_zone_events:
+                        _live_state["zone_events"] = (_live_state["zone_events"] + new_zone_events)[-ZONE_EVENTS_MAX:]
                     if crossing is not None:
                         _live_state["line_direction_counts"] = _direction_counts(crossing)
                     _live_state["camera_stable"] = cam_stable
@@ -990,6 +1180,8 @@ def _live_processing_loop(url: str, camera_id: str):
     finally:
         if cap is not None:
             cap.release()
+        persist_q.put(None)           # termina de gravar o que ficou na fila antes de encerrar
+        persist_thread.join(timeout=60)
         with _state_lock:
             # Garante que o estado não fique preso como "running" se a thread morrer.
             if _live_state.get("camera_id") == camera_id:
@@ -1010,7 +1202,7 @@ def list_cameras():
 
 
 @router.post("/start")
-def start_live(camera_id: str = "demo_synthetic"):
+def start_live(camera_id: str = "demo_synthetic", realtime: Optional[bool] = None):
     """Inicia o processamento ao vivo de uma câmera."""
     global _live_state
 
@@ -1056,7 +1248,18 @@ def start_live(camera_id: str = "demo_synthetic"):
             "wrong_way_count": 0,          # allowed_direction é mantido entre sessões
             "helmet_counts": {},
             "seatbelt_counts": {},
+            "zone_counts": {},
+            "zone_events": [],
+            "frames_skipped": 0,
+            # Vídeo gravado: pular quadros para tocar em tempo real (painel: "Tempo real").
+            # Sem o parâmetro, vale VIDEO_DROP_FRAMES (padrão: processa todos os quadros).
+            "drop_frames": settings.VIDEO_DROP_FRAMES if realtime is None else bool(realtime),
         })
+        saved = _load_zones_file().get(camera_id)
+        if saved is not None:            # zonas salvas para esta câmera; senão mantém as atuais
+            _live_state["zones"] = list(saved.get("zones", []))
+            _live_state["rule_lines"] = list(saved.get("lines", []))
+            _live_state["zone_params"] = dict(saved.get("params", {}))
 
     t = threading.Thread(
         target=_live_processing_loop,
@@ -1143,7 +1346,81 @@ def live_status():
             "helmet_counts": dict(s.get("helmet_counts", {})),
             "seatbelt_enabled": s.get("seatbelt_enabled", False),
             "seatbelt_counts": dict(s.get("seatbelt_counts", {})),
+            "zones": list(s.get("zones", [])),
+            "rule_lines": list(s.get("rule_lines", [])),
+            "zone_counts": dict(s.get("zone_counts", {})),
+            "frames_skipped": s.get("frames_skipped", 0),
+            "drop_frames": s.get("drop_frames", False),
         }
+
+
+@router.get("/zones")
+def get_zones(camera_id: Optional[str] = None):
+    """Zonas configuradas (sessão atual ou as salvas para camera_id) e parâmetros das regras."""
+    from dataclasses import asdict
+    with _state_lock:
+        cur_cam = _live_state.get("camera_id")
+        zones = list(_live_state.get("zones", []))
+        lines = list(_live_state.get("rule_lines", []))
+        params = dict(_live_state.get("zone_params", {}))
+        events = list(_live_state.get("zone_events", []))
+        counts = dict(_live_state.get("zone_counts", {}))
+    if camera_id and camera_id != cur_cam:
+        saved = _load_zones_file().get(camera_id, {})
+        zones, lines, params = saved.get("zones", []), saved.get("lines", []), saved.get("params", {})
+        events, counts = [], {}
+    defaults = asdict(ZoneRuleParams())
+    return {"camera_id": camera_id or cur_cam, "zones": zones, "lines": lines, "params": {**defaults, **params},
+            "kinds": {k: ZONE_KIND_LABELS[k] for k in ZONE_KINDS},
+            "line_kinds": {k: RULE_LINE_KIND_LABELS[k] for k in RULE_LINE_KINDS},
+            "categories": list(ZONE_CATEGORIES),
+            "counts": counts, "events": events,
+            "observacao": "Regras de zona só valem com câmera fixa; eventos são suspeitas para validação humana."}
+
+
+@router.post("/zones")
+def update_zones(req: ZonesConfigRequest):
+    """Define as zonas (polígonos normalizados) e salva em validacao/zonas.json para a câmera."""
+    zones = []
+    for z in req.zones:
+        try:
+            zones.append(Zone.from_dict(z.model_dump()).as_dict())
+        except (ValueError, TypeError) as e:
+            return JSONResponse(status_code=422, content={"detail": str(e)})
+    lines = None
+    if req.lines is not None:
+        lines = []
+        for ln in req.lines:
+            try:
+                lines.append(RuleLine.from_dict(ln.model_dump()).as_dict())
+            except (ValueError, TypeError) as e:
+                return JSONResponse(status_code=422, content={"detail": str(e)})
+        if len({ln["name"] for ln in lines}) != len(lines):
+            return JSONResponse(status_code=422, content={"detail": "Nomes de linha repetidos."})
+    known = ZoneRuleParams.__dataclass_fields__
+    params = {k: v for k, v in (req.params or {}).items() if k in known}
+    bad = sorted(set(req.params or {}) - set(known))
+    if bad:
+        return JSONResponse(status_code=422, content={"detail": f"Parâmetros desconhecidos: {bad}"})
+    try:
+        ZoneRuleParams(**params)
+    except TypeError as e:
+        return JSONResponse(status_code=422, content={"detail": str(e)})
+    with _state_lock:
+        cam = req.camera_id or _live_state.get("camera_id")
+        is_current = req.camera_id is None or req.camera_id == _live_state.get("camera_id")
+        if lines is None:          # não enviou linhas: mantém as existentes
+            lines = (list(_live_state.get("rule_lines", [])) if is_current
+                     else _load_zones_file().get(cam or "", {}).get("lines", []))
+        if is_current:
+            _live_state["zones"] = zones
+            _live_state["rule_lines"] = lines
+            _live_state["zone_params"] = params
+    if cam:
+        _save_zones_file(cam, zones, params, lines)
+    logger.info("[LIVE] %d zona(s) e %d linha(s) de regra para %s", len(zones), len(lines), cam or "(sem câmera)")
+    return {"status": "updated", "camera_id": cam, "zones": zones, "lines": lines, "params": params,
+            "saved": bool(cam)}
 
 
 @router.post("/direction")
@@ -1206,7 +1483,7 @@ async def live_stream():
     async def event_generator() -> AsyncGenerator[str, None]:
         last_frame_sent = None
         while True:
-            await asyncio.sleep(0.1)  # polling a 10 Hz (frames chegam mais rápido no state)
+            await asyncio.sleep(0.03)  # ~33 Hz: antes era 10 Hz, o que limitava a exibição a 10 fps
 
             with _state_lock:
                 running = _live_state["running"]
@@ -1227,6 +1504,10 @@ async def live_stream():
                 helmet_counts = dict(_live_state.get("helmet_counts", {}))
                 seatbelt_enabled = _live_state.get("seatbelt_enabled", False)
                 seatbelt_counts = dict(_live_state.get("seatbelt_counts", {}))
+                zone_counts = dict(_live_state.get("zone_counts", {}))
+                zones_now = list(_live_state.get("zones", []))
+                lines_now = list(_live_state.get("rule_lines", []))
+                skipped = _live_state.get("frames_skipped", 0)
 
             if not running:
                 # Encerra o SSE quando o processamento for parado ou morrer.
@@ -1245,6 +1526,8 @@ async def live_stream():
                         "helmet_counts": dict(_live_state.get("helmet_counts", {})),
                         "seatbelt_enabled": _live_state.get("seatbelt_enabled", False),
                         "seatbelt_counts": dict(_live_state.get("seatbelt_counts", {})),
+                        "zone_counts": dict(_live_state.get("zone_counts", {})),
+                        "frames_skipped": _live_state.get("frames_skipped", 0),
                     }
                 yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break
@@ -1273,6 +1556,10 @@ async def live_stream():
                 "helmet_counts": helmet_counts,
                 "seatbelt_enabled": seatbelt_enabled,
                 "seatbelt_counts": seatbelt_counts,
+                "zone_counts": zone_counts,
+                "zones": zones_now,
+                "rule_lines": lines_now,
+                "frames_skipped": skipped,
             })
             yield f"data: {payload}\n\n"
 

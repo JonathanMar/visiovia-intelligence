@@ -4,7 +4,7 @@ import shutil
 from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
-from fastapi import APIRouter, Depends, Query, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, Query, Request, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
 from core.settings import settings
+from core.auth_middleware import current_user
+from infrastructure.auth_service import audit
 
 router = APIRouter(prefix="/api")
 
@@ -224,6 +226,13 @@ def get_stats(
             "seatbelt_ok":         seatbelt_ok_cnt,
             "speed_violations":    speed_viol_cnt,
             "wrong_way_violations": by_category.get("wrong_way_violation", 0),
+            "illegal_parking_violations": by_category.get("illegal_parking_violation", 0),
+            "sidewalk_violations": by_category.get("sidewalk_violation", 0),
+            "pedestrian_priority_violations": by_category.get("pedestrian_priority_violation", 0),
+            "crosswalk_stop_violations": by_category.get("crosswalk_stop_violation", 0),
+            "moto_overload_violations": by_category.get("moto_overload_violation", 0),
+            "forbidden_crossing_violations": by_category.get("forbidden_crossing_violation", 0),
+            "stop_sign_violations": by_category.get("stop_sign_violation", 0),
         },
         "traffic_metrics": traffic_metrics,
         "national_benchmark": national_benchmark,
@@ -382,9 +391,9 @@ def _export_validation_sample(detection, req: FeedbackRequest):
         "id": detection.id,
         "timestamp": detection.timestamp.isoformat() if detection.timestamp else None,
         "camera_id": detection.camera_id,
-        "original_label": detection.label,
-        "original_category": detection.category,
-        "original_bbox": detection.bbox,
+        "original_label": detection.pred_label or detection.label,
+        "original_category": detection.pred_category or detection.category,
+        "original_bbox": detection.pred_bbox or detection.bbox,
         "original_confidence": detection.confidence,
         "is_correct": req.is_correct,
         "corrected_label": req.corrected_label,
@@ -410,6 +419,7 @@ def _export_validation_sample(detection, req: FeedbackRequest):
 def submit_feedback(
     detection_id: str,
     req: FeedbackRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Registra validação humana. Se bbox corrigido for informado, exporta amostra para retreino."""
@@ -417,6 +427,11 @@ def submit_feedback(
     if not detection:
         return JSONResponse(status_code=404, content={"detail": "Detecção não encontrada."})
 
+    if detection.pred_category is None and detection.pred_label is None:
+        # Guarda a predição original antes de aplicar correções (matriz de confusão).
+        detection.pred_label = detection.label
+        detection.pred_category = detection.category
+        detection.pred_bbox = detection.bbox
     detection.is_correct = req.is_correct
     if req.corrected_bbox and len(req.corrected_bbox) == 4:
         detection.bbox = req.corrected_bbox
@@ -424,6 +439,15 @@ def submit_feedback(
         detection.label = req.corrected_label
     if req.corrected_category:
         detection.category = req.corrected_category
+    # Autoria da validação (login): quem validou e quando; a trilha de auditoria guarda o histórico
+    user = current_user(request)
+    detection.validated_by = user["username"] if user else None
+    detection.validated_at = datetime.utcnow()
+    if user:
+        audit(db, user["username"], "validation", {
+            "deteccao": detection_id, "correta": req.is_correct, "categoria": detection.category,
+            "classe_corrigida": req.corrected_category or req.corrected_label or None,
+        }, request.client.host if request.client else None, commit=False)
     db.commit()
 
     export_info = None
@@ -436,6 +460,8 @@ def submit_feedback(
         "status": "updated",
         "detection_id": detection_id,
         "is_correct": detection.is_correct,
+        "validated_by": detection.validated_by,
+        "validated_at": detection.validated_at.isoformat() if detection.validated_at else None,
         "exported": export_info is not None,
         "export_dir": (export_info or {}).get("dir"),
     }
@@ -469,6 +495,7 @@ def get_review_queue(
             "camera_id": d.camera_id,
             "has_frame": d.frame_path is not None,
             "is_correct": d.is_correct,
+            "validated_by": d.validated_by,
         } for d in items
     ], "total": len(items)}
 
@@ -493,6 +520,7 @@ def get_frame(detection_id: str, db: Session = Depends(get_db)):
 
 @router.post("/reset")
 def reset_data(
+    request: Request,
     camera_id: str | None = Query(default=None),
     db: Session = Depends(get_db)
 ):
@@ -503,6 +531,10 @@ def reset_data(
             query = query.filter(DetectionModel.camera_id == camera_id)
 
         num_deleted = query.delete(synchronize_session=False)
+        user = current_user(request)
+        audit(db, user["username"] if user else None, "data_reset",
+              {"camera_id": camera_id, "registros_apagados": num_deleted},
+              request.client.host if request.client else None, commit=False)
         db.commit()
 
         # Reseta estado do ao vivo se for da câmera atual ou reset global
@@ -610,6 +642,12 @@ def get_camera_comparison(
             SUM(CASE WHEN category = 'person' THEN 1 ELSE 0 END) AS persons,
             SUM(CASE WHEN category = 'speed_violation' THEN 1 ELSE 0 END) AS speed_violations,
             SUM(CASE WHEN category = 'helmet_violation' THEN 1 ELSE 0 END) AS helmet_violations,
+            SUM(CASE WHEN category = 'seatbelt_violation' THEN 1 ELSE 0 END) AS seatbelt_violations,
+            SUM(CASE WHEN category = 'wrong_way_violation' THEN 1 ELSE 0 END) AS wrong_way_violations,
+            SUM(CASE WHEN category IN ('illegal_parking_violation', 'sidewalk_violation',
+                'pedestrian_priority_violation', 'crosswalk_stop_violation', 'moto_overload_violation',
+                'forbidden_crossing_violation', 'stop_sign_violation')
+                THEN 1 ELSE 0 END) AS zone_violations,
             SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct,
             SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS incorrect,
             AVG(confidence) AS avg_confidence
@@ -628,10 +666,14 @@ def get_camera_comparison(
                 "persons": r[4] or 0,
                 "speed_violations": r[5] or 0,
                 "helmet_violations": r[6] or 0,
-                "correct": r[7] or 0,
-                "incorrect": r[8] or 0,
-                "avg_confidence": round(float(r[9]), 4) if r[9] else 0.0,
-                "accuracy": round((r[7] / (r[7] + r[8])) * 100, 1) if (r[7] + r[8]) > 0 else None,
+                "seatbelt_violations": r[7] or 0,
+                "wrong_way_violations": r[8] or 0,
+                "zone_violations": r[9] or 0,
+                "correct": r[10] or 0,
+                "incorrect": r[11] or 0,
+                "avg_confidence": round(float(r[12]), 4) if r[12] else 0.0,
+                "accuracy": round((r[10] / (r[10] + r[11])) * 100, 1)
+                if ((r[10] or 0) + (r[11] or 0)) > 0 else None,
             }
             for r in rows
         ]

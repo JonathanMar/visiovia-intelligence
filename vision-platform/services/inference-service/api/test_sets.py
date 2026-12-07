@@ -41,6 +41,7 @@ FAMILY_CLASSES = {
     "coco": ["car", "motorcycle", "bus", "truck", "bicycle", "person"],
 }
 FAMILY_CLASSES["wrong_way"] = FAMILY_CLASSES["coco"]
+FAMILY_CLASSES["zone_rules"] = FAMILY_CLASSES["coco"]
 _LABEL_ALIASES = {
     "helmet_violation": "BikesNoHelmets", "no_helmet": "BikesNoHelmets", "helmet": "BikesHelmets",
     "seatbelt_violation": "person_without_seatbelt", "seatbelt_ok": "person_with_seatbelt",

@@ -1,3 +1,4 @@
+from typing import Optional
 from pathlib import Path
 from pydantic_settings import BaseSettings
 from pydantic import Field
@@ -58,12 +59,22 @@ class Settings(BaseSettings):
     VIDEOS_DIR: str = str(Path(_REPO_ROOT) / "videos_local")
     # true → reproduz no ritmo do vídeo (apresentação); false → processa o mais rápido possível
     VIDEO_REALTIME: bool = True
+    # Vídeo gravado: pula quadros quando o processamento não acompanha o tempo real (exibição
+    # fluida). Desligado por padrão: processar todos os quadros mantém os resultados idênticos
+    # entre execuções e máquinas, o que a validação do TCC exige.
+    VIDEO_DROP_FRAMES: bool = False
     # Datasets rotulados (lotes de validação no dashboard)
     HELMET_DATASET_DIR: str = str(Path.home() / "Downloads" / "all_datasets_helmet_detect_merged")
     SEATBELT_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset")
     SEATBELT_CLEAN_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset_clean")
     # Conjuntos de teste por contexto, montados a partir da validação
     TEST_SETS_DIR: str = str(Path(_REPO_ROOT) / "models_local" / "test_sets")
+    # Protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md)
+    GROUND_TRUTH_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "ground_truth.json")
+    # Zonas (polígonos) das regras de calçada, faixa e proibido estacionar, por câmera
+    ZONES_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "zonas.json")
+    ABLATION_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "ablacao" / "ablacao.json")
+    OFFLINE_VIDEO_SUMMARY: str = str(Path(_REPO_ROOT) / "videos_local" / "processados" / "resumo.csv")
 
     # Especialistas (capacete/cinto) em upload de imagem: confiança mínima das caixas
     SPECIALIST_CONF: float = 0.40
@@ -77,6 +88,15 @@ class Settings(BaseSettings):
     # O modelo foi treinado com câmeras de trânsito elevadas (vista pelo para-brisa).
     LIVE_SEATBELT: bool = True
     LIVE_SEATBELT_MIN_BOX_PX: int = 96    # veículos menores que isso (altura) não são avaliados
+
+    # --- Login (api/auth.py, core/auth_middleware.py) ---
+    AUTH_ENABLED: bool = True
+    AUTH_SESSION_HOURS: float = 12.0      # validade máxima da sessão
+    AUTH_IDLE_MINUTES: float = 120.0      # encerra a sessão após esse tempo sem uso
+    AUTH_MAX_FAILED: int = 5              # tentativas erradas seguidas antes do bloqueio
+    AUTH_LOCK_MINUTES: float = 15.0       # duração do bloqueio da conta
+    AUTH_COOKIE_NAME: str = "visiovia_session"
+    AUTH_COOKIE_SECURE: Optional[bool] = None   # None = automático (Secure quando a requisição é HTTPS)
 
     # --- Linha de Contagem ---
     COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)

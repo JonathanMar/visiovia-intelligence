@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import csv
 import io
-import math
 from typing import Iterable, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -22,8 +21,11 @@ from fastapi.responses import Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from domain.evaluation import wilson_interval as _wilson
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
+
+from domain.zone_rules import ZONE_CATEGORIES
 
 router = APIRouter(prefix="/api")
 
@@ -33,6 +35,7 @@ MODELS = {
     "helmet": "Capacete (YOLO11s, helmet.onnx)",
     "seatbelt": "Cinto de segurança (YOLOv8n, seatbelt.onnx v1.0.0)",
     "wrong_way": "Contramão (regra da linha virtual + rastreador)",
+    "zone_rules": "Regras de zona, linhas de regra e lotação (geometria + rastreador, sem modelo novo)",
 }
 
 CATEGORY_NAMES = {
@@ -40,6 +43,10 @@ CATEGORY_NAMES = {
     "helmet_violation": "sem capacete", "helmet_ok": "com capacete",
     "seatbelt_violation": "sem cinto", "seatbelt_ok": "com cinto",
     "wrong_way_violation": "contramão", "speed_violation": "excesso de velocidade",
+    "illegal_parking_violation": "estacionamento proibido", "sidewalk_violation": "veículo na calçada",
+    "pedestrian_priority_violation": "não deu preferência ao pedestre", "crosswalk_stop_violation": "parado na faixa",
+    "moto_overload_violation": "moto com mais de um passageiro",
+    "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
 }
 
 # Métricas medidas fora do dashboard, em imagens que o modelo não viu no treino.
@@ -62,6 +69,7 @@ OFFLINE_METRICS = {
         "fonte": "ultralytics val no best.pt da release v1.0.0 (2026-12-07)",
     },
     "wrong_way": None,   # regra geométrica: só validação em campo
+    "zone_rules": None,  # idem
 }
 
 MIN_RELIABLE_N = 30
@@ -72,6 +80,8 @@ def model_of(source_model: Optional[str], category: Optional[str], label: Option
     src, cat, lab = source_model or "", category or "", label or ""
     if src == "line-wrong-way" or cat == "wrong_way_violation":
         return "wrong_way"
+    if src == "zone-rules" or cat in ZONE_CATEGORIES:
+        return "zone_rules"
     if src.startswith("helmet") or cat == "helmet_violation" or lab in ("BikesHelmets", "BikesNoHelmets"):
         return "helmet"
     if src.startswith("seatbelt") or cat in ("seatbelt_violation", "seatbelt_ok"):
@@ -80,14 +90,11 @@ def model_of(source_model: Optional[str], category: Optional[str], label: Option
 
 
 def wilson_interval(correct: int, n: int, z: float = 1.96) -> tuple[Optional[float], Optional[float]]:
-    """Intervalo de confiança de Wilson para uma proporção (em %)."""
-    if n <= 0:
+    """Intervalo de confiança de Wilson para uma proporção (em %, 1 casa). Usa domain.evaluation."""
+    lo, hi = _wilson(correct, n, z)
+    if lo is None:
         return None, None
-    p = correct / n
-    den = 1 + z * z / n
-    center = (p + z * z / (2 * n)) / den
-    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
-    return round(100 * max(0.0, center - half), 1), round(100 * min(1.0, center + half), 1)
+    return round(100 * lo, 1), round(100 * hi, 1)
 
 
 def _cell(correct: int, incorrect: int, pending: int) -> dict:

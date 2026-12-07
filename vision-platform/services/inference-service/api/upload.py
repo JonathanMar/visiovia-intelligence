@@ -111,6 +111,13 @@ COLOR_MAP = {
     "helmet_violation": (0, 0, 230),
     "seatbelt_violation": (0, 0, 200),
     "seatbelt_ok": (0, 200, 0),
+    "illegal_parking_violation": (0, 0, 255),
+    "sidewalk_violation": (0, 0, 255),
+    "pedestrian_priority_violation": (0, 0, 255),
+    "crosswalk_stop_violation": (0, 0, 255),
+    "moto_overload_violation": (0, 0, 255),
+    "forbidden_crossing_violation": (0, 0, 255),
+    "stop_sign_violation": (0, 0, 255),
 }
 
 

@@ -21,6 +21,12 @@ import api.live as live  # noqa: E402
 from core.settings import settings  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _sem_login(monkeypatch):
+    """Estes testes cobrem o modo dashboard; o login tem testes próprios (test_auth.py)."""
+    monkeypatch.setattr(settings, "AUTH_ENABLED", False)
+
+
 @pytest.fixture
 def isolated_lifespan(monkeypatch, tmp_path):
     """Neutraliza banco e diretório de frames; substitui mp.Process por mock."""

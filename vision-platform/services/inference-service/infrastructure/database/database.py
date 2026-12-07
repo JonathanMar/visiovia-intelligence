@@ -42,6 +42,11 @@ def migrate_database():
         "is_correct":   "ALTER TABLE detections ADD COLUMN is_correct BOOLEAN",
         "track_id":     "ALTER TABLE detections ADD COLUMN track_id TEXT",
         "speed_kmh":    "ALTER TABLE detections ADD COLUMN speed_kmh FLOAT",
+        "pred_label":    "ALTER TABLE detections ADD COLUMN pred_label TEXT",
+        "pred_category": "ALTER TABLE detections ADD COLUMN pred_category TEXT",
+        "pred_bbox":     "ALTER TABLE detections ADD COLUMN pred_bbox JSON",
+        "validated_by":  "ALTER TABLE detections ADD COLUMN validated_by TEXT",
+        "validated_at":  "ALTER TABLE detections ADD COLUMN validated_at DATETIME",
     }
     try:
         with engine.connect() as conn:
@@ -52,5 +57,47 @@ def migrate_database():
                     conn.execute(text(sql))
                     logger.info("Migração: coluna '%s' adicionada.", col)
             conn.commit()
+        backfill_predictions()
     except Exception as e:
         logger.warning("migrate_database: %s", e)
+
+
+def backfill_predictions(validation_dir: str | None = None) -> int:
+    """
+    Preenche pred_label/pred_category/pred_bbox dos registros JÁ validados antes da
+    existência dessas colunas. Fonte preferida: o JSON exportado na validação
+    (models_local/validation/<cat>/<status>/<id>.json, campos original_*). Sem JSON,
+    usa os valores atuais do registro (validações que não corrigiram a classe).
+    Idempotente: só toca registros validados com pred_category vazio.
+    """
+    import glob
+    import json
+    import os
+
+    base = validation_dir or os.path.join(getattr(settings, "_REPO_ROOT", ""), "models_local", "validation")
+    originals = {}
+    for path in glob.glob(os.path.join(base, "*", "*", "*.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                meta = json.load(f)
+            if meta.get("id"):
+                originals[meta["id"]] = meta
+        except (OSError, ValueError):
+            continue
+    updated = 0
+    with engine.connect() as conn:
+        rows = conn.execute(text(
+            "SELECT id, label, category, bbox FROM detections "
+            "WHERE is_correct IS NOT NULL AND pred_category IS NULL")).fetchall()
+        for rid, label, category, bbox in rows:
+            meta = originals.get(rid, {})
+            ob = meta.get("original_bbox")
+            conn.execute(text(
+                "UPDATE detections SET pred_label=:l, pred_category=:c, pred_bbox=:b WHERE id=:i"),
+                {"l": meta.get("original_label") or label, "c": meta.get("original_category") or category,
+                 "b": json.dumps(ob) if ob is not None else bbox, "i": rid})
+            updated += 1
+        conn.commit()
+    if updated:
+        logger.info("Migração: predição original preenchida em %d registros validados.", updated)
+    return updated
