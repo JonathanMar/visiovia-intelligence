@@ -482,7 +482,19 @@ async def upload_image_full_pipeline(
 
 
 def _process_video_background(filepath: str, camera_id: str, frame_skip: int = 1):
-    """Thread background para processar vídeo."""
+    """Thread background para processar vídeo (nunca deixa o estado preso em running)."""
+    try:
+        _process_video(filepath, camera_id, frame_skip)
+    except Exception as e:
+        logger.exception("[UPLOAD VIDEO] Falha no processamento")
+        with _video_state_lock:
+            _video_processing_state["error"] = f"Falha no processamento: {e}"
+    finally:
+        with _video_state_lock:
+            _video_processing_state["running"] = False
+
+
+def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
     global _video_processing_state
     
     cap = cv2.VideoCapture(filepath)
@@ -495,7 +507,7 @@ def _process_video_background(filepath: str, camera_id: str, frame_skip: int = 1
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     fps = cap.get(cv2.CAP_PROP_FPS) or 30
     
-    detector = _get_detector()
+    detector = _get_coco_detector()
     if detector is None:
         with _video_state_lock:
             _video_processing_state["error"] = "Detector não disponível"

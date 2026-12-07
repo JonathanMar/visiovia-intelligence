@@ -40,6 +40,16 @@ async def lifespan(application: FastAPI):
     os.makedirs(settings.FRAMES_DIR, exist_ok=True)
     logger.info(f"Frames serão salvos em: {settings.FRAMES_DIR}")
 
+    processes: list[mp.Process] = []
+
+    if not settings.ENABLE_BACKGROUND_PIPELINE:
+        logger.warning(
+            "ENABLE_BACKGROUND_PIPELINE=false: modo dashboard-only, "
+            "nenhum worker de captura/inferência será iniciado."
+        )
+        yield
+        return
+
     # ── Filas de comunicação ──
     frame_queue     = mp.Queue(maxsize=settings.MAX_QUEUE_SIZE)
     moto_queue      = mp.Queue(maxsize=settings.MOTO_QUEUE_SIZE)

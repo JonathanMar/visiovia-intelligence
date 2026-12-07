@@ -11,10 +11,25 @@ from core.settings import settings
 logger = logging.getLogger(__name__)
 
 
+def _frames_root() -> str:
+    root = settings.FRAMES_DIR
+    try:
+        os.makedirs(root, exist_ok=True)
+        test = os.path.join(root, ".wtest")
+        with open(test, "w") as f: f.write("ok")
+        os.remove(test)
+        return root
+    except Exception:
+        # fallback local (ambiente dev/TCC sem /data)
+        fallback = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "frames")
+        os.makedirs(fallback, exist_ok=True)
+        return fallback
+
+
 def build_frame_path(frame_id: str) -> str:
     """Retorna o caminho absoluto onde o frame será salvo."""
     date_str = datetime.utcnow().strftime("%Y-%m-%d")
-    directory = os.path.join(settings.FRAMES_DIR, date_str)
+    directory = os.path.join(_frames_root(), date_str)
     return os.path.join(directory, f"{frame_id}.jpg")
 
 

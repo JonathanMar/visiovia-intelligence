@@ -65,3 +65,14 @@ htmlcov/
 *_dump.txt
 *.tmp
 *.bak
+
+# Vídeos gravados para o modo Live (grandes; ficam no Drive tcc:MP4/inputs)
+videos_local/
+# Saída de treinos locais (Ultralytics)
+runs_train/
+# Mídias de validação: contêm rostos de pessoas reais — não publicar (ficam no Drive)
+validacao/capacete_videos/
+validacao/fotos/frames/
+validacao/fotos/capacete_recortes/
+# Exportações da "Validação rápida": imagens reais com pessoas — não publicar
+models_local/validation/

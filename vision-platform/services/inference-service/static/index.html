@@ -3,30 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VisioVia Intelligence — Dashboard & Validação TCC</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <title>VisioVia | Painel de Monitoramento e Validação - TCC CCOMP IFSULDEMINAS</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
   <style>
     :root {
-      --bg:          #0a0f1e;
-      --surface:     #111827;
-      --surface2:    #1c2333;
-      --border:      rgba(255,255,255,0.08);
-      --text:        #f3f4f6;
-      --muted:       #6b7280;
-      --primary:     #4f6ef7;
-      --success:     #10b981;
-      --danger:      #f43f5e;
-      --warning:     #f59e0b;
-      --purple:      #8b5cf6;
+      --bg:          #f4f6f8;
+      --surface:     #ffffff;
+      --surface2:    #f0f3f6;
+      --border:      #d7dde5;
+      --text:        #1f2d3d;
+      --muted:       #5f6f82;
+      --primary:     #1f4f8a;
+      --primary-soft:#e8eef6;
+      --success:     #2e7d5b;
+      --danger:      #b54a4a;
+      --warning:     #b07a1a;
+      --purple:      #5b5f97;
     }
     *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
+      line-height: 1.4;
     }
 
     /* ─── TOAST ─────────────────────────────── */
@@ -36,12 +38,12 @@
       pointer-events: none;
     }
     .toast {
-      background: var(--surface2); border: 1px solid var(--border);
-      padding: .9rem 1.25rem; border-radius: 8px; min-width: 240px;
-      box-shadow: 0 20px 40px rgba(0,0,0,.5);
-      opacity: 0; transform: translateY(16px);
-      transition: opacity .25s, transform .25s;
-      display: flex; align-items: center; gap: .6rem; font-size: .875rem;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: .8rem 1rem; border-radius: 6px; min-width: 260px;
+      box-shadow: 0 6px 18px rgba(31,45,61,.12);
+      opacity: 0; transform: translateY(10px);
+      transition: opacity .2s, transform .2s;
+      display: flex; align-items: center; gap: .6rem; font-size: .84rem;
       pointer-events: all;
     }
     .toast.show  { opacity: 1; transform: translateY(0); }
@@ -52,93 +54,89 @@
     /* ─── HEADER ────────────────────────────── */
     header {
       position: sticky; top: 0; z-index: 100;
-      background: var(--surface); border-bottom: 1px solid var(--border);
-      padding: 1rem 2rem; display: flex; align-items: center; justify-content: space-between;
+      background: #ffffff; border-bottom: 2px solid #1f4f8a;
+      padding: 0.85rem 1.75rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
     }
-    .logo {
-      display: flex; align-items: center; gap: .7rem;
-      font-weight: 700; font-size: 1.125rem; letter-spacing: -.02em;
+    .brand { display:flex; align-items:center; gap:.85rem; }
+    .brand-mark {
+      width: 40px; height: 40px; border: 1px solid #cfd8e3; border-radius: 4px;
+      background: #f7f9fb; color: #1f4f8a; display:flex; align-items:center; justify-content:center;
+      font-weight:700; font-size:.78rem; letter-spacing:.03em;
     }
-    .logo-icon {
-      width: 34px; height: 34px; background: var(--primary);
-      border-radius: 8px; display: flex; align-items: center; justify-content: center;
-    }
-    .h-right { display: flex; align-items: center; gap: .875rem; }
-    #clock { font-size: .875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .brand-text { display:flex; flex-direction:column; }
+    .brand-title { font-weight:700; font-size:1.02rem; color:#1f2d3d; letter-spacing:0; }
+    .brand-sub { font-size:.72rem; color:#5f6f82; margin-top:.1rem; }
+    .h-right { display: flex; align-items: center; gap: .75rem; flex-wrap:wrap; justify-content:flex-end; }
+    #clock { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; background:#f7f9fb; border:1px solid var(--border); padding:.35rem .55rem; border-radius:4px; }
 
     .badge-live {
-      display: flex; align-items: center; gap: .4rem;
-      background: rgba(16,185,129,.1); border: 1px solid rgba(16,185,129,.25);
-      padding: .3rem .7rem; border-radius: 9999px;
-      font-size: .75rem; font-weight: 600; color: var(--success);
+      display: flex; align-items: center; gap: .45rem;
+      background: #f4faf7; border: 1px solid #cfe3d8;
+      padding: .32rem .65rem; border-radius: 4px;
+      font-size: .72rem; font-weight: 600; color: #2e7d5b;
     }
     .live-dot {
-      width: 7px; height: 7px; border-radius: 50%; background: var(--success);
-      animation: livepulse 1.8s ease infinite;
-    }
-    @keyframes livepulse {
-      0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(16,185,129,.6); }
-      50%      { opacity:.7; box-shadow: 0 0 0 5px rgba(16,185,129,0); }
+      width: 7px; height: 7px; border-radius: 50%; background: #2e7d5b;
     }
 
     .btn {
       display: inline-flex; align-items: center; gap: .4rem;
-      padding: .45rem .9rem; border-radius: 7px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text);
-      font-size: .8rem; font-weight: 600; font-family: inherit;
-      cursor: pointer; transition: all .2s; white-space: nowrap;
+      padding: .45rem .85rem; border-radius: 4px; border: 1px solid #c9d4e2;
+      background: #ffffff; color: #2c3e52;
+      font-size: .78rem; font-weight: 600; font-family: inherit;
+      cursor: pointer; transition: background-color .15s, border-color .15s; white-space: nowrap;
     }
-    .btn:hover           { background: rgba(255,255,255,.05); }
-    .btn.primary         { background: var(--primary); border-color: var(--primary); color: #fff; }
-    .btn.primary:hover   { background: #3b5bdb; }
-    .btn.danger          { background: rgba(244,63,94,.1); border-color: rgba(244,63,94,.3); color: var(--danger); }
-    .btn.danger:hover    { background: var(--danger); color: #fff; border-color: var(--danger); }
-    .btn.academic        { background: transparent; border-color: var(--border); color: var(--muted); }
-    .btn.academic.active { background: rgba(245,158,11,.1); border-color: var(--warning); color: var(--warning); }
-    .btn.stop            { background: rgba(244,63,94,.15); border-color: rgba(244,63,94,.4); color: var(--danger); }
-    .btn.stop:hover      { background: var(--danger); color: #fff; }
+    .btn:hover           { background: #f5f7fa; border-color:#9fb2c9; }
+    .btn.primary         { background: #1f4f8a; border-color: #1f4f8a; color: #fff; }
+    .btn.primary:hover   { background: #183f70; }
+    .btn.danger          { background: #fff; border-color: #d8b3b3; color: #a94444; }
+    .btn.danger:hover    { background: #fbf2f2; border-color:#c98f8f; }
+    .btn.academic        { background: #f8fafc; border-color: #cfd8e3; color: #4f6278; }
+    .btn.academic.active { background: #eef4fa; border-color: #8ea8c7; color: #1f4f8a; }
+    .btn.stop            { background: #fff; border-color: #d8b3b3; color: #a94444; }
+    .btn.stop:hover      { background: #fbf2f2; }
 
     /* ─── LAYOUT ────────────────────────────── */
     main {
-      max-width: 1600px; margin: 0 auto;
-      padding: 2rem; display: flex; flex-direction: column; gap: 2rem;
+      max-width: 1680px; margin: 0 auto;
+      padding: 1.25rem 1.5rem 1.75rem; display: flex; flex-direction: column; gap: 1rem;
     }
 
     .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+      box-shadow: 0 1px 2px rgba(31,45,61,.04);
     }
-    .card-body  { padding: 1.5rem; }
+    .card-body  { padding: 1.25rem; }
     .card-title {
-      font-size: .75rem; font-weight: 600; text-transform: uppercase;
-      letter-spacing: .07em; color: var(--muted); margin-bottom: 1rem;
+      font-size: .74rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .05em; color: #42566d; margin-bottom: .85rem;
       display: flex; align-items: center; gap: .5rem;
+      padding-bottom: .55rem; border-bottom: 1px solid #e6ebf1;
     }
-    .card-title::before {
-      content: ''; display: block; width: 3px; height: 13px;
-      border-radius: 2px; background: var(--primary);
-    }
+    .card-title::before { content:none; }
+    .section-head { display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; margin: .25rem 0 .25rem; }
+    .section-head h2 { font-size: .95rem; font-weight:700; color:#24364a; }
+    .section-head p { font-size:.75rem; color:#66788c; margin-top:.2rem; }
 
     /* ─── STAT CARDS ────────────────────────── */
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 1rem;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: .75rem;
     }
-    .stat-card { padding: 1.25rem 1.5rem; border-radius: 12px; position: relative; overflow: hidden; }
-    .stat-icon {
-      width: 36px; height: 36px; border-radius: 8px;
-      display: flex; align-items: center; justify-content: center;
-      margin-bottom: .75rem;
-    }
-    .stat-label { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: .3rem; }
-    .stat-value { font-size: 2rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
-    .stat-sub   { font-size: .72rem; color: var(--muted); margin-top: .35rem; }
+    @media (max-width: 1400px) { .stats-grid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+    @media (max-width: 980px) { .stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+    .stat-card { padding: 1rem 1rem; border-radius: 6px; position: relative; overflow: hidden; min-width:0; }
+    .stat-icon { display:none; }
+    .stat-label { font-size: .67rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #607284; margin-bottom: .45rem; min-height: 1.6em; }
+    .stat-value { font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+    .stat-sub   { font-size: .7rem; color: #728398; margin-top: .4rem; }
 
-    .c-primary { color: var(--primary); }
-    .c-success { color: var(--success); }
-    .c-danger  { color: var(--danger); }
-    .c-warning { color: var(--warning); }
-    .c-purple  { color: var(--purple); }
+    .c-primary { color: #1f4f8a; }
+    .c-success { color: #2e7d5b; }
+    .c-danger  { color: #b54a4a; }
+    .c-warning { color: #9a6a12; }
+    .c-purple  { color: #5b5f97; }
 
     /* ─── ANALYTICS GRID ────────────────────── */
     .analytics-grid {
@@ -397,31 +395,32 @@
 
 <!-- HEADER -->
 <header>
-  <div class="logo">
-    <div class="logo-icon">
-      <svg width="20" height="20" fill="none" stroke="#fff" stroke-width="2.2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+  <div class="brand">
+    <div class="brand-mark">VV</div>
+    <div class="brand-text">
+      <div class="brand-title">VisioVia — Painel de Monitoramento e Validação</div>
+      <div class="brand-sub">Trabalho de Conclusão de Curso · Ciência da Computação · IFSULDEMINAS Campus Muzambinho</div>
     </div>
-    VisioVia<span style="color:var(--primary);">Intelligence</span>
   </div>
   <div class="h-right">
     <span id="clock">--:--:--</span>
-    <select id="global-cam-filter" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:.35rem .6rem;border-radius:6px;font-size:.75rem;font-weight:600;" onchange="onGlobalCameraChange()">
-      <option value="">🎥 Todas as Câmeras</option>
+    <select id="global-cam-filter" style="background:#fff;border:1px solid #cfd8e3;color:#2c3e52;padding:.4rem .6rem;border-radius:4px;font-size:.75rem;font-weight:500;" onchange="onGlobalCameraChange()">
+      <option value="">Todas as câmeras</option>
     </select>
-    <div class="badge-live"><div class="live-dot"></div> AO VIVO</div>
-    <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
-      Modo Banca (TCC)
-    </button>
-    <button class="btn danger" onclick="resetDatabase()">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
-      Zerar Dados
-    </button>
+    <div class="badge-live"><div class="live-dot"></div>Monitoramento ativo</div>
+    <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">Modo de validação (banca)</button>
+    <button class="btn danger" onclick="resetDatabase()">Limpar registros</button>
   </div>
 </header>
 
 <main>
 
+  <div class="section-head">
+    <div>
+      <h2>Indicadores operacionais</h2>
+      <p>Resumo consolidado das detecções, validações e métricas de tráfego registradas pelo sistema.</p>
+    </div>
+  </div>
   <!-- ── STAT CARDS ── -->
   <div class="stats-grid">
     <div class="card stat-card">
@@ -524,7 +523,7 @@
     </div>
     <!-- Radar Speed -->
     <div class="card analytics-infer">
-      <div class="card-title">⚡ Radar Virtual — Velocidade</div>
+      <div class="card-title">Radar Virtual — Velocidade</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem;">
         <div>
           <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">Média</div>
@@ -566,7 +565,7 @@
     </div>
     <!-- Speed Timeline Chart -->
     <div class="card" style="padding:1.25rem;">
-      <div class="card-title">⚡ Velocidade Média por Hora</div>
+      <div class="card-title">Velocidade Média por Hora</div>
       <div class="chart-wrap"><canvas id="speedTimelineChart"></canvas></div>
     </div>
     <!-- Donut Chart -->
@@ -576,14 +575,14 @@
     </div>
     <!-- Heatmap ECharts -->
     <div class="card" style="padding:1.25rem; grid-column: 1 / -1;">
-      <div class="card-title">🔥 Mapa de Calor 24x7 — Horários de Pico × Dias da Semana</div>
+      <div class="card-title">Mapa de Calor 24×7 — Horários de Pico por Dia da Semana</div>
       <div id="heatmapChart" style="height:250px; width:100%;"></div>
     </div>
   </div>
 
   <!-- ── BENCHMARK NACIONAL & ENGENHARIA DE TRÁFEGO ── -->
   <div class="card" style="padding: 1.5rem;">
-    <div class="card-title">🇧🇷 Comparativo com Médias Nacionais (SENATRAN / DNIT / CETESB)</div>
+    <div class="card-title">Comparativo com Médias Nacionais (SENATRAN / DNIT / CETESB)</div>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem;">
       <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
         <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Uso de Capacete (Motos)</div>
@@ -620,7 +619,7 @@
     <!-- Controls -->
     <div class="controls-bar">
       <svg width="16" height="16" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-      <strong style="font-size:.875rem;">Câmera ao Vivo</strong>
+      <strong style="font-size:.875rem;">Monitoramento de câmera (tempo real)</strong>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <select id="cam-select"><option value="">Carregando câmeras...</option></select>
       <button class="btn primary" id="btn-start" onclick="startLive()">▶ Iniciar</button>
@@ -634,7 +633,7 @@
     </div>
     <!-- Presets -->
     <div class="preset-bar">
-      <span class="preset-lbl">Linha de Contagem:</span>
+      <span class="preset-lbl">Linha de contagem:</span>
       <button class="btn-preset" onclick="setPreset(0.0,0.50,1.0,0.50)">— Horizontal Centro</button>
       <button class="btn-preset" onclick="setPreset(0.0,0.75,1.0,0.75)">— Horizontal Baixo</button>
       <button class="btn-preset" onclick="setPreset(0.1,0.85,0.9,0.25)">⟋ Inclinada 1</button>
@@ -651,10 +650,10 @@
     </div>
     <!-- Academic Panel -->
     <div class="academic-panel" id="academic-panel">
-      <div class="academic-title">⬛ Validação Algorítmica — Modo Banca (TCC)</div>
+      <div class="academic-title">Parâmetros de validação (modo banca)</div>
       <div class="formula" id="academic-formula">
         Processamento não iniciado.<br>
-        Inicie a câmera para visualizar os cálculos em tempo real.
+        Inicie um fluxo de vídeo para inspecionar os parâmetros cinemáticos, suavização EMA e interseção de linha em tempo real.
       </div>
     </div>
     <!-- Live body -->
@@ -662,14 +661,14 @@
       <div>
         <div class="player-wrap" id="player-wrap">
           <div class="fps-badge" id="fps-badge">0 FPS</div>
-          <div class="live-ovl-badge" id="ovl-live"><div class="live-dot"></div> AO VIVO</div>
+          <div class="live-ovl-badge" id="ovl-live">AO VIVO</div>
           <canvas id="live-canvas"></canvas>
           <div id="placeholder">
             <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
-            <span>Selecione uma câmera e clique em Iniciar</span>
+            <span>Selecione uma câmera e clique em "Iniciar" para exibir o processamento.</span>
           </div>
         </div>
-        <div id="status-bar">Pronto para iniciar.</div>
+        <div id="status-bar">Sistema pronto para iniciar o monitoramento.</div>
       </div>
       <!-- Sidebar -->
       <div class="card" style="display:flex;flex-direction:column;background:var(--surface2);border:none;">
@@ -679,9 +678,9 @@
           <div class="lm-cell"><div class="lm-val" id="lv-vehicles">0</div><div class="lm-lbl">Únicos</div></div>
           <div class="lm-cell"><div class="lm-val" id="lv-uptime">0s</div><div class="lm-lbl">Uptime</div></div>
         </div>
-        <div class="feed-title">Eventos em Tempo Real</div>
+        <div class="feed-title">Eventos recentes</div>
         <div class="feed-list" id="live-feed">
-          <div style="text-align:center;color:var(--muted);font-size:.8rem;padding:1.5rem 0">Aguardando stream...</div>
+          <div style="text-align:center;color:var(--muted);font-size:.8rem;padding:1.5rem 0">Aguardando início do processamento.</div>
         </div>
       </div>
     </div>
@@ -692,11 +691,11 @@
     <div class="controls-bar" style="justify-content:space-between;">
       <div style="display:flex;align-items:center;gap:.75rem;">
         <svg width="16" height="16" fill="none" stroke="var(--purple)" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <strong style="font-size:.875rem;">Upload de Mídia</strong>
+        <strong style="font-size:.875rem;">Análise de mídia (upload)</strong>
       </div>
       <div style="display:flex;gap:.5rem;">
-        <button class="btn academic" id="btn-upload-tab-image" onclick="switchUploadTab('image')">🖼 Imagem</button>
-        <button class="btn academic" id="btn-upload-tab-video" onclick="switchUploadTab('video')">🎬 Vídeo</button>
+        <button class="btn academic" id="btn-upload-tab-image" onclick="switchUploadTab('image')">Imagem</button>
+        <button class="btn academic" id="btn-upload-tab-video" onclick="switchUploadTab('video')">Vídeo</button>
       </div>
     </div>
     
@@ -732,11 +731,11 @@
           <div style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
             <label style="font-size:.75rem;color:var(--muted);">Pasta para salvar:</label>
             <input type="text" id="image-save-dir" placeholder="/home/user/Imagens/VisioVia" value="" style="flex:1;min-width:200px;padding:.5rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.8rem;">
-            <button class="btn academic" onclick="pickSaveDir('image')" style="padding:.5rem .75rem;font-size:.75rem;">📁 Escolher</button>
+            <button class="btn academic" onclick="pickSaveDir('image')" style="padding:.5rem .75rem;font-size:.75rem;">Escolher pasta</button>
           </div>
           <button class="btn primary" id="btn-process-image" onclick="processImage()" style="width:100%;margin-top:1rem;padding:.75rem;font-size:.9rem;" disabled>
             <span id="btn-process-image-text">Processar Imagem</span>
-            <span id="btn-process-image-loading" style="display:none;">⏳ Processando...</span>
+            <span id="btn-process-image-loading" style="display:none;">Processando...</span>
           </button>
         </div>
         <div>
@@ -784,7 +783,7 @@
           <div style="display:flex;gap:.75rem;margin-top:1rem;">
             <button class="btn primary" id="btn-process-video" onclick="processVideo()" style="flex:1;padding:.75rem;font-size:.9rem;" disabled>
               <span id="btn-process-video-text">Iniciar Processamento</span>
-              <span id="btn-process-video-loading" style="display:none;">⏳ Iniciando...</span>
+              <span id="btn-process-video-loading" style="display:none;">Iniciando...</span>
             </button>
             <button class="btn danger" id="btn-cancel-video" onclick="cancelVideoProcessing()" style="padding:.75rem 1.5rem;display:none;">Cancelar</button>
           </div>
@@ -816,8 +815,11 @@
   <!-- ── DETECTIONS TABLE ── -->
   <div class="card">
     <div class="table-header">
-      <div style="font-weight:700;font-size:.875rem;">Últimas Detecções &amp; Validação TCC</div>
-      <div style="display:flex;align-items:center;gap:.75rem;">
+      <div>
+        <div style="font-weight:700;font-size:.92rem;color:#24364a;">Registros de detecções e validação</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.2rem;">Conferência manual para apuração de acurácia (TCC).</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;">
         <div class="pills">
           <div class="pill active" onclick="setFilter(this,null)">Todas</div>
           <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
@@ -827,7 +829,8 @@
           <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
           <div class="pill" onclick="setFilter(this,'seatbelt_violation')">Cinto</div>
         </div>
-        <button class="btn danger" onclick="resetDatabase(false)" style="padding:.3rem .7rem;font-size:.75rem;">Zerar Câmera / Tabela</button>
+        <button class="btn primary" onclick="openReview()" style="padding:.35rem .75rem;font-size:.75rem;">Validação rápida (fila)</button>
+        <button class="btn danger" onclick="resetDatabase(false)" style="padding:.35rem .75rem;font-size:.75rem;">Limpar registros da câmera</button>
       </div>
     </div>
     <div style="overflow-x:auto;">
@@ -853,30 +856,98 @@
 </main>
 
 <!-- MODAL -->
+<!-- Review / Validação rápida -->
+<div id="review-modal" style="display:none;position:fixed;inset:0;background:rgba(31,45,61,.45);z-index:1200;align-items:center;justify-content:center;padding:1rem;">
+  <div style="background:#fff;border:1px solid #d7dde5;border-radius:6px;max-width:1280px;width:100%;max-height:94vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.18);">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:.9rem 1rem;border-bottom:1px solid #e3e8ee;gap:1rem;">
+      <div>
+        <div style="font-weight:700;font-size:.95rem;color:#24364a;">Validação rápida de detecções (TCC)</div>
+        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Revise as imagens, marque correto/incorreto e ajuste a caixa quando necessário.</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem;">
+        <span id="review-counter" style="font-size:.75rem;color:#5f6f82;"></span>
+        <button class="btn" onclick="closeReview()">Fechar</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:0;">
+      <div style="padding:1rem;border-right:1px solid #e8ecf1;background:#f8fafc;">
+        <div style="font-size:.72rem;color:#5f6f82;margin-bottom:.5rem;">Imagem capturada (clique e arraste para desenhar a caixa correta; arraste para ajustar).</div>
+        <div id="review-canvas-wrap" style="position:relative;display:inline-block;max-width:100%;border:1px solid #cfd8e3;background:#eef2f6;line-height:0;">
+          <img id="review-img" src="" alt="Frame" style="display:block;max-width:100%;max-height:62vh;height:auto;">
+          <canvas id="review-canvas" style="position:absolute;left:0;top:0;width:100%;height:100%;cursor:crosshair;"></canvas>
+        </div>
+        <div style="display:flex;gap:.5rem;margin-top:.65rem;flex-wrap:wrap;">
+          <button class="btn" onclick="reviewPrev()">Anterior</button>
+          <button class="btn" onclick="reviewNext()">Próximo</button>
+          <button class="btn" onclick="clearReviewBox()">Limpar caixa manual</button>
+          <button class="btn" onclick="resetReviewBox()">Usar caixa da detecção</button>
+        </div>
+      </div>
+      <div style="padding:1rem;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;font-size:.78rem;">
+          <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">ID</div><div id="rv-id" style="font-family:monospace;font-size:.72rem;word-break:break-all;">—</div></div>
+          <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Horário</div><div id="rv-time">—</div></div>
+          <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Câmera</div><div id="rv-cam">—</div></div>
+          <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Confiança</div><div id="rv-conf">—</div></div>
+          <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Label detectado</div><div id="rv-label">—</div></div>
+          <div><div style="color:#6b7c8f;font-size:.68rem;text-transform:uppercase;">Categoria</div><div id="rv-cat">—</div></div>
+        </div>
+        <hr style="border:none;border-top:1px solid #e8ecf1;margin:.9rem 0;">
+        <div style="font-size:.72rem;color:#5f6f82;margin-bottom:.5rem;">Correção (opcional, usada no retreino/exportação)</div>
+        <label style="display:block;font-size:.72rem;color:#5f6f82;margin-bottom:.2rem;">Label correto</label>
+        <input id="rv-correct-label" type="text" placeholder="ex.: helmet / no_helmet / car / person" style="width:100%;padding:.5rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.8rem;margin-bottom:.6rem;">
+        <label style="display:block;font-size:.72rem;color:#5f6f82;margin-bottom:.2rem;">Categoria correta</label>
+        <select id="rv-correct-cat" style="width:100%;padding:.5rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.8rem;margin-bottom:.6rem;background:#fff;">
+          <option value="">(manter)</option>
+          <option value="helmet_violation">helmet_violation (sem capacete)</option>
+          <option value="helmet">helmet (com capacete)</option>
+          <option value="motorcycle">motorcycle</option>
+          <option value="seatbelt_violation">seatbelt_violation (sem cinto)</option>
+          <option value="seatbelt_ok">seatbelt_ok (com cinto)</option>
+          <option value="vehicle">vehicle</option>
+          <option value="person">person</option>
+          <option value="false_positive">false_positive</option>
+        </select>
+        <label style="display:block;font-size:.72rem;color:#5f6f82;margin-bottom:.2rem;">Observação</label>
+        <textarea id="rv-notes" rows="2" style="width:100%;padding:.5rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.8rem;margin-bottom:.75rem;resize:vertical;"></textarea>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+          <button class="btn" style="background:#eef7f2;border-color:#b9d8c8;color:#2e7d5b;" onclick="submitReview(true)">Correto</button>
+          <button class="btn" style="background:#fbf2f2;border-color:#e3caca;color:#a94444;" onclick="submitReview(false)">Incorreto</button>
+          <button class="btn" onclick="reviewNext()">Pular</button>
+        </div>
+        <div id="rv-status" style="margin-top:.75rem;font-size:.73rem;color:#5f6f82;min-height:1.2em;"></div>
+        <div style="margin-top:.9rem;padding:.7rem;background:#f7f9fb;border:1px solid #e3e8ee;border-radius:4px;font-size:.7rem;color:#66788c;">
+          Ao salvar, a imagem e metadados são exportados para <code>models_local/validation/&lt;categoria&gt;/correto|incorreto/</code> (imagem + .json + .txt YOLO quando houver caixa).
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="img-modal" onclick="closeModal()">
   <div class="modal-box" onclick="event.stopPropagation()">
     <button class="modal-close" onclick="closeModal()">×</button>
     <img id="modal-img" src="" alt="Frame de detecção">
     <div class="modal-controls">
-      <button onclick="zoomIn()">🔍+ Zoom In</button>
-      <button onclick="zoomOut()">🔍- Zoom Out</button>
-      <button onclick="resetZoom()">⟳ Reset</button>
-      <button onclick="downloadModalImage()">⬇ Download</button>
+      <button onclick="zoomIn()">Ampliar (+)</button>
+      <button onclick="zoomOut()">Reduzir (-)</button>
+      <button onclick="resetZoom()">Redefinir</button>
+      <button onclick="downloadModalImage()">Download</button>
     </div>
     <div class="zoom-indicator" id="zoom-indicator">100%</div>
   </div>
 </div>
 
-<footer>VisioVia Intelligence &mdash; IFSULDEMINAS Campus Muzambinho &mdash; TCC Ciência da Computação</footer>
+<footer>VisioVia — Sistema de monitoramento e validação de tráfego | TCC Bacharelado em Ciência da Computação | IFSULDEMINAS – Campus Muzambinho</footer>
 
 <script>
   /* ── Utilities ─────────────────────────────────────────── */
   function toast(msg, type = 'ok') {
     const c = document.getElementById('toasts');
     const t = document.createElement('div');
-    const icons = { ok: '✅', err: '❌', warn: '⚠️' };
+    const icons = { ok: 'OK', err: 'ERRO', warn: 'AVISO' };
     t.className = `toast ${type}`;
-    t.innerHTML = `<span>${icons[type]||'ℹ'}</span><span>${msg}</span>`;
+    t.innerHTML = `<strong style=\"font-size:.72rem;letter-spacing:.03em;color:#5f6f82;min-width:42px\">${icons[type]||'INFO'}</strong><span>${msg}</span>`;
     c.appendChild(t);
     requestAnimationFrame(() => t.classList.add('show'));
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
@@ -898,8 +969,8 @@
 
   function tagHTML(cat) {
     const m = { vehicle:['Veículo','tag-v'], motorcycle:['Moto','tag-m'], person:['Pessoa','tag-p'],
-                 speed_violation:['⚡ Excesso Vel.','tag-d'], helmet_violation:['🪖 S/ Capacete','tag-d'],
-                 seatbelt_violation:['🚗 S/ Cinto','tag-d'], seatbelt_ok:['🚗 Cinto OK','tag-v'] };
+                 speed_violation:['Excesso Vel.','tag-d'], helmet_violation:['S/ Capacete','tag-d'],
+                 seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'] };
     const [lbl, cls] = m[cat] || [cat||'Outro','tag-o'];
     return `<span class="tag ${cls}">${lbl}</span>`;
   }
@@ -916,19 +987,19 @@
   }
 
   /* ── Charts ─────────────────────────────────────────────── */
-  Chart.defaults.color = '#6b7280';
-  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+  Chart.defaults.color = '#5f6f82';
+  Chart.defaults.borderColor = '#e3e8ee';
 
   const lineChart = new Chart(document.getElementById('timelineChart'), {
     type: 'line',
-    data: { labels: [], datasets: [{ label: 'Detecções', data: [], borderColor: '#4f6ef7', backgroundColor: 'rgba(79,110,247,.12)', borderWidth: 2, fill: true, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#4f6ef7' }] },
+    data: { labels: [], datasets: [{ label: 'Detecções', data: [], borderColor: '#1f4f8a', backgroundColor: 'rgba(31,79,138,.08)', borderWidth: 2, fill: true, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#1f4f8a' }] },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: {
-      x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', font: { size: 10 } } },
-      y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', font: { size: 10 } } }
+      x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#5f6f82', font: { size: 10 } } },
+      y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#5f6f82', font: { size: 10 } } }
     }}
   });
 
-  const COLORS = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', other:'#4b5563' };
+  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', other:'#7a8796' };
   const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', other:'Outros' };
 
   const donutChart = new Chart(document.getElementById('donutChart'), {
@@ -945,20 +1016,20 @@
         {
           label: 'Velocidade Média (km/h)',
           data: [],
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16,185,129,.12)',
+          borderColor: '#2e7d5b',
+          backgroundColor: 'rgba(46,125,91,.08)',
           borderWidth: 2,
           fill: true,
           tension: 0.4,
           pointRadius: 3,
-          pointBackgroundColor: '#10b981',
+          pointBackgroundColor: '#2e7d5b',
           yAxisID: 'y',
         },
         {
           label: 'Contagem',
           data: [],
-          borderColor: '#4f6ef7',
-          backgroundColor: 'rgba(79,110,247,.06)',
+          borderColor: '#7a8fa8',
+          backgroundColor: 'rgba(122,143,168,.06)',
           borderWidth: 1.5,
           borderDash: [4, 4],
           tension: 0.4,
@@ -972,9 +1043,9 @@
       interaction: { mode: 'index', intersect: false },
       plugins: { legend: { labels: { color: '#9ca3af', font: { size: 10 } } } },
       scales: {
-        x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#6b7280', font: { size: 10 } } },
-        y: { beginAtZero: true, position: 'left', grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#10b981', font: { size: 10 } } },
-        y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { color: '#4f6ef7', font: { size: 10 } } }
+        x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#5f6f82', font: { size: 10 } } },
+        y: { beginAtZero: true, position: 'left', grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#2e7d5b', font: { size: 10 } } },
+        y1: { beginAtZero: true, position: 'right', grid: { display: false }, ticks: { color: '#5f6f82', font: { size: 10 } } }
       }
     }
   });
@@ -1004,7 +1075,7 @@
         d.cameras.forEach(c => {
           const opt = document.createElement('option');
           opt.value = c;
-          opt.textContent = `🎥 ${c}`;
+          opt.textContent = c;
           camSel.appendChild(opt);
         });
       }
@@ -1149,6 +1220,7 @@
     try {
       const d = await fetch('/api/cameras/comparison').then(r => r.json());
       const tbody = document.getElementById('camera-comparison-body');
+      if (!tbody) return;  // tabela de comparação não existe nesta versão do painel
       if (!d.cameras?.length) {
         tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:1.5rem">Nenhuma câmera com dados.</td></tr>';
         return;
@@ -1185,9 +1257,9 @@
         const isViol = i.category === 'speed_violation' || i.category === 'helmet_violation';
         const ts = i.timestamp ? new Date(i.timestamp+'Z').toLocaleString('pt-BR') : '—';
         const conf = Math.round((i.confidence||0)*100);
-        const frame = i.has_frame ? `<button class="thumb-btn" onclick="openModal('/api/frames/${i.id}')">
+        const frame = i.has_frame ? `<button class="thumb-btn" onclick="openReviewById('${i.id}')">
           <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
-          ver imagem</button>` : '<span style="color:var(--muted)">—</span>';
+          validar imagem</button>` : '<span style="color:var(--muted)">—</span>';
         const vOk  = i.is_correct === true  ? 'active' : '';
         const vErr = i.is_correct === false ? 'active' : '';
         const speedPill = i.speed_kmh != null
@@ -1209,8 +1281,8 @@
             <div style="display:flex;flex-direction:column;gap:.25rem;align-items:flex-start;">
               ${speedPill}
               <div class="val-group">
-                <button class="btn-val c-ok ${vOk}"  onclick="submitFeedback('${i.id}',true)">✅ Correto</button>
-                <button class="btn-val c-err ${vErr}" onclick="submitFeedback('${i.id}',false)">❌ Incorreto</button>
+                <button class="btn-val c-ok ${vOk}"  onclick="submitFeedback('${i.id}',true)">Correto</button>
+                <button class="btn-val c-err ${vErr}" onclick="submitFeedback('${i.id}',false)">Incorreto</button>
               </div>
             </div>
           </td>
@@ -1219,20 +1291,150 @@
     } catch(e) { console.warn('[detections]', e); }
   }
 
-  async function submitFeedback(id, isCorrect) {
+  async function submitFeedback(id, isCorrect, extra={}) {
     try {
-      const r = await fetch(`/api/detections/${id}/feedback`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct: isCorrect}) });
-      if (r.ok) { fetchDetections(); fetchStats(); }
-    } catch(e) {}
+      const r = await fetch(`/api/detections/${id}/feedback`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct: isCorrect, ...extra}) });
+      const d = await r.json();
+      if (r.ok) { toast((isCorrect ? 'Marcado como correto.' : 'Marcado como incorreto.') + (d.exported ? ' Amostra exportada.' : ''), isCorrect ? 'ok' : 'warn'); fetchDetections(); fetchStats(); }
+      else { toast('Erro ao salvar validação.', 'err'); }
+    } catch(e) { toast('Erro de rede ao salvar validação.', 'err'); }
+  }
+
+  /* ── Fila de validação rápida ─────────────────────────── */
+  let reviewItems = [];
+  let reviewIdx = 0;
+  let reviewBox = null; // normalized {x1,y1,x2,y2} or null
+  let reviewDrawing = false;
+  let reviewDrag = null;
+
+  async function openReviewById(id) {
+    const cam = document.getElementById('global-cam-filter')?.value || '';
+    const cat = currentFilter || '';  // filtro de categoria da tabela (activeCategory não existia)
+    const url = `/api/detections/review-queue?limit=200&only_pending=false${cam?`&camera_id=${encodeURIComponent(cam)}`:''}${cat?`&category=${encodeURIComponent(cat)}`:''}`;
+    try {
+      const r = await fetch(url); const d = await r.json();
+      reviewItems = d.items || [];
+      let idx = reviewItems.findIndex(x=>x.id===id);
+      if (idx < 0) {
+        // fetch single via detections list fallback
+        const r2 = await fetch(`/api/detections?limit=200${cam?`&camera_id=${encodeURIComponent(cam)}`:''}`);
+        const d2 = await r2.json();
+        const one = (d2.items||[]).find(x=>x.id===id);
+        if (one) { reviewItems = [one, ...reviewItems.filter(x=>x.id!==id)]; idx = 0; }
+      }
+      if (idx < 0) { toast('Registro não encontrado na fila de validação.', 'warn'); return; }
+      reviewIdx = idx;
+      document.getElementById('review-modal').style.display = 'flex';
+      loadReviewItem();
+    } catch(e) { toast('Erro ao abrir validação.', 'err'); }
+  }
+
+  async function openReview() {
+    const cam = document.getElementById('global-cam-filter')?.value || '';
+    const cat = currentFilter || '';  // filtro de categoria da tabela (activeCategory não existia)
+    const url = `/api/detections/review-queue?limit=200&only_pending=false${cam?`&camera_id=${encodeURIComponent(cam)}`:''}${cat?`&category=${encodeURIComponent(cat)}`:''}`;
+    try {
+      const r = await fetch(url); const d = await r.json();
+      reviewItems = d.items || [];
+      reviewIdx = 0;
+      if (!reviewItems.length) { toast('Nenhuma detecção com imagem para validar neste filtro.', 'warn'); return; }
+      document.getElementById('review-modal').style.display = 'flex';
+      loadReviewItem();
+    } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
+  }
+  function closeReview() { document.getElementById('review-modal').style.display = 'none'; }
+  function reviewPrev() { if (reviewIdx > 0) { reviewIdx--; loadReviewItem(); } }
+  function reviewNext() { if (reviewIdx < reviewItems.length - 1) { reviewIdx++; loadReviewItem(); } else { toast('Fim da fila.', 'ok'); } }
+
+  function loadReviewItem() {
+    const it = reviewItems[reviewIdx];
+    if (!it) return;
+    const img = document.getElementById('review-img');
+    img.onload = () => { syncReviewCanvas(); drawReview(); };
+    img.src = `/api/frames/${it.id}`;
+    document.getElementById('review-counter').textContent = `${reviewIdx+1} / ${reviewItems.length}`;
+    document.getElementById('rv-id').textContent = it.id || '—';
+    document.getElementById('rv-time').textContent = it.timestamp ? new Date(it.timestamp+'Z').toLocaleString('pt-BR') : '—';
+    document.getElementById('rv-cam').textContent = it.camera_id || '—';
+    document.getElementById('rv-conf').textContent = Math.round((it.confidence||0)*100) + '%';
+    document.getElementById('rv-label').textContent = it.label || '—';
+    document.getElementById('rv-cat').textContent = it.category || '—';
+    document.getElementById('rv-correct-label').value = it.label || '';
+    document.getElementById('rv-correct-cat').value = it.category || '';
+    document.getElementById('rv-notes').value = '';
+    document.getElementById('rv-status').textContent = it.is_correct === true ? 'Status atual: correto.' : it.is_correct === false ? 'Status atual: incorreto.' : 'Status atual: pendente.';
+    reviewBox = (Array.isArray(it.bbox) && it.bbox.length === 4) ? {x1:+it.bbox[0], y1:+it.bbox[1], x2:+it.bbox[2], y2:+it.bbox[3]} : null;
+    syncReviewCanvas(); drawReview();
+  }
+
+  function syncReviewCanvas() {
+    const img = document.getElementById('review-img');
+    const c = document.getElementById('review-canvas');
+    // O contêiner (inline-block) se ajusta à imagem. Fixar a largura dele com
+    // img.clientWidth antes do carregamento (0 px) deixava a imagem invisível.
+    const wrap = document.getElementById('review-canvas-wrap');
+    wrap.style.width = ''; wrap.style.height = '';
+    c.width = img.clientWidth; c.height = img.clientHeight;
+  }
+  window.addEventListener('resize', () => { if (document.getElementById('review-modal').style.display==='flex') { syncReviewCanvas(); drawReview(); } });
+
+  function drawReview() {
+    const c = document.getElementById('review-canvas'); const ctx = c.getContext('2d');
+    ctx.clearRect(0,0,c.width,c.height);
+    if (!reviewBox) return;
+    const x = reviewBox.x1*c.width, y = reviewBox.y1*c.height, w=(reviewBox.x2-reviewBox.x1)*c.width, h=(reviewBox.y2-reviewBox.y1)*c.height;
+    ctx.strokeStyle = '#1f4f8a'; ctx.lineWidth = 2; ctx.strokeRect(x,y,w,h);
+    ctx.fillStyle = 'rgba(31,79,138,0.10)'; ctx.fillRect(x,y,w,h);
+    ctx.fillStyle = '#1f4f8a'; const s=7;
+    [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([px,py])=>{ctx.fillRect(px-s/2,py-s/2,s,s);});
+    // label
+    const it = reviewItems[reviewIdx];
+    const label = (document.getElementById('rv-correct-label').value || it?.label || 'objeto');
+    ctx.font = '12px IBM Plex Sans, Arial'; const tw = ctx.measureText(label).width;
+    ctx.fillStyle = '#1f4f8a'; ctx.fillRect(x, Math.max(0,y-18), tw+8, 18);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, x+4, Math.max(12,y-5));
+  }
+  function clearReviewBox(){ reviewBox=null; drawReview(); }
+  function resetReviewBox(){ const it=reviewItems[reviewIdx]; reviewBox=(it&&Array.isArray(it.bbox)&&it.bbox.length===4)?{x1:+it.bbox[0],y1:+it.bbox[1],x2:+it.bbox[2],y2:+it.bbox[3]}:null; drawReview(); }
+
+  function reviewPos(e){ const r=document.getElementById('review-canvas').getBoundingClientRect(); return {x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)), y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}; }
+  (function bindReviewCanvas(){
+    const c=document.getElementById('review-canvas');
+    c.addEventListener('mousedown', e=>{ reviewDrawing=true; const p=reviewPos(e); reviewDrag={x1:p.x,y1:p.y,x2:p.x,y2:p.y}; reviewBox={...reviewDrag}; drawReview(); e.preventDefault(); });
+    window.addEventListener('mousemove', e=>{ if(!reviewDrawing||!reviewDrag) return; const p=reviewPos(e); reviewDrag.x2=p.x; reviewDrag.y2=p.y; reviewBox={x1:Math.min(reviewDrag.x1,reviewDrag.x2), y1:Math.min(reviewDrag.y1,reviewDrag.y2), x2:Math.max(reviewDrag.x1,reviewDrag.x2), y2:Math.max(reviewDrag.y1,reviewDrag.y2)}; drawReview(); });
+    window.addEventListener('mouseup', ()=>{ if(!reviewDrawing) return; reviewDrawing=false; drawReview(); });
+  })();
+  document.addEventListener('input', (e)=>{ if(e.target && e.target.id==='rv-correct-label') drawReview(); });
+
+  async function submitReview(isCorrect) {
+    const it = reviewItems[reviewIdx]; if(!it) return;
+    const corrected_bbox = reviewBox ? [reviewBox.x1,reviewBox.y1,reviewBox.x2,reviewBox.y2] : null;
+    const corrected_label = document.getElementById('rv-correct-label').value || null;
+    const corrected_category = document.getElementById('rv-correct-cat').value || null;
+    const notes = document.getElementById('rv-notes').value || null;
+    document.getElementById('rv-status').textContent = 'Salvando...';
+    try {
+      const r = await fetch(`/api/detections/${it.id}/feedback`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct:isCorrect, corrected_label, corrected_category, corrected_bbox, notes})});
+      const d = await r.json();
+      if (d.status === 'updated') {
+        it.is_correct = isCorrect; if (corrected_bbox) it.bbox = corrected_bbox; if (corrected_label) it.label = corrected_label; if (corrected_category) it.category = corrected_category;
+        document.getElementById('rv-status').textContent = (isCorrect ? 'Marcado como correto.' : 'Marcado como incorreto.') + (d.export_dir ? ` Exportado em: ${d.export_dir}` : '');
+        toast('Validação registrada.' + (d.exported ? ' Amostra exportada.' : ''), isCorrect ? 'ok' : 'warn');
+        fetchDetections(); fetchStats();
+        setTimeout(()=>{ if (reviewIdx < reviewItems.length-1) { reviewIdx++; loadReviewItem(); } }, 300);
+      } else {
+        document.getElementById('rv-status').textContent = 'Erro ao salvar.';
+      }
+    } catch(e) { document.getElementById('rv-status').textContent = 'Erro de rede ao salvar.'; }
   }
 
   async function resetDatabase(resetAll = true) {
     let url = '/api/reset';
-    let msg = '⚠️ Zerar TODAS as detecções e métricas de TODAS as câmeras?\nEsta ação não pode ser desfeita.';
+    let msg = 'ATENÇÃO: Zerar TODAS as detecções e métricas de TODAS as câmeras?\nEsta ação não pode ser desfeita.';
 
     if (!resetAll && selectedCameraId) {
       url = `/api/reset?camera_id=${encodeURIComponent(selectedCameraId)}`;
-      msg = `⚠️ Zerar apenas as detecções da câmera '${selectedCameraId}'?\nEsta ação não afetará as outras câmeras.`;
+      msg = `ATENÇÃO: Zerar apenas as detecções da câmera '${selectedCameraId}'?\nEsta ação não afetará as outras câmeras.`;
     }
 
     if (!confirm(msg)) return;
@@ -1282,7 +1484,7 @@
         <span style="font-weight:600">${d.label||'—'}</span>
         <div style="display:flex;align-items:center;gap:.3rem">
           ${speedPill}
-          <span style="font-size:.72rem;color:var(--muted)">${((d.confidence||0)*100).toFixed(0)}%</span>
+          <span style="font-size:.72rem;color:var(--muted)">${Math.round(d.confidence||0)}%</span>
         </div>
       </div>`;
     }).join('');
@@ -1294,17 +1496,21 @@
   function updateAcademic(data) {
     if (!academicMode || !data.detections?.length) return;
     const first = data.detections[0];
-    const maxS = document.getElementById('inp-max-speed').value;
+    const maxS = parseFloat(document.getElementById('inp-max-speed').value);
     const dist = document.getElementById('inp-dist-meters').value;
+    const spd = first.speed_kmh != null ? parseFloat(first.speed_kmh) : null;
+    const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO DE VELOCIDADE' : 'DENTRO DO LIMITE');
     document.getElementById('academic-formula').innerHTML = `
-      <strong>Fórmula: v = (Δpx × d_m) / (Δt × h_frame)</strong><br><br>
-      Objeto em análise: <span>${first.label}</span><br>
-      Dist. configurada: <span>${dist} m</span> | V-limite: <span>${maxS} km/h</span><br>
-      Resultado do tracker: <span style="font-size:1.1rem;color:${first.speed_kmh > maxS ? 'var(--danger)' : 'var(--success)'}">
-        ${first.speed_kmh != null ? parseFloat(first.speed_kmh).toFixed(2) + ' km/h' : 'N/D'}
-      </span><br><br>
-      FPS atual: <span>${(data.fps||0).toFixed(1)}</span> | 
-      Frames processados: <span>${data.frames_processed||0}</span>
+      <strong>Modelo Cinemático:</strong> Δd_m = Δpx · (d_frame / H_frame) &nbsp;|&nbsp; v_inst = 3,6 · (Δd_m / Δt) &nbsp;|&nbsp; v_t = α·v_inst + (1−α)·v_{t−1} (α=0,7 se n≤5; 0,3 se n&gt;5; teto 180 km/h)<br>
+      <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
+      Objeto em análise: <span>${first.label}</span> (track_id: <span>${first.track_id ?? 'N/D'}</span>) &nbsp;|&nbsp; Confiança: <span>${first.confidence ?? 'N/D'}%</span><br>
+      Calibração: <span>d_frame = ${dist} m</span> &nbsp;|&nbsp; Limite: <span>v_max = ${maxS} km/h</span> &nbsp;|&nbsp; Resolução: <span>${data.resolution || 'N/D'}</span><br>
+      Velocidade estimada (EMA): <span style="font-size:1.05rem;color:${spd != null && spd > maxS ? 'var(--danger)' : 'var(--success)'}">
+        ${spd != null ? spd.toFixed(2) + ' km/h' : 'N/D'}
+      </span> (${statusTxt})<br><br>
+      FPS atual: <span>${(data.fps||0).toFixed(1)}</span> &nbsp;|&nbsp;
+      Quadros processados: <span>${data.frames_processed||0}</span> &nbsp;|&nbsp;
+      Contagem única (linha): <span>${data.vehicle_count_live||0}</span>
     `;
   }
 
@@ -1360,7 +1566,18 @@
           updateAcademic(data);
         } catch(e) { console.warn('[SSE] parse error:', e); }
       };
-      liveES.addEventListener('stopped', () => { setStatus('Stream encerrado pelo servidor.', 'var(--muted)'); stopLive(false); });
+      liveES.addEventListener('stopped', (evt) => {
+        let msg = 'Stream encerrado pelo servidor.', color = 'var(--warning)';
+        try {
+          const d = JSON.parse(evt.data || '{}');
+          if (d.error) { msg = d.error; color = 'var(--danger)'; }
+          else if (d.finished) {
+            msg = `Vídeo finalizado: ${(d.vehicle_count_live||0).toLocaleString('pt-BR')} veículo(s) contado(s) em ${(d.frames_processed||0).toLocaleString('pt-BR')} frames.`;
+            color = 'var(--success)';
+          }
+        } catch(_) {}
+        stopLive(false).then(() => setStatus(msg, color));
+      });
       liveES.onerror = () => { if (liveRunning) setStatus('Reconectando...', 'var(--warning)'); };
     } catch(e) { setStatus(`Erro: ${e.message}`, 'var(--danger)'); }
   }
@@ -1548,7 +1765,7 @@
       const d = await fetch(url).then(r => r.json());
       const maxVal = Math.max(10, ...(d.data||[]).map(item => item[2]));
       heatmapChart.setOption({
-        backgroundColor: 'transparent',
+        backgroundColor: '#ffffff',
         tooltip: {
           position: 'top',
           formatter: p => `${heatmapDays[p.data[1]]} às ${heatmapHours[p.data[0]]}: <strong>${p.data[2]} detecções</strong>`
@@ -1564,7 +1781,7 @@
           left: 'center',
           bottom: '0%',
           textStyle: { color: '#9ca3af' },
-          inRange: { color: ['#111726', '#1c2333', '#4f6ef7', '#10b981', '#f59e0b', '#f43f5e'] }
+          inRange: { color: ['#eef2f6', '#d9e4f2', '#9fb6d6', '#5f86b3', '#2f669f', '#1f4f8a'] }
         },
         series: [{
           name: 'Detecções',
@@ -1578,7 +1795,7 @@
   }
   window.addEventListener('resize', () => heatmapChart.resize());
 
-  /* ── Upload de Mídia ──────────────────────────────────────── */
+  /* ── Análise de mídia (upload) ──────────────────────────────────────── */
   let selectedImageFile = null;
   let selectedVideoFile = null;
   let videoProgressInterval = null;
@@ -1601,6 +1818,7 @@
   function onImageSelect(e) {
     const file = e.target.files[0];
     if (file) handleImageFile(file);
+    e.target.value = '';
   }
   function handleImageFile(file) {
     if (file.size > 10 * 1024 * 1024) { toast('Arquivo muito grande (máx. 10MB)', 'err'); return; }
@@ -1621,6 +1839,7 @@
   function onVideoSelect(e) {
     const file = e.target.files[0];
     if (file) handleVideoFile(file);
+    e.target.value = '';
   }
   function handleVideoFile(file) {
     if (file.size > 500 * 1024 * 1024) { toast('Arquivo muito grande (máx. 500MB)', 'err'); return; }
@@ -1658,17 +1877,6 @@
     document.getElementById('video-info').style.display = 'none';
     document.getElementById('video-progress').style.display = 'none';
     document.getElementById('video-result').innerHTML = '<div style="text-align:center;color:var(--muted);padding:2rem;">Aguardando processamento...</div>';
-  }
-
-  function onImageSelect(e) {
-    const file = e.target.files[0];
-    if (file) handleImageFile(file);
-    e.target.value = '';
-  }
-  function onVideoSelect(e) {
-    const file = e.target.files[0];
-    if (file) handleVideoFile(file);
-    e.target.value = '';
   }
 
   async function processImage() {
@@ -1722,7 +1930,7 @@
       toast(`Imagem processada: ${data.detections_count} detecção(ões)`, 'ok');
       refresh(); // Atualiza estatísticas
     } catch (e) {
-      document.getElementById('image-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">❌ Erro: ${e.message}</div>`;
+      document.getElementById('image-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">Erro: ${e.message}</div>`;
       document.getElementById('btn-save-annotated').style.display = 'none';
       toast('Erro ao processar imagem', 'err');
     } finally {
@@ -1766,7 +1974,7 @@
       // Inicia polling de status
       startVideoProgressPolling();
     } catch (e) {
-      document.getElementById('video-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">❌ Erro: ${e.message}</div>`;
+      document.getElementById('video-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">Erro: ${e.message}</div>`;
       document.getElementById('video-status-text').textContent = `Erro: ${e.message}`;
       document.getElementById('video-status-text').style.color = 'var(--danger)';
       toast('Erro ao iniciar processamento', 'err');
@@ -1797,14 +2005,14 @@
           if (data.error) {
             document.getElementById('video-status-text').textContent = `Erro: ${data.error}`;
             document.getElementById('video-status-text').style.color = 'var(--danger)';
-            document.getElementById('video-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">❌ Erro: ${data.error}</div>`;
+            document.getElementById('video-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">Erro: ${data.error}</div>`;
             toast('Erro no processamento do vídeo', 'err');
           } else {
             document.getElementById('video-status-text').textContent = 'Processamento concluído!';
             document.getElementById('video-status-text').style.color = 'var(--success)';
             document.getElementById('video-result').innerHTML = `
               <div style="text-align:center;color:var(--success);padding:1rem;">
-                <div style="font-size:2rem;margin-bottom:.5rem;">✅</div>
+                <div style="font-size:.8rem;font-weight:700;color:var(--success);margin-bottom:.5rem;">CONCLUÍDO</div>
                 <strong>Processamento concluído!</strong><br>
                 <span style="color:var(--muted);">${data.processed_frames} frames processados · ${data.detections_count} detecções salvas</span>
               </div>
@@ -1826,7 +2034,7 @@
       if (videoProgressInterval) { clearInterval(videoProgressInterval); videoProgressInterval = null; }
       document.getElementById('video-status-text').textContent = 'Cancelado pelo usuário';
       document.getElementById('video-status-text').style.color = 'var(--warning)';
-      document.getElementById('video-result').innerHTML = '<div style="text-align:center;color:var(--warning);padding:2rem;">⚠️ Processamento cancelado</div>';
+      document.getElementById('video-result').innerHTML = '<div style="text-align:center;color:var(--warning);padding:2rem;">Processamento cancelado.</div>';
       toast('Processamento cancelado', 'warn');
       resetVideoUI();
     } catch (e) {

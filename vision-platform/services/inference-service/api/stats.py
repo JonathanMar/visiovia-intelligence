@@ -9,6 +9,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
 import numpy as np
+import logging
+
+logger = logging.getLogger(__name__)
 
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
@@ -23,6 +26,10 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 class FeedbackRequest(BaseModel):
     is_correct: bool
+    corrected_label: str | None = None
+    corrected_category: str | None = None
+    corrected_bbox: list[float] | None = None  # [x1,y1,x2,y2] normalizado 0-1
+    notes: str | None = None
 
 
 def get_db():
@@ -88,7 +95,10 @@ def get_stats(
     # Contagem total de veículos
     vehicles_cnt = by_category.get("vehicle", 0)
     motorcycles_cnt = by_category.get("motorcycle", 0)
-    vehicle_counter = vehicles_cnt + motorcycles_cnt
+    # Preferência: travessias únicas da linha virtual (mesmo número do contador do Live).
+    # Sem registros de travessia (dados antigos/upload), mantém a regra anterior.
+    crossing_cnt = query_base.filter(DetectionModel.source_model == "radar-crossing").count() or 0
+    vehicle_counter = crossing_cnt if crossing_cnt else vehicles_cnt + motorcycles_cnt
 
     # --- MÉTRICAS MATEMÁTICAS & ENGENHARIA DE TRÁFEGO ---
     speed_viol_cnt = by_category.get("speed_violation", 0)
@@ -324,25 +334,138 @@ def get_detections(
     }
 
 
+def _yolo_line_from_bbox(bbox, class_id=0):
+    # bbox normalized [x1,y1,x2,y2]
+    x1,y1,x2,y2 = [max(0.0, min(1.0, float(v))) for v in bbox]
+    w = max(0.0, x2-x1); h = max(0.0, y2-y1)
+    cx = x1 + w/2; cy = y1 + h/2
+    return f"{int(class_id)} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}"
+
+
+def _export_validation_sample(detection, req: FeedbackRequest):
+    """Exporta amostra validada para pasta de retreino."""
+    # base em <repo>/models_local/validation (mesmo nível dos modelos)
+    repo_root = getattr(settings, "_REPO_ROOT", None) or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    base = os.path.join(repo_root, "models_local", "validation")
+    cat = (req.corrected_category or detection.category or detection.label or "uncategorized").strip().replace(" ", "_")
+    status = "correto" if req.is_correct else "incorreto"
+    out_dir = os.path.join(base, cat, status)
+    img_dir = os.path.join(out_dir, "images")
+    lbl_dir = os.path.join(out_dir, "labels")
+    os.makedirs(img_dir, exist_ok=True)
+    os.makedirs(lbl_dir, exist_ok=True)
+
+    src = detection.frame_path
+    if not src or not os.path.exists(src):
+        return None
+    ext = os.path.splitext(src)[1] or ".jpg"
+    name = f"{detection.id}{ext}"
+    dst = os.path.join(img_dir, name)
+    if not os.path.exists(dst):
+        import shutil
+        shutil.copy2(src, dst)
+
+    bbox = req.corrected_bbox or detection.bbox
+    class_map = {
+        "helmet_violation": 1, "no_helmet": 1, "without_helmet": 1, "BikesNoHelmets": 1,
+        "helmet": 0, "with_helmet": 0, "BikesHelmets": 0, "motorcycle": 0,
+        "seatbelt_violation": 0, "person_no_seatbelt": 0, "no_seatbelt": 0,
+        "seatbelt_ok": 1, "person_seatbelt": 1, "with_seatbelt": 1,
+    }
+    class_id = class_map.get(req.corrected_label or detection.label or cat, 0)
+    meta = {
+        "id": detection.id,
+        "timestamp": detection.timestamp.isoformat() if detection.timestamp else None,
+        "camera_id": detection.camera_id,
+        "original_label": detection.label,
+        "original_category": detection.category,
+        "original_bbox": detection.bbox,
+        "original_confidence": detection.confidence,
+        "is_correct": req.is_correct,
+        "corrected_label": req.corrected_label,
+        "corrected_category": req.corrected_category,
+        "corrected_bbox": req.corrected_bbox,
+        "notes": req.notes,
+        "image": name,
+    }
+    meta_path = os.path.join(out_dir, f"{detection.id}.json")
+    with open(meta_path, "w", encoding="utf-8") as f:
+        import json
+        json.dump(meta, f, ensure_ascii=False, indent=2)
+
+    if bbox and isinstance(bbox, (list, tuple)) and len(bbox) == 4:
+        lbl_path = os.path.join(lbl_dir, f"{detection.id}.txt")
+        with open(lbl_path, "w", encoding="utf-8") as f:
+            f.write(_yolo_line_from_bbox(bbox, class_id) + "\n")
+
+    return {"dir": out_dir, "image": dst, "meta": meta_path}
+
+
 @router.post("/detections/{detection_id}/feedback")
 def submit_feedback(
     detection_id: str,
     req: FeedbackRequest,
     db: Session = Depends(get_db),
 ):
-    """Demarca se uma detecção foi realizada corretamente ou incorretamente (para validação do TCC)."""
+    """Registra validação humana. Se bbox corrigido for informado, exporta amostra para retreino."""
     detection = db.query(DetectionModel).filter(DetectionModel.id == detection_id).first()
     if not detection:
         return JSONResponse(status_code=404, content={"detail": "Detecção não encontrada."})
 
     detection.is_correct = req.is_correct
+    if req.corrected_bbox and len(req.corrected_bbox) == 4:
+        detection.bbox = req.corrected_bbox
+    if req.corrected_label:
+        detection.label = req.corrected_label
+    if req.corrected_category:
+        detection.category = req.corrected_category
     db.commit()
+
+    export_info = None
+    try:
+        export_info = _export_validation_sample(detection, req)
+    except Exception as e:
+        logger.warning("[FEEDBACK] Falha ao exportar amostra de validação: %s", e)
 
     return {
         "status": "updated",
         "detection_id": detection_id,
         "is_correct": detection.is_correct,
+        "exported": export_info is not None,
+        "export_dir": (export_info or {}).get("dir"),
     }
+
+
+@router.get("/detections/review-queue")
+def get_review_queue(
+    limit: int = Query(default=50, ge=1, le=500),
+    only_pending: bool = Query(default=True),
+    camera_id: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    """Fila de validação (prioriza itens com frame)."""
+    query = db.query(DetectionModel).filter(DetectionModel.frame_path.isnot(None))
+    if only_pending:
+        query = query.filter(DetectionModel.is_correct.is_(None))
+    if camera_id:
+        query = query.filter(DetectionModel.camera_id == camera_id)
+    if category:
+        query = query.filter(DetectionModel.category == category)
+    items = query.order_by(DetectionModel.timestamp.desc()).limit(limit).all()
+    return {"items": [
+        {
+            "id": d.id,
+            "timestamp": d.timestamp.isoformat() if d.timestamp else None,
+            "label": d.label,
+            "category": d.category,
+            "confidence": d.confidence,
+            "bbox": d.bbox,
+            "camera_id": d.camera_id,
+            "has_frame": d.frame_path is not None,
+            "is_correct": d.is_correct,
+        } for d in items
+    ], "total": len(items)}
 
 
 @router.get("/frames/{detection_id}")
