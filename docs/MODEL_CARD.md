@@ -1,0 +1,88 @@
+# Ficha dos modelos (Model Card) — VisioVia Intelligence
+
+Os três modelos rodam em CPU pelo ONNX Runtime. Os hashes abaixo foram calculados em 2026-12-07; o endpoint
+`GET /api/validation/export` recalcula hash, tamanho e data de modificação a cada exportação.
+Métricas sem fonte verificável não entram aqui. A seção 4 lista o que foi descartado e por quê.
+
+| | Detector geral | Capacete | Cinto de segurança |
+|---|---|---|---|
+| Arquivo | `models_local/yolov8n.onnx` | `models_local/helmet.onnx` | `models_local/seatbelt.onnx` |
+| SHA-256 | `da1a32bc9b60…c05554` | `6b801febf88d…92982e` | `0b5b8fdfdbcb…3aff81` |
+| Tamanho | 12.851.106 B | 37.929.906 B | 12.266.117 B |
+| Arquitetura | YOLOv8n (Ultralytics), pré-treinado | YOLO11s, treinado pelo autor | YOLOv8n, treinado pelo autor |
+| Origem | pesos oficiais COCO, exportados para ONNX | [helmet-detect v1.0.0](https://github.com/JonathanMar/helmet-detect/releases/tag/v1.0.0); SHA-256 confere com `SHA256SUMS.txt` da release | [seatbelt-training v1.0.0](https://github.com/JonathanMar/seatbelt-training/releases/tag/v1.0.0); idêntico ao backup local `seatbelt.v1.0.0-backup-2026-12-02.onnx` (a release não publica checksum do ONNX) |
+| Entrada | `[1, 3, 640, 640]`, RGB, letterbox, 0–1 | idem | idem |
+| Saída | `[1, 84, 8400]` (4 caixa + 80 classes) | `[1, 6, 8400]` (4 + 2) | `[1, 6, 8400]` (4 + 2) |
+| Classes usadas | person (0), bicycle (1), car (2), motorcycle (3), bus (5), truck (7) | 0 `BikesHelmets`, 1 `BikesNoHelmets` | 0 `person_without_seatbelt`, 1 `person_with_seatbelt` |
+| Pós-processamento | conf ≥ 0,25 (veículos), 0,40 (pessoas); NMS IoU 0,45 | conf ≥ 0,40 no recorte da moto; 3 votos por moto | conf ≥ 0,40 no recorte do veículo; 3 votos |
+| Latência CPU (média ± DP; p95) | 47,7 ± 3,4 ms; 53,3 ms | 116,8 ± 5,8 ms; 128,3 ms | 45,5 ± 3,7 ms; 50,7 ms |
+
+Latência: Intel Xeon E5-2620 v3 (12 núcleos lógicos), ONNX Runtime 1.32, 50 execuções após 5 de aquecimento.
+
+## 1. Detector geral (YOLOv8n COCO)
+
+- **Treino**: não retreinado. Referência oficial Ultralytics: mAP@50-95 = 37,3% no COCO val2017 (5.000 imagens).
+- **Uso**: detectar e rastrear veículos, motos e pessoas; alimenta a linha virtual e os especialistas.
+- **Avaliação no campus**: 1.244 detecções nos vídeos (893 veículos, 211 pessoas, 140 motos), ainda não
+  validadas. Nas 32 fotografias do campus, identificou veículo em apenas 1 (pendente de contagem manual).
+- **Limitações**: objetos pequenos/distantes; câmera na mão; classes COCO não distinguem moto com e sem garupa.
+
+## 2. Capacete (YOLO11s, helmet.onnx)
+
+- **Dados**: bases públicas do Roboflow, mescladas. 7.318 imagens de treino, 563 de validação e 361 de teste;
+  teste limpo de **181** imagens sem versões aumentadas no treino/validação.
+- **Treino**: 100 épocas, batch 16, 640 px, AdamW (lr0 0,001, cosseno), seed 0, GPU RTX 2060 SUPER;
+  melhor época = 68 (aptidão 0,1·mAP@50 + 0,9·mAP@50-95 na validação).
+
+| Conjunto | Formato | P | R | mAP@50 | mAP@50-95 |
+|---|---|---|---|---|---|
+| Validação (563; usada na escolha da época) | PyTorch | 82,3% | 73,5% | 77,5% | 43,4% |
+| Teste limpo (181) | PyTorch | 76,3% | 63,3% | 66,8% | 35,1% |
+| **Teste limpo (181)** | **ONNX (em uso)** | **72,4%** | **62,0%** | **66,3%** | **34,8%** |
+
+Por classe (teste limpo, ONNX): mAP@50 de 84,2% para "sem capacete" e 48,3% para "com capacete".
+
+- **Validação humana das infrações** (precisão, IC 95% de Wilson):
+  - imagens de validação do dataset (não independentes): 389/397 = 98,0% (96,1–99,0);
+  - **vídeos do campus: 24/27 = 88,9% (71,9–96,1)**, n < 30.
+- **Limitações**: a revocação de 62% faz dos indicadores estimativas inferiores; motos distantes (< 48 px)
+  não são avaliadas; garupa e bonés confundem o modelo; o teste limpo vem das mesmas bases públicas, com o mesmo
+  domínio do treino.
+
+## 3. Cinto de segurança (YOLOv8n, seatbelt.onnx v1.0.0)
+
+- **Dados**: bases públicas mescladas (câmeras elevadas, vista pelo para-brisa). 5.840 imagens de treino,
+  1.110 de validação e 306 de teste; **57 fotos originais** nunca vistas pelo v1.0.0.
+- **Treino**: 150 épocas (paciência 30), batch 16, 640 px, AdamW (1e-3, cosseno), seed 42.
+
+| Conjunto | P | R | mAP@50 | mAP@50-95 |
+|---|---|---|---|---|
+| Validação do v1.0.0 (com vazamento: fotos repetidas do treino) | — | — | 82,3% (inflado) | — |
+| **57 fotos inéditas** | **76,5%** | **65,0%** | **73,2%** | **37,8%** |
+
+Por classe (57 inéditas): mAP@50 de 77,2% para "sem cinto" e 69,2% para "com cinto".
+
+- **Validação humana**:
+  - imagens de validação do dataset (346 de 369 estão na validação do v1.0.0 e 125 são idênticas ao treino):
+    190/203 = 93,6% (89,4–96,2);
+  - **vídeos do campus: 0/5 = 0% (0–43,4)**.
+- **Limitações**: domínio de câmera elevada. Ao nível da rua, o cinto raramente é visível, e o modelo **não é
+  aplicável** à coleta atual. Exige câmera posicionada para ver o interior do veículo.
+
+## 4. Valores descartados ou não verificados
+
+- Cinto "mAP@50 ≈ 0,938 / mAP@50-95 ≈ 0,622": não encontrado em nenhum log, release ou resultado do repositório.
+  O único treino local em `seatbelt-training/runs/detect/seatbelt_yolov8n` chegou a mAP@50 0,760 na validação.
+  **Não usado.**
+- Cinto mAP@50 82,3% (release v1.0.0): medido em validação com vazamento. **Substituído** pelo teste de 57
+  fotos inéditas.
+- Retreino do cinto de 2026-12-06 (`seatbelt.opencode-retrain-2026-12-06.onnx`): 50,1% de mAP@50 nas mesmas
+  57 imagens. **Descartado**, mantido só como arquivo.
+- `tcc_validation_results/`: teste de fumaça com imagens sintéticas. **Não é evidência.**
+
+## 5. Uso pretendido e fora do escopo
+
+- **Pretendido**: gerar indicadores agregados de condutas de risco no campus para ações preventivas e
+  educativas, **com conferência humana** de cada infração.
+- **Fora do escopo**: autuação, identificação de pessoas ou veículos, uso como prova, medição legal de
+  velocidade, operação noturna ou com chuva sem nova avaliação.

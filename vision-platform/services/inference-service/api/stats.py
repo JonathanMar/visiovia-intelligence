@@ -382,9 +382,9 @@ def _export_validation_sample(detection, req: FeedbackRequest):
         "id": detection.id,
         "timestamp": detection.timestamp.isoformat() if detection.timestamp else None,
         "camera_id": detection.camera_id,
-        "original_label": detection.label,
-        "original_category": detection.category,
-        "original_bbox": detection.bbox,
+        "original_label": detection.pred_label or detection.label,
+        "original_category": detection.pred_category or detection.category,
+        "original_bbox": detection.pred_bbox or detection.bbox,
         "original_confidence": detection.confidence,
         "is_correct": req.is_correct,
         "corrected_label": req.corrected_label,
@@ -417,6 +417,11 @@ def submit_feedback(
     if not detection:
         return JSONResponse(status_code=404, content={"detail": "Detecção não encontrada."})
 
+    if detection.pred_category is None and detection.pred_label is None:
+        # Guarda a predição original antes de aplicar correções (matriz de confusão).
+        detection.pred_label = detection.label
+        detection.pred_category = detection.category
+        detection.pred_bbox = detection.bbox
     detection.is_correct = req.is_correct
     if req.corrected_bbox and len(req.corrected_bbox) == 4:
         detection.bbox = req.corrected_bbox

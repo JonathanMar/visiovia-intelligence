@@ -1,0 +1,171 @@
+# Protocolo de avaliação — VisioVia Intelligence (TCC)
+
+IFSULDEMINAS – Campus Muzambinho · Bacharelado em Ciência da Computação
+
+Este documento fixa **o que é medido, em que unidade, sobre quais dados e com qual incerteza**. Ele vale
+para os números da monografia, do painel (seção "Relatório científico / validação (TCC)") e das exportações
+de `GET /api/validation/export`. As fórmulas estão implementadas em
+`vision-platform/services/inference-service/domain/evaluation.py` e cobertas por
+`vision-platform/tests/unit/test_evaluation.py`.
+
+## 1. Objetivo
+
+Avaliar se a plataforma identifica, com qualidade mensurável, condutas de risco no trânsito interno do campus,
+para orientar ações **preventivas e educativas**. A avaliação prioriza medir bem o que existe, e não ampliar o
+número de infrações.
+
+## 2. Escopo e definições operacionais
+
+| # | Evento | Definição operacional | Fonte no sistema |
+|---|---|---|---|
+| 1 | **Sem capacete** (`helmet_violation`) | Moto rastreada (COCO `motorcycle`, altura ≥ 48 px) cujo recorte estendido para cima (piloto) recebe do `helmet.onnx` a classe `BikesNoHelmets` por maioria de **3 votos**; o modelo roda a cada 4 quadros da mesma moto, com confiança ≥ 0,40. Gera **um** registro por moto. | `infrastructure/detectors/helmet_live.py` |
+| 2 | **Sem cinto** (`seatbelt_violation`) | Mesma regra, aplicada a carros/caminhões/ônibus rastreados com altura ≥ 96 px e ao `seatbelt.onnx` (classe `person_without_seatbelt`). | `helmet_live.py` (`LiveSeatbeltChecker`) |
+| 3 | **Contramão** (`wrong_way_violation`) | Objeto rastreado cujo centro cruza a linha virtual no sentido **oposto** ao sentido permitido configurado para a linha. Um evento por objeto e linha; histerese de 6 px; sem eventos enquanto a câmera se move. | `domain/line_crossing.py` + `api/live.py` |
+| 4 | **Excesso de velocidade (estimado)** (`speed_violation`) | Velocidade **estimada** pelo deslocamento do centróide em pixels × (`dist_meters` / altura do quadro) acima de `max_speed`. É um **proxy calibrável**, sem homografia, e não uma medição metrológica nem legal. Fica desativada em vídeos gravados (câmera na mão). | `api/live.py` (`CentroidTracker`) |
+| 5 | **Contagem na linha** (indicador de fluxo, não infração) | Cruzamento da linha virtual por veículo (`car`, `motorcycle`, `bus`, `truck`, `bicycle`); um por objeto rastreado. | `domain/line_crossing.py` |
+
+Fora do escopo, como trabalho futuro: uso de celular, avanço de sinal vermelho, parada obrigatória e leitura de placas
+(ANPR). Esses itens exigiriam novos modelos e outro tratamento de dados pessoais.
+
+## 3. Unidade de análise
+
+- **Detecção** (`by=detection`): cada registro validado conta uma vez. Use para imagens avulsas e lotes de dataset.
+- **Evento** (`by=event`, padrão): registros do mesmo objeto rastreado, com a mesma chave
+  (`camera_id`, `track_id`, classe predita), formam **um** evento. Assim, quadros repetidos do mesmo objeto
+  não viram eventos independentes. O evento é correto por **maioria estrita** dos registros validados;
+  empate conta como incorreto (decisão conservadora). Registros sem `track_id` contam um a um.
+
+As infrações 1–3 já são emitidas uma vez por objeto (votação/evento único), de modo que as duas unidades
+coincidem para elas. A diferença aparece nas classes gerais (veículo, moto, pessoa), que são gravadas com
+intervalo de 3 s por objeto.
+
+## 4. Regras de contagem (TP/FP/FN)
+
+- **Classe predita**: a categoria que o sistema gravou. Ela é preservada em `pred_category`/`pred_label` na
+  primeira validação, porque a correção sobrescreve `category`/`label`/`bbox`.
+- **Classe real** (decisão do avaliador):
+  - marcou "correto": a classe real é a categoria final;
+  - marcou "incorreto" e trocou a categoria: a classe real é a nova categoria;
+  - marcou "incorreto" sem trocar: a classe real é **fundo** (não havia aquilo).
+- **TP**: unidade da classe C cuja classe real é C. **FP**: unidade da classe C cuja classe real é outra ou fundo.
+- **FN**: ocorrências reais de C que o sistema não apontou. Elas não aparecem na validação da fila. Por isso,
+  FN só é calculado com **gabarito de ocorrências** por vídeo/câmera
+  (`POST /api/validation/ground-truth`, campo `ground_truth_events`): FN = máx(gabarito − TP, 0), apenas nas
+  câmeras com gabarito daquela classe. Se houver detecções pendentes nessas câmeras, o relatório marca
+  **cobertura parcial**, e o FN fica superestimado.
+- **TN** não é definido para detecção de objetos (o "fundo" é ilimitado) e não é reportado.
+
+## 5. Conjuntos de dados e separação (sem vazamento)
+
+| Uso | Conjunto | Observação |
+|---|---|---|
+| Treino/seleção de época (capacete) | helmet-detect: 7.318 treino / 563 validação | a validação escolheu a melhor época: **não é teste** |
+| Teste offline (capacete) | **181 imagens** de teste sem versões aumentadas no treino/validação (`splits/test_clean.txt`) | comparação por nome base e MD5 |
+| Treino/seleção (cinto) | seatbelt-training: 5.840 treino / 1.110 validação | a validação do v1.0.0 tinha fotos repetidas do treino |
+| Teste offline (cinto) | **57 fotos originais** nunca vistas pelo v1.0.0 (`validacao/cinto_v1_ineditas_57.txt`) | o mAP@50 divulgado caiu de 82,3% para 73,2% |
+| Validação humana em lote | `~/Downloads/valid` (944 arquivos = 563 val. capacete + 381 val. cinto) | **não independente** do treino: 13 imagens de capacete e 125 de cinto são idênticas ao treino (MD5); serve de referência, não de generalização |
+| **Campo** | 12 vídeos de smartphone (254,8 s, 6.115 quadros) + 32 fotografias do campus | nunca usados em treino nem em ajuste de limiar |
+
+Regras:
+
+1. A separação é feita **por vídeo/cena**, nunca por quadro aleatório. Quadros do mesmo vídeo são correlacionados,
+   e um sorteio por quadro vazaria informação entre partes.
+2. **Nenhum limiar foi ajustado nos dados de campo.** Os limiares atuais (confiança 0,25/0,40, 3 votos, 48/96 px,
+   histerese 6 px, proteção de movimento 0,4%) foram fixados antes da coleta, por inspeção visual em quadros
+   de demonstração. Ajustes futuros devem usar uma partição de **ajuste** (por exemplo, C001–C006) e reportar
+   o resultado só na partição de **teste** (C007–C012), declarada antes de olhar os números.
+3. O relatório separa as métricas **por origem**: lote de dataset, vídeo gravado, upload e câmera ao vivo.
+   A conclusão sobre o campus usa só a origem de campo.
+4. `tcc_validation_results/` contém um **teste de fumaça antigo, com imagens sintéticas** e um detector que pode
+   rodar em modo de demonstração (277 FPS, 3,6 ms por imagem). **Não é evidência experimental** e não deve ser
+   citado como resultado.
+
+### Como registrar o gabarito manual
+
+1. Assista a cada vídeo e conte: (a) veículos que cruzam a linha virtual (a mesma linha do processamento,
+   `y = 0,6` em `scripts/process_videos.py`); (b) motos sem capacete; (c) travessias em contramão (se houver
+   sentido permitido); (d) ocupantes sem cinto visíveis.
+2. Registre no painel (bloco "Ground truth de contagem") ou via
+   `POST /api/validation/ground-truth`. Os dados vão para `validacao/ground_truth.json`.
+3. A contagem do sistema vem do resumo do processamento offline (`videos_local/processados/resumo.csv`,
+   contador do rastreador), salvo se for informada no próprio gabarito.
+
+## 6. Métricas
+
+| Métrica | Onde | Observação |
+|---|---|---|
+| Precisão = TP/(TP+FP), com **IC 95% de Wilson** | validação humana, por classe e por origem | Wilson, e não Wald: correto com n pequeno e proporções perto de 0 ou 1 |
+| Revocação = TP/(TP+FN) e **F1** | só com gabarito de ocorrências | com TP/FP/FN do mesmo escopo |
+| Matriz de confusão (linhas = predito, colunas = real + fundo) | capacete, cinto, geral, eventos | `GET /api/validation/report` |
+| Acurácia geral (unidades corretas ÷ validadas), com IC | relatório | mistura classes: só descritiva |
+| P, R, mAP@50, mAP@50-95 | teste offline (Ultralytics `val`, IoU 0,5) | `docs/MODEL_CARD.md` |
+| **MAE de contagem** = média de \|sistema − real\| por vídeo; acerto global = 1 − Σ\|erro\|/Σ real | gabarito de contagem | Equação 6 da monografia |
+| Latência por modelo (média, DP, p95) e FPS | CPU Xeon E5-2620 v3, ONNX Runtime 1.32, 50 execuções após 5 de aquecimento | o pipeline completo mediu 6,3 q/s no vídeo A |
+| Velocidade estimada: n, média, mín., máx., p95 | relatório (`speed`) | rotulada "estimada (proxy)" |
+
+Toda métrica é apresentada com o **n**. Com n < 30 o painel exibe aviso, e o texto deve tratar o valor como indicativo.
+
+## 7. Ablação (sem treino)
+
+Script `scripts/ablation_eventos.py`, com saída em `validacao/ablacao/ablacao.{json,csv}`, também exibida no
+relatório. Os modelos, a resolução e os limiares ficam fixos; cada vídeo é lido uma vez e todas as variantes
+recebem as mesmas detecções.
+
+| Variante | Contagem na linha | Capacete |
+|---|---|---|
+| 0 | detector sem rastreador (detecções por quadro na faixa de ±2% da linha) | cada inferência "sem capacete" vira alerta |
+| 1 | + rastreador + evento único por track | por track, 1 voto |
+| 2 | + histerese de 6 px | por track, 3 votos (atual) |
+| 3 | + proteção contra movimento da câmera (atual) | — |
+| R | contador do `CentroidTracker` (usado no processamento offline) | — |
+
+Sem gabarito, a ablação mostra a **inflação de eventos** de cada variante. Com o gabarito de contagem, cada
+variante ganha um MAE comparável.
+
+## 8. Calibração do radar virtual e limitações
+
+- Modelo: v = Δpixels × (`dist_meters` / altura do quadro) / Δt, com média móvel exponencial. Supõe que a escala
+  métrica é a mesma em toda a imagem, o que é falso sob perspectiva.
+- Calibração mínima recomendada: câmera **fixa**; medir no solo a distância real coberta pela altura útil do
+  quadro na faixa da linha; registrar `dist_meters`; verificar com um veículo em velocidade conhecida
+  (velocímetro ou GPS) em pelo menos 3 passagens e reportar o erro.
+- Sem homografia, o erro cresce longe da linha e com a inclinação da câmera. Em vídeos com câmera na mão
+  (toda a coleta atual), a velocidade é **desativada**, e nenhum resultado de velocidade é reportado como medido.
+
+## 9. Ameaças à validade
+
+- **Interna**: o avaliador humano conhece a predição (viés de confirmação). Mitigação: a fila mostra a imagem
+  com zoom; recomenda-se uma segunda revisão cega de 10% das unidades e o registro da concordância. Câmera na mão:
+  há proteção de movimento, mas o contador usado no offline não a aplica (ver ablação).
+- **Externa**: um campus, luz diurna, smartphone ao nível da rua, 12 vídeos. Não se generaliza para noite,
+  chuva, câmeras elevadas nem outras instituições.
+- **Construto**: a validação humana mede precisão, não revocação. "Sem cinto" depende de ver o interior do
+  veículo, o que o ângulo da coleta raramente permite (0/5 corretos no campo). A velocidade é proxy.
+- **Conclusão**: amostras pequenas de campo (capacete n = 27; cinto n = 5) dão IC largos. O lote de dataset
+  não é independente do treino. Não se fazem testes de hipótese entre variantes com n tão pequeno.
+
+## 10. LGPD e ética
+
+- **Finalidade**: acadêmica e de apoio a ações educativas; **não há autuação** nem identificação de pessoas.
+- **Minimização**: o sistema grava eventos agregados e o quadro do evento para conferência; não faz
+  reconhecimento facial nem leitura de placas.
+- **Fonte dos vídeos**: gravados pelo autor em vias internas do campus, para este estudo.
+- **Armazenamento**: local (SQLite e pasta de frames fora do repositório). Imagens com pessoas não vão para os
+  repositórios públicos (`.gitignore`: `models_local/test_sets/`, `videos_local/`).
+- **Retenção e anonimização** (trabalho futuro/configuração): borrar rostos e placas antes de salvar o quadro;
+  apagar quadros após a validação (`SAVE_FRAMES=false` desliga a gravação); prazo de retenção definido pela
+  instituição. Questionário de percepção anônimo, enquadrado na Resolução CNS nº 510/2016 (art. 1º, parágrafo
+  único, I).
+
+## 11. Checklist de reprodutibilidade
+
+- [ ] `GET /api/validation/export?format=json` salvo junto dos resultados. Ele inclui: commit git (e se há
+      alterações não commitadas), data UTC, SHA-256/tamanho/mtime dos modelos, limiares, configuração da sessão
+      Live (linha, sentido, `dist_meters`, `max_speed`) e versões de Python/ONNX Runtime/OpenCV/NumPy.
+- [ ] Modelos conferidos contra as releases: `helmet.onnx` = helmet-detect v1.0.0 (SHA-256 em `SHA256SUMS.txt`);
+      `seatbelt.onnx` = seatbelt-training v1.0.0 (idêntico ao backup local de 2026-12-02).
+- [ ] Listas dos conjuntos de teste versionadas (`splits/test_clean.txt`, `validacao/*.txt`).
+- [ ] `scripts/process_videos.py` e `scripts/ablation_eventos.py` reexecutados com os mesmos parâmetros
+      (registrados em `resumo.json` e `ablacao.json`).
+- [ ] `validacao/ground_truth.json` versionado após o preenchimento.
+- [ ] Testes: `python -m pytest -q vision-platform/tests`.

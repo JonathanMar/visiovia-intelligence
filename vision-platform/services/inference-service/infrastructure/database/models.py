@@ -29,6 +29,11 @@ class DetectionModel(Base):
 
     # Validação Humana / TCC (Feedback do Usuário)
     is_correct = Column(Boolean, nullable=True)     # True = Correto, False = Incorreto, None = Pendente
+    # Predição original, gravada na 1ª validação (o feedback pode corrigir label/category/bbox).
+    # Necessária para a matriz de confusão (predito × real) do protocolo de avaliação.
+    pred_label = Column(String, nullable=True)
+    pred_category = Column(String, nullable=True)
+    pred_bbox = Column(JSON, nullable=True)
 
     # ── Radar Virtual (CentroidTracker) ─────────────────────────────────
     track_id  = Column(String, nullable=True, index=True)   # ID do objeto rastreado

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import csv
 import io
-import math
 from typing import Iterable, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -22,6 +21,7 @@ from fastapi.responses import Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from domain.evaluation import wilson_interval as _wilson
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
 
@@ -80,14 +80,11 @@ def model_of(source_model: Optional[str], category: Optional[str], label: Option
 
 
 def wilson_interval(correct: int, n: int, z: float = 1.96) -> tuple[Optional[float], Optional[float]]:
-    """Intervalo de confiança de Wilson para uma proporção (em %)."""
-    if n <= 0:
+    """Intervalo de confiança de Wilson para uma proporção (em %, 1 casa). Usa domain.evaluation."""
+    lo, hi = _wilson(correct, n, z)
+    if lo is None:
         return None, None
-    p = correct / n
-    den = 1 + z * z / n
-    center = (p + z * z / (2 * n)) / den
-    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
-    return round(100 * max(0.0, center - half), 1), round(100 * min(1.0, center + half), 1)
+    return round(100 * lo, 1), round(100 * hi, 1)
 
 
 def _cell(correct: int, incorrect: int, pending: int) -> dict:

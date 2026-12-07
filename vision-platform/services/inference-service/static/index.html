@@ -459,9 +459,9 @@
       <div class="stat-icon" style="background:rgba(244,63,94,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 14.14 14.14"/></svg>
       </div>
-      <div class="stat-label">Infrações (Radar)</div>
+      <div class="stat-label">Excesso de velocidade (estimado)</div>
       <div class="stat-value c-danger" id="s-speed-viol">—</div>
-      <div class="stat-sub">Excesso de velocidade</div>
+      <div class="stat-sub">Radar virtual (proxy, calibrável)</div>
     </div>
     <div class="card stat-card">
       <div class="stat-icon" style="background:rgba(139,92,246,.15)">
@@ -475,7 +475,7 @@
       <div class="stat-icon" style="background:rgba(16,185,129,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--success)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
       </div>
-      <div class="stat-label">Velocidade Média</div>
+      <div class="stat-label">Velocidade média estimada</div>
       <div class="stat-value c-success" id="s-avg-speed">—</div>
       <div class="stat-sub" id="s-avg-speed-sub">km/h</div>
     </div>
@@ -491,7 +491,7 @@
       <div class="stat-icon" style="background:rgba(245,158,11,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M12 8v4M12 16h.01"/></svg>
       </div>
-      <div class="stat-label">P95 Velocidade</div>
+      <div class="stat-label">P95 velocidade estimada</div>
       <div class="stat-value c-warning" id="s-p95-speed">—</div>
       <div class="stat-sub" id="s-p95-speed-sub">km/h</div>
     </div>
@@ -523,7 +523,7 @@
     </div>
     <!-- Radar Speed -->
     <div class="card analytics-infer">
-      <div class="card-title">Radar Virtual — Velocidade</div>
+      <div class="card-title">Radar virtual — velocidade estimada (proxy)</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem;">
         <div>
           <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;">Média</div>
@@ -565,7 +565,7 @@
     </div>
     <!-- Speed Timeline Chart -->
     <div class="card" style="padding:1.25rem;">
-      <div class="card-title">Velocidade Média por Hora</div>
+      <div class="card-title">Velocidade média estimada por hora</div>
       <div class="chart-wrap"><canvas id="speedTimelineChart"></canvas></div>
     </div>
     <!-- Donut Chart -->
@@ -592,7 +592,7 @@
       </div>
 
       <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
-        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Taxa de Infração de Velocidade</div>
+        <div style="font-size: .7rem; font-weight: 600; color: var(--muted); text-transform: uppercase;">Taxa de excesso de velocidade (estimado)</div>
         <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: .2rem;" id="bm-speed-local">0.0%</div>
         <div style="font-size: .75rem; color: var(--muted); margin-top: .2rem;">Média Nacional DNIT: <strong>4.2%</strong></div>
         <div style="font-size: .72rem; font-weight: 600; color: var(--success); margin-top: .4rem;" id="bm-speed-status">✓ Baixo Risco (Dentro do Limite)</div>
@@ -625,9 +625,9 @@
       <button class="btn primary" id="btn-start" onclick="startLive()">▶ Iniciar</button>
       <button class="btn stop" id="btn-stop" style="display:none" onclick="stopLive()">⏹ Parar</button>
       <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
-      <label>V-Máx (km/h):</label>
+      <label title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
       <input type="number" id="inp-max-speed" value="60" min="20" max="140" style="width:65px" onchange="onSpeedConfigChange()">
-      <label>Dist. Pista (m):</label>
+      <label title="Calibração do radar virtual: metros reais equivalentes à altura do quadro. Sem homografia: a estimativa é um proxy, não medição legal.">Calibração (m na altura do quadro):</label>
       <input type="number" id="inp-dist-meters" value="20" min="5" max="100" style="width:60px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
@@ -902,6 +902,84 @@
     </div>
   </div>
 
+
+  <!-- ── RELATÓRIO CIENTÍFICO / VALIDAÇÃO (TCC) ── -->
+  <div class="card" style="padding:1.25rem 1.5rem;" id="sci-report-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div class="card-title" style="margin:0;">Relatório científico / validação (TCC)</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:900px;">
+          Métricas do protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md). Precisão com IC 95% de Wilson sobre as
+          unidades validadas; revocação e F1 apenas onde há gabarito de ocorrências. Velocidade é <b>estimada (proxy)</b>,
+          dependente da calibração; os resultados dependem do cenário e não se generalizam sem novos testes.
+        </div>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:.74rem;color:#5f6f82;">Unidade:
+          <select id="sci-by" onchange="fetchSciReport()" style="font-size:.74rem;padding:.25rem .4rem;border:1px solid #cfd8e3;border-radius:4px;">
+            <option value="event">evento (objeto rastreado)</option>
+            <option value="detection">detecção (registro)</option>
+          </select>
+        </label>
+        <a class="btn" id="sci-export-json" href="/api/validation/export?format=json" style="text-decoration:none;font-size:.78rem;">Exportar relatório (JSON)</a>
+        <a class="btn" id="sci-export-csv" href="/api/validation/export?format=csv" style="text-decoration:none;font-size:.78rem;">Exportar relatório (CSV)</a>
+      </div>
+    </div>
+
+    <div id="sci-summary" style="font-size:.78rem;color:#2c3e52;margin-top:.8rem;">Carregando…</div>
+
+    <div style="overflow-x:auto;margin-top:.7rem;">
+      <table style="width:100%;border-collapse:collapse;font-size:.76rem;" id="sci-class-table">
+        <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
+          <th style="padding:.35rem;">Classe / infração</th><th style="padding:.35rem;">n</th><th style="padding:.35rem;">TP</th>
+          <th style="padding:.35rem;">FP</th><th style="padding:.35rem;">FN</th><th style="padding:.35rem;">Precisão (IC 95%)</th>
+          <th style="padding:.35rem;">Revocação (IC 95%)</th><th style="padding:.35rem;">F1</th><th style="padding:.35rem;">Por origem</th>
+          <th style="padding:.35rem;">Pendentes</th>
+        </tr></thead>
+        <tbody id="sci-class-body"></tbody>
+      </table>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Matriz de confusão (linhas = predito, colunas = real)</div>
+        <div id="sci-matrices" style="font-size:.74rem;"></div>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Configuração do experimento</div>
+        <div id="sci-config" style="font-size:.72rem;color:#2c3e52;"></div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Ground truth de contagem</div>
+        <form id="gt-form" onsubmit="saveGroundTruth(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem .6rem;font-size:.74rem;">
+          <label style="grid-column:1 / -1;">Câmera / vídeo
+            <input id="gt-camera" list="gt-camera-list" required placeholder="ex.: video:A001_..._C001.mov" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;">
+            <datalist id="gt-camera-list"></datalist>
+          </label>
+          <label>Veículos que cruzaram a linha (real)<input id="gt-vehicles" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Contagem do sistema (opcional)<input id="gt-system" type="number" min="0" placeholder="usa o resumo offline" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Motos sem capacete (real)<input id="gt-helmet" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Contramão (real)<input id="gt-wrongway" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Sem cinto (real)<input id="gt-seatbelt" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Observações<input id="gt-notes" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <div style="grid-column:1 / -1;"><button class="btn primary" type="submit" style="font-size:.76rem;">Salvar gabarito</button>
+            <span style="color:#6b7c8f;margin-left:.4rem;">Campos vazios não entram no cálculo.</span></div>
+        </form>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Erro de contagem (sistema × real)</div>
+        <div id="sci-counting" style="font-size:.74rem;"></div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Velocidade estimada (proxy)</div>
+        <div id="sci-speed" style="font-size:.74rem;"></div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Ablação do pós-processamento</div>
+        <div id="sci-ablation" style="font-size:.74rem;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── DETECTIONS TABLE ── -->
   <div class="card">
     <div class="table-header">
@@ -915,7 +993,7 @@
           <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
           <div class="pill" onclick="setFilter(this,'person')">Pessoas</div>
           <div class="pill" onclick="setFilter(this,'motorcycle')">Motos</div>
-          <div class="pill" onclick="setFilter(this,'speed_violation')">Velocidade</div>
+          <div class="pill" onclick="setFilter(this,'speed_violation')" title="Velocidade estimada por radar virtual (proxy)">Velocidade (estim.)</div>
           <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
           <div class="pill" onclick="setFilter(this,'seatbelt_violation')">Cinto</div>
           <div class="pill" onclick="setFilter(this,'wrong_way_violation')">Contramão</div>
@@ -980,7 +1058,7 @@
           <div class="pill" data-cat="vehicle" onclick="setReviewFilter('vehicle')">Veículos</div>
           <div class="pill" data-cat="person" onclick="setReviewFilter('person')">Pessoas</div>
           <div class="pill" data-cat="motorcycle" onclick="setReviewFilter('motorcycle')">Motos</div>
-          <div class="pill" data-cat="speed_violation" onclick="setReviewFilter('speed_violation')">Velocidade</div>
+          <div class="pill" data-cat="speed_violation" onclick="setReviewFilter('speed_violation')">Velocidade (estim.)</div>
           <div class="pill" data-cat="helmet_violation" onclick="setReviewFilter('helmet_violation')">Capacete</div>
           <div class="pill" data-cat="seatbelt_violation" onclick="setReviewFilter('seatbelt_violation')">Cinto</div>
           <div class="pill" data-cat="wrong_way_violation" onclick="setReviewFilter('wrong_way_violation')">Contramão</div>
@@ -1143,7 +1221,7 @@
   });
 
   const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', wrong_way_violation:'#8e2f6f', other:'#7a8796' };
-  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', other:'Outros' };
+  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Excesso de velocidade (estim.)', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', other:'Outros' };
 
   const donutChart = new Chart(document.getElementById('donutChart'), {
     type: 'doughnut',
@@ -1165,6 +1243,120 @@
                  tooltip: { callbacks: { label: c => Array.isArray(c.raw) ? `IC 95%: ${c.raw[0]}% – ${c.raw[1]}%` : `Precisão: ${c.raw}%` } } }
     }
   });
+
+
+  /* ── Relatório científico (protocolo de avaliação) ───────────────────── */
+  const sciEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const sciPct = v => v == null ? '—' : (100 * v).toFixed(1).replace('.', ',') + '%';
+  const sciCi = ci => (ci && ci[0] != null) ? `${sciPct(ci[0])} – ${sciPct(ci[1])}` : '';
+  const sciNum = v => v == null ? '—' : String(v);
+  const SCI_TD = 'style="padding:.35rem;border-bottom:1px solid #eef1f5;vertical-align:top;"';
+
+  function sciQuery() {
+    const cam = document.getElementById('global-cam-filter')?.value || '';
+    const by = document.getElementById('sci-by')?.value || 'event';
+    return `by=${by}` + (cam ? `&camera_id=${encodeURIComponent(cam)}` : '');
+  }
+
+  async function fetchSciReport() {
+    const q = sciQuery();
+    document.getElementById('sci-export-json').href = `/api/validation/export?format=json&${q}`;
+    document.getElementById('sci-export-csv').href = `/api/validation/export?format=csv&${q}`;
+    let r;
+    try { r = await fetch(`/api/validation/report?${q}`).then(x => x.json()); }
+    catch (e) { document.getElementById('sci-summary').textContent = 'Não foi possível carregar o relatório.'; return; }
+
+    const a = r.accuracy || {};
+    document.getElementById('sci-summary').innerHTML = r.units_validated
+      ? `<b>${r.units_validated}</b> unidade(s) validada(s) · <b>${r.records_pending}</b> registro(s) pendente(s) · ` +
+        `acurácia geral <b>${sciPct(a.value)}</b> (IC 95%: ${sciCi(a.ci95)}; n=${a.n}).<br>` +
+        `<span style="color:#6b7c8f;">${sciEsc(r.unit_definition)}</span>`
+      : 'Sem dados suficientes: nenhuma detecção validada neste filtro. Use a validação rápida (fila) para começar.';
+
+    const rows = (r.classes || []).filter(c => c.n || c.pending || c.with_ground_truth);
+    document.getElementById('sci-class-body').innerHTML = rows.length ? rows.map(c => {
+      const g = c.with_ground_truth;
+      const small = c.n && !c.reliable ? ' <span title="amostra menor que 30" style="color:#b26a00;">⚠ n&lt;30</span>' : '';
+      const origins = (c.by_origin || []).map(o => `${sciEsc(o.origin)}: ${o.tp}/${o.n} (${sciPct(o.precision)})`).join('<br>');
+      const rec = g ? `${sciPct(g.recall)}<br><span style="color:#6b7c8f;">${sciCi(g.recall_ci95)}</span><br><span style="color:#6b7c8f;font-size:.68rem;">${sciEsc(g.coverage)}</span>` : '<span style="color:#8a99ab;">sem gabarito</span>';
+      return `<tr><td ${SCI_TD}><b>${sciEsc(c.name)}</b>${small}</td><td ${SCI_TD}>${c.n}</td><td ${SCI_TD}>${c.tp}</td><td ${SCI_TD}>${c.fp}</td>` +
+             `<td ${SCI_TD}>${g ? g.fn : '—'}</td><td ${SCI_TD}>${sciPct(c.precision)}<br><span style="color:#6b7c8f;">${sciCi(c.precision_ci95)}</span></td>` +
+             `<td ${SCI_TD}>${rec}</td><td ${SCI_TD}>${g && g.f1 != null ? g.f1.toFixed(3).replace('.', ',') : '—'}</td>` +
+             `<td ${SCI_TD}>${origins || '—'}</td><td ${SCI_TD}>${c.pending}</td></tr>`;
+    }).join('') : `<tr><td colspan="10" style="padding:.8rem;color:#8a99ab;">Sem dados suficientes.</td></tr>`;
+
+    const mats = Object.entries(r.confusion_matrices || {});
+    document.getElementById('sci-matrices').innerHTML = mats.length ? mats.map(([name, m]) => {
+      const head = m.names_cols.map(n => `<th style="padding:.25rem .4rem;border:1px solid #e3e8ee;background:#f6f8fb;">${sciEsc(n)}</th>`).join('');
+      const body = m.matrix.map((row, i) => `<tr><th style="padding:.25rem .4rem;border:1px solid #e3e8ee;background:#f6f8fb;text-align:left;">${sciEsc(m.names_rows[i])}</th>` +
+        row.map((v, j) => `<td style="padding:.25rem .4rem;border:1px solid #e3e8ee;text-align:right;${m.rows_predicted[i] === m.cols_actual[j] ? 'font-weight:700;' : ''}">${v}</td>`).join('') + '</tr>').join('');
+      return `<div style="margin-bottom:.7rem;"><div style="color:#5f6f82;margin-bottom:.2rem;">${sciEsc(name)} (n=${m.n})</div>` +
+             `<table style="border-collapse:collapse;"><thead><tr><th style="padding:.25rem .4rem;border:1px solid #e3e8ee;">predito \\ real</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    }).join('') : '<span style="color:#8a99ab;">Sem dados suficientes.</span>';
+
+    const ct = r.counting || {};
+    document.getElementById('sci-counting').innerHTML = ct.n
+      ? `<table style="border-collapse:collapse;width:100%;"><thead><tr style="color:#5f6f82;text-align:left;"><th>Câmera/vídeo</th><th>Sistema</th><th>Real</th><th>Erro</th></tr></thead><tbody>` +
+        ct.items.map(i => `<tr><td>${sciEsc(i.id)}</td><td>${i.system}</td><td>${i.ground_truth}</td><td>${i.error > 0 ? '+' : ''}${i.error}</td></tr>`).join('') +
+        `</tbody></table><div style="margin-top:.3rem;">MAE = <b>${ct.mae.toFixed(2).replace('.', ',')}</b> veículo(s) por vídeo · acerto global = <b>${sciPct(ct.global_accuracy)}</b> (n=${ct.n})</div>` +
+        `<div style="color:#6b7c8f;margin-top:.2rem;">${sciEsc(ct.definition)}</div>`
+      : '<span style="color:#8a99ab;">Sem gabarito de contagem. Preencha o formulário ao lado.</span>';
+
+    const sp = r.speed || {}, st = sp.stats || {};
+    const kmh = v => v == null ? '—' : v.toFixed(1).replace('.', ',');
+    document.getElementById('sci-speed').innerHTML = st.n
+      ? `n=${st.n} · média ${kmh(st.mean)} · mín ${kmh(st.min)} · máx ${kmh(st.max)} · p95 ${kmh(st.p95)} km/h · excessos estimados: ${sp.violations_estimated}`
+      : 'Sem medições de velocidade (desativada em vídeos gravados com câmera na mão).';
+    document.getElementById('sci-speed').innerHTML += `<div style="color:#6b7c8f;margin-top:.2rem;">Calibração: ${sciEsc(sp.calibration?.dist_meters)} m na altura do quadro · limite ${sciEsc(sp.calibration?.max_speed_kmh)} km/h. ${sciEsc(sp.warning)}</div>`;
+
+    const ab = r.ablation;
+    document.getElementById('sci-ablation').innerHTML = ab
+      ? `<table style="border-collapse:collapse;width:100%;"><tbody>` +
+        Object.entries(ab.variants.counting).map(([k, d]) => `<tr><td style="padding:.15rem .3rem;">${k}</td><td>${sciEsc(d)}</td><td style="text-align:right;"><b>${ab.totals.counting[k]}</b></td></tr>`).join('') +
+        Object.entries(ab.variants.helmet).map(([k, d]) => `<tr><td style="padding:.15rem .3rem;">${k}</td><td>${sciEsc(d)}</td><td style="text-align:right;"><b>${ab.totals.helmet[k]}</b></td></tr>`).join('') +
+        `</tbody></table><div style="color:#6b7c8f;margin-top:.2rem;">${ab.videos.length} vídeo(s); gerado em ${sciEsc(ab.generated_at)}. ${sciEsc(ab.note)}</div>`
+      : '<span style="color:#8a99ab;">Ablação não executada (scripts/ablation_eventos.py).</span>';
+
+    const cams = (r.by_source || []).map(s => s.camera_id).filter(c => c && !c.startsWith('lote:'));
+    document.getElementById('gt-camera-list').innerHTML = cams.map(c => `<option value="${sciEsc(c)}">`).join('');
+    fetchSciConfig();
+  }
+
+  let sciConfigLoaded = false;
+  async function fetchSciConfig() {
+    if (sciConfigLoaded) return;
+    try {
+      const d = await fetch('/api/validation/export?format=json').then(x => x.json());
+      const c = d.experiment_config, p = c.pipeline, live = c.live_session || {};
+      const mrow = (k, m) => `<tr><td style="padding:.15rem .3rem;">${k}</td><td>${m.file.exists ? sciEsc(m.file.path.split('/').pop()) : 'ausente'}</td>` +
+        `<td style="font-family:monospace;">${m.file.sha256 ? m.file.sha256.slice(0, 12) : '—'}</td><td>${m.file.size_bytes ? (m.file.size_bytes / 1048576).toFixed(1) + ' MB' : '—'}</td></tr>`;
+      document.getElementById('sci-config').innerHTML =
+        `<table style="border-collapse:collapse;width:100%;"><thead><tr style="color:#5f6f82;text-align:left;"><th>Modelo</th><th>Arquivo</th><th>SHA-256</th><th>Tamanho</th></tr></thead><tbody>` +
+        mrow('detector geral', c.models.coco) + mrow('capacete', c.models.helmet) + mrow('cinto', c.models.seatbelt) + `</tbody></table>` +
+        `<div style="margin-top:.4rem;line-height:1.5;">git ${sciEsc((c.git.commit || '?').slice(0, 9))} (${sciEsc(c.git.branch)}${c.git.dirty ? ', com alterações não commitadas' : ''}) · Python ${sciEsc(c.versions.python)} · ONNX Runtime ${sciEsc(c.versions.onnxruntime)}<br>` +
+        `Confiança: COCO ${c.models.coco.confidence} · especialistas ${c.models.helmet.confidence_live} · votação ${p.helmet_min_votes} votos a cada ${p.helmet_every_n} quadros · caixa mín. ${p.helmet_min_box_px}/${p.seatbelt_min_box_px} px<br>` +
+        `Rastreador: ${p.tracker.max_distance_px} px / ${p.tracker.max_disappeared_frames} quadros · histerese ${p.line_hysteresis_px} px · frame_skip ${p.frame_skip} · target_fps ${p.target_fps}<br>` +
+        `Linha: ${sciEsc(JSON.stringify(live.line_coords))} · sentido permitido: ${sciEsc(live.allowed_direction || 'não definido')} · ` +
+        `velocidade estimada: dist_meters ${sciEsc(live.dist_meters)} m, limite ${sciEsc(live.max_speed)} km/h</div>`;
+      sciConfigLoaded = true;
+    } catch (e) { document.getElementById('sci-config').textContent = 'Configuração indisponível.'; }
+  }
+
+  async function saveGroundTruth(ev) {
+    ev.preventDefault();
+    const int = id => { const v = document.getElementById(id).value; return v === '' ? null : parseInt(v, 10); };
+    const events = {};
+    [['gt-helmet', 'helmet_violation'], ['gt-wrongway', 'wrong_way_violation'], ['gt-seatbelt', 'seatbelt_violation']]
+      .forEach(([id, k]) => { const v = int(id); if (v != null) events[k] = v; });
+    const body = { camera_id: document.getElementById('gt-camera').value.trim(), ground_truth_vehicle_count: int('gt-vehicles'),
+                   system_vehicle_count: int('gt-system'), ground_truth_events: events,
+                   notes: document.getElementById('gt-notes').value || null };
+    const r = await fetch('/api/validation/ground-truth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) { toast('Gabarito não salvo: ' + JSON.stringify(d.detail), 'warn'); return; }
+    toast(`Gabarito salvo para ${body.camera_id}.`, 'ok');
+    fetchSciReport();
+  }
 
   async function fetchModelMetrics() {
     try {
@@ -1208,7 +1400,7 @@
       labels: [],
       datasets: [
         {
-          label: 'Velocidade Média (km/h)',
+          label: 'Velocidade média estimada (km/h)',
           data: [],
           borderColor: '#2e7d5b',
           backgroundColor: 'rgba(46,125,91,.08)',
@@ -1872,7 +2064,7 @@
     const maxS = parseFloat(document.getElementById('inp-max-speed').value);
     const dist = document.getElementById('inp-dist-meters').value;
     const spd = first.speed_kmh != null ? parseFloat(first.speed_kmh) : null;
-    const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO DE VELOCIDADE' : 'DENTRO DO LIMITE');
+    const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO (ESTIMADO)' : 'DENTRO DO LIMITE (ESTIMADO)');
     document.getElementById('academic-formula').innerHTML = `
       <strong>Modelo Cinemático:</strong> Δd_m = Δpx · (d_frame / H_frame) &nbsp;|&nbsp; v_inst = 3,6 · (Δd_m / Δt) &nbsp;|&nbsp; v_t = α·v_inst + (1−α)·v_{t−1} (α=0,7 se n≤5; 0,3 se n&gt;5; teto 180 km/h)<br>
       <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
@@ -2620,7 +2812,7 @@
   }
 
   /* ── Polling ────────────────────────────────────────────── */
-  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); }
+  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); fetchSciReport(); }
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());

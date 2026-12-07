@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     SEATBELT_CLEAN_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset_clean")
     # Conjuntos de teste por contexto, montados a partir da validação
     TEST_SETS_DIR: str = str(Path(_REPO_ROOT) / "models_local" / "test_sets")
+    # Protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md)
+    GROUND_TRUTH_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "ground_truth.json")
+    ABLATION_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "ablacao" / "ablacao.json")
+    OFFLINE_VIDEO_SUMMARY: str = str(Path(_REPO_ROOT) / "videos_local" / "processados" / "resumo.csv")
 
     # Especialistas (capacete/cinto) em upload de imagem: confiança mínima das caixas
     SPECIALIST_CONF: float = 0.40
