@@ -678,6 +678,26 @@
           <div class="lm-cell"><div class="lm-val" id="lv-vehicles">0</div><div class="lm-lbl">Únicos</div></div>
           <div class="lm-cell"><div class="lm-val" id="lv-uptime">0s</div><div class="lm-lbl">Uptime</div></div>
         </div>
+        <div id="lv-direction" style="margin:.5rem 0 .25rem;padding:.55rem .7rem;border:1px solid var(--border, #d7dde5);border-radius:6px;background:#fff;font-size:.78rem;color:#2c3e52;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
+            <strong style="font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:#5f6f82;">Sentido na linha</strong>
+            <a href="/api/live/line-events?format=csv" style="font-size:.72rem;" title="Eventos da sessão; com sentido permitido definido, o sentido oposto é marcado como contramão">baixar CSV</a>
+          </div>
+          <div id="lv-dir-counts" style="margin-top:.3rem;font-weight:600;">—</div>
+          <label style="display:flex;align-items:center;gap:.4rem;margin-top:.45rem;font-size:.74rem;color:#5f6f82;">
+            Sentido permitido:
+            <select id="lv-allowed-dir" onchange="setAllowedDirection(this.value)" style="flex:1;padding:.25rem .35rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;background:#fff;">
+              <option value="">não definido (sem infração)</option>
+            </select>
+          </label>
+          <div id="lv-wrong-way" style="margin-top:.3rem;font-weight:700;color:var(--danger, #c0392b);display:none;"></div>
+          <div id="lv-cam-state" style="margin-top:.2rem;font-size:.72rem;color:#66788c;">Eventos de circulação.</div>
+        </div>
+        <div id="lv-helmet" style="margin:.25rem 0 .25rem;padding:.55rem .7rem;border:1px solid var(--border, #d7dde5);border-radius:6px;background:#fff;font-size:.78rem;color:#2c3e52;">
+          <strong style="font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:#5f6f82;">Capacete (motos)</strong>
+          <div id="lv-helmet-counts" style="margin-top:.3rem;font-weight:600;">—</div>
+          <div id="lv-helmet-note" style="margin-top:.2rem;font-size:.72rem;color:#66788c;">Cada moto é avaliada pelo modelo de capacete em vários frames; a decisão sai por votação.</div>
+        </div>
         <div class="feed-title">Eventos recentes</div>
         <div class="feed-list" id="live-feed">
           <div style="text-align:center;color:var(--muted);font-size:.8rem;padding:1.5rem 0">Aguardando início do processamento.</div>
@@ -828,6 +848,7 @@
           <div class="pill" onclick="setFilter(this,'speed_violation')">Velocidade</div>
           <div class="pill" onclick="setFilter(this,'helmet_violation')">Capacete</div>
           <div class="pill" onclick="setFilter(this,'seatbelt_violation')">Cinto</div>
+          <div class="pill" onclick="setFilter(this,'wrong_way_violation')">Contramão</div>
         </div>
         <button class="btn primary" onclick="openReview()" style="padding:.35rem .75rem;font-size:.75rem;">Validação rápida (fila)</button>
         <button class="btn danger" onclick="resetDatabase(false)" style="padding:.35rem .75rem;font-size:.75rem;">Limpar registros da câmera</button>
@@ -862,7 +883,17 @@
     <div style="display:flex;justify-content:space-between;align-items:center;padding:.9rem 1rem;border-bottom:1px solid #e3e8ee;gap:1rem;">
       <div>
         <div style="font-weight:700;font-size:.95rem;color:#24364a;">Validação rápida de detecções (TCC)</div>
-        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Revise as imagens, marque correto/incorreto e ajuste a caixa quando necessário.</div>
+        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Só aparecem detecções ainda não validadas. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto.</div>
+        <div class="pills" id="review-filters" style="margin-top:.5rem;">
+          <div class="pill" data-cat="" onclick="setReviewFilter(null)">Todas</div>
+          <div class="pill" data-cat="vehicle" onclick="setReviewFilter('vehicle')">Veículos</div>
+          <div class="pill" data-cat="person" onclick="setReviewFilter('person')">Pessoas</div>
+          <div class="pill" data-cat="motorcycle" onclick="setReviewFilter('motorcycle')">Motos</div>
+          <div class="pill" data-cat="speed_violation" onclick="setReviewFilter('speed_violation')">Velocidade</div>
+          <div class="pill" data-cat="helmet_violation" onclick="setReviewFilter('helmet_violation')">Capacete</div>
+          <div class="pill" data-cat="seatbelt_violation" onclick="setReviewFilter('seatbelt_violation')">Cinto</div>
+          <div class="pill" data-cat="wrong_way_violation" onclick="setReviewFilter('wrong_way_violation')">Contramão</div>
+        </div>
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;">
         <span id="review-counter" style="font-size:.75rem;color:#5f6f82;"></span>
@@ -903,6 +934,7 @@
           <option value="helmet">helmet (com capacete)</option>
           <option value="motorcycle">motorcycle</option>
           <option value="seatbelt_violation">seatbelt_violation (sem cinto)</option>
+          <option value="wrong_way_violation">wrong_way_violation (contramão)</option>
           <option value="seatbelt_ok">seatbelt_ok (com cinto)</option>
           <option value="vehicle">vehicle</option>
           <option value="person">person</option>
@@ -970,7 +1002,7 @@
   function tagHTML(cat) {
     const m = { vehicle:['Veículo','tag-v'], motorcycle:['Moto','tag-m'], person:['Pessoa','tag-p'],
                  speed_violation:['Excesso Vel.','tag-d'], helmet_violation:['S/ Capacete','tag-d'],
-                 seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'] };
+                 seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'], wrong_way_violation:['Contramão','tag-d'] };
     const [lbl, cls] = m[cat] || [cat||'Outro','tag-o'];
     return `<span class="tag ${cls}">${lbl}</span>`;
   }
@@ -999,8 +1031,8 @@
     }}
   });
 
-  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', other:'#7a8796' };
-  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', other:'Outros' };
+  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', wrong_way_violation:'#8e2f6f', other:'#7a8796' };
+  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Velocidade', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', other:'Outros' };
 
   const donutChart = new Chart(document.getElementById('donutChart'), {
     type: 'doughnut',
@@ -1060,7 +1092,7 @@
   /* ── Fetch Stats ─────────────────────────────────────────── */
   let currentFilter = null;
   function setFilter(el, val) {
-    document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+    el.parentElement.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
     el.classList.add('active'); currentFilter = val; fetchDetections();
   }
 
@@ -1254,7 +1286,7 @@
         return;
       }
       tbody.innerHTML = d.items.map(i => {
-        const isViol = i.category === 'speed_violation' || i.category === 'helmet_violation';
+        const isViol = ['speed_violation','helmet_violation','wrong_way_violation'].includes(i.category);
         const ts = i.timestamp ? new Date(i.timestamp+'Z').toLocaleString('pt-BR') : '—';
         const conf = Math.round((i.confidence||0)*100);
         const frame = i.has_frame ? `<button class="thumb-btn" onclick="openReviewById('${i.id}')">
@@ -1307,52 +1339,93 @@
   let reviewDrawing = false;
   let reviewDrag = null;
 
-  async function openReviewById(id) {
+  // Fila de validação: só detecções ainda NÃO validadas; o que é marcado sai da fila.
+  let reviewCategory = null;
+  let reviewSaving = false;
+
+  function reviewQueueUrl() {
     const cam = document.getElementById('global-cam-filter')?.value || '';
-    const cat = currentFilter || '';  // filtro de categoria da tabela (activeCategory não existia)
-    const url = `/api/detections/review-queue?limit=200&only_pending=false${cam?`&camera_id=${encodeURIComponent(cam)}`:''}${cat?`&category=${encodeURIComponent(cat)}`:''}`;
-    try {
-      const r = await fetch(url); const d = await r.json();
-      reviewItems = d.items || [];
-      let idx = reviewItems.findIndex(x=>x.id===id);
-      if (idx < 0) {
-        // fetch single via detections list fallback
-        const r2 = await fetch(`/api/detections?limit=200${cam?`&camera_id=${encodeURIComponent(cam)}`:''}`);
-        const d2 = await r2.json();
-        const one = (d2.items||[]).find(x=>x.id===id);
-        if (one) { reviewItems = [one, ...reviewItems.filter(x=>x.id!==id)]; idx = 0; }
+    return `/api/detections/review-queue?limit=500&only_pending=true`
+      + (cam ? `&camera_id=${encodeURIComponent(cam)}` : '')
+      + (reviewCategory ? `&category=${encodeURIComponent(reviewCategory)}` : '');
+  }
+
+  function markReviewFilter() {
+    document.querySelectorAll('#review-filters .pill').forEach(p =>
+      p.classList.toggle('active', (p.dataset.cat || null) === (reviewCategory || null)));
+  }
+
+  async function loadReviewQueue(firstId) {
+    markReviewFilter();
+    const d = await fetch(reviewQueueUrl()).then(r => r.json());
+    reviewItems = d.items || [];
+    reviewIdx = 0;
+    if (firstId) {
+      const idx = reviewItems.findIndex(x => x.id === firstId);
+      if (idx >= 0) reviewIdx = idx;
+      else {
+        // Registro já validado: abre ele primeiro (para revisar), seguido dos pendentes.
+        const cam = document.getElementById('global-cam-filter')?.value || '';
+        const d2 = await fetch(`/api/detections?limit=500${cam?`&camera_id=${encodeURIComponent(cam)}`:''}`).then(r => r.json());
+        const one = (d2.items || []).find(x => x.id === firstId);
+        if (one) reviewItems = [one, ...reviewItems];
       }
-      if (idx < 0) { toast('Registro não encontrado na fila de validação.', 'warn'); return; }
-      reviewIdx = idx;
-      document.getElementById('review-modal').style.display = 'flex';
-      loadReviewItem();
-    } catch(e) { toast('Erro ao abrir validação.', 'err'); }
+    }
+    loadReviewItem();
+  }
+
+  async function openReviewById(id) {
+    reviewCategory = currentFilter || null;
+    document.getElementById('review-modal').style.display = 'flex';
+    try { await loadReviewQueue(id); } catch(e) { toast('Erro ao abrir validação.', 'err'); }
   }
 
   async function openReview() {
-    const cam = document.getElementById('global-cam-filter')?.value || '';
-    const cat = currentFilter || '';  // filtro de categoria da tabela (activeCategory não existia)
-    const url = `/api/detections/review-queue?limit=200&only_pending=false${cam?`&camera_id=${encodeURIComponent(cam)}`:''}${cat?`&category=${encodeURIComponent(cat)}`:''}`;
-    try {
-      const r = await fetch(url); const d = await r.json();
-      reviewItems = d.items || [];
-      reviewIdx = 0;
-      if (!reviewItems.length) { toast('Nenhuma detecção com imagem para validar neste filtro.', 'warn'); return; }
-      document.getElementById('review-modal').style.display = 'flex';
-      loadReviewItem();
-    } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
+    reviewCategory = currentFilter || null;
+    document.getElementById('review-modal').style.display = 'flex';
+    try { await loadReviewQueue(); } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
   }
+
+  async function setReviewFilter(cat) {
+    reviewCategory = cat || null;
+    try { await loadReviewQueue(); } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
+  }
+
   function closeReview() { document.getElementById('review-modal').style.display = 'none'; }
   function reviewPrev() { if (reviewIdx > 0) { reviewIdx--; loadReviewItem(); } }
   function reviewNext() { if (reviewIdx < reviewItems.length - 1) { reviewIdx++; loadReviewItem(); } else { toast('Fim da fila.', 'ok'); } }
 
+  function showReviewEmpty() {
+    const img = document.getElementById('review-img');
+    img.onload = null; img.removeAttribute('src'); img.style.display = 'none';
+    document.getElementById('review-counter').textContent = '0 pendentes';
+    ['rv-id','rv-time','rv-cam','rv-conf','rv-label','rv-cat'].forEach(i => document.getElementById(i).textContent = '—');
+    document.getElementById('rv-status').textContent = reviewCategory
+      ? 'Nenhuma detecção pendente nesta categoria. Escolha outro filtro acima.'
+      : 'Tudo validado: nenhuma detecção pendente neste filtro.';
+    reviewBox = null;
+    const c = document.getElementById('review-canvas'); c.width = 0; c.height = 0;
+  }
+
+  // Atalhos: → próxima · ← anterior · ↑ correto · ↓ incorreto (fora de campos de texto)
+  document.addEventListener('keydown', e => {
+    if (document.getElementById('review-modal').style.display !== 'flex') return;
+    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    const act = {ArrowRight: reviewNext, ArrowLeft: reviewPrev,
+                 ArrowUp: () => submitReview(true), ArrowDown: () => submitReview(false),
+                 Escape: closeReview}[e.key];
+    if (!act) return;
+    e.preventDefault(); act();
+  });
+
   function loadReviewItem() {
     const it = reviewItems[reviewIdx];
-    if (!it) return;
+    if (!it) { showReviewEmpty(); return; }
     const img = document.getElementById('review-img');
+    img.style.display = 'block';
     img.onload = () => { syncReviewCanvas(); drawReview(); };
     img.src = `/api/frames/${it.id}`;
-    document.getElementById('review-counter').textContent = `${reviewIdx+1} / ${reviewItems.length}`;
+    document.getElementById('review-counter').textContent = `${reviewIdx+1} de ${reviewItems.length} pendente(s)`;
     document.getElementById('rv-id').textContent = it.id || '—';
     document.getElementById('rv-time').textContent = it.timestamp ? new Date(it.timestamp+'Z').toLocaleString('pt-BR') : '—';
     document.getElementById('rv-cam').textContent = it.camera_id || '—';
@@ -1407,25 +1480,28 @@
   document.addEventListener('input', (e)=>{ if(e.target && e.target.id==='rv-correct-label') drawReview(); });
 
   async function submitReview(isCorrect) {
-    const it = reviewItems[reviewIdx]; if(!it) return;
+    const it = reviewItems[reviewIdx]; if (!it || reviewSaving) return;
     const corrected_bbox = reviewBox ? [reviewBox.x1,reviewBox.y1,reviewBox.x2,reviewBox.y2] : null;
     const corrected_label = document.getElementById('rv-correct-label').value || null;
     const corrected_category = document.getElementById('rv-correct-cat').value || null;
     const notes = document.getElementById('rv-notes').value || null;
     document.getElementById('rv-status').textContent = 'Salvando...';
+    reviewSaving = true;
     try {
       const r = await fetch(`/api/detections/${it.id}/feedback`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct:isCorrect, corrected_label, corrected_category, corrected_bbox, notes})});
       const d = await r.json();
       if (d.status === 'updated') {
-        it.is_correct = isCorrect; if (corrected_bbox) it.bbox = corrected_bbox; if (corrected_label) it.label = corrected_label; if (corrected_category) it.category = corrected_category;
-        document.getElementById('rv-status').textContent = (isCorrect ? 'Marcado como correto.' : 'Marcado como incorreto.') + (d.export_dir ? ` Exportado em: ${d.export_dir}` : '');
-        toast('Validação registrada.' + (d.exported ? ' Amostra exportada.' : ''), isCorrect ? 'ok' : 'warn');
+        toast((isCorrect ? 'Correto' : 'Incorreto') + ' — ' + (it.label || 'detecção') + (d.exported ? ' (amostra exportada)' : ''), isCorrect ? 'ok' : 'warn');
+        // Validado sai da fila: o próximo ocupa a mesma posição.
+        reviewItems.splice(reviewIdx, 1);
+        if (reviewIdx >= reviewItems.length) reviewIdx = Math.max(0, reviewItems.length - 1);
+        loadReviewItem();
         fetchDetections(); fetchStats();
-        setTimeout(()=>{ if (reviewIdx < reviewItems.length-1) { reviewIdx++; loadReviewItem(); } }, 300);
       } else {
         document.getElementById('rv-status').textContent = 'Erro ao salvar.';
       }
     } catch(e) { document.getElementById('rv-status').textContent = 'Erro de rede ao salvar.'; }
+    finally { reviewSaving = false; }
   }
 
   async function resetDatabase(resetAll = true) {
@@ -1475,7 +1551,7 @@
   function updateFeedUI(dets) {
     if (!dets || !dets.length) return;
     const html = dets.map(d => {
-      const isViol = d.category === 'speed_violation' || d.category === 'helmet_violation';
+      const isViol = ['speed_violation','helmet_violation','wrong_way_violation'].includes(d.category);
       const cat = isViol ? 'violation' : (d.category||'other');
       const speedPill = d.speed_kmh != null
         ? `<span class="speed-pill ${isViol ? 'speed-err' : 'speed-ok'}">${parseFloat(d.speed_kmh).toFixed(1)} km/h</span>`
@@ -1514,6 +1590,70 @@
     `;
   }
 
+  // Sentidos possíveis para a linha atual (igual a domain.line_crossing.image_direction_labels)
+  function lineDirectionLabels() {
+    const v = id => parseFloat(document.getElementById(id).value) / 100;
+    const [x1, y1, x2, y2] = [v('sl-x1'), v('sl-y1'), v('sl-x2'), v('sl-y2')];
+    const nx = -(y2 - y1), ny = (x2 - x1);
+    if (Math.abs(ny) >= Math.abs(nx)) return ['descendo', 'subindo'];
+    return ['para a direita', 'para a esquerda'];
+  }
+  let allowedDirection = '';
+  function refreshAllowedOptions() {
+    const sel = document.getElementById('lv-allowed-dir'); if (!sel) return;
+    const labels = lineDirectionLabels();
+    if (allowedDirection && !labels.includes(allowedDirection)) {
+      allowedDirection = '';
+      fetch('/api/live/direction', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({allowed: null})});
+      toast('A linha mudou de orientação: defina de novo o sentido permitido.', 'warn');
+    }
+    sel.innerHTML = '<option value="">não definido (sem infração)</option>'
+      + labels.map(l => `<option value="${l}">${l}</option>`).join('');
+    sel.value = allowedDirection;
+  }
+  async function setAllowedDirection(val) {
+    try {
+      const r = await fetch('/api/live/direction', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({allowed: val || null})});
+      if (!r.ok) throw new Error((await r.json()).detail);
+      allowedDirection = val || '';
+      toast(val ? `Sentido permitido: ${val}. O sentido oposto será marcado como contramão.` : 'Regra de sentido removida.', 'ok');
+    } catch(e) { toast('Erro ao definir sentido: ' + e.message, 'err'); refreshAllowedOptions(); }
+  }
+
+  function updateHelmetUI(data) {
+    const el = document.getElementById('lv-helmet-counts');
+    if (data.helmet_enabled === false) { el.textContent = 'modelo de capacete indisponível (models_local/helmet.onnx)'; return; }
+    const hc = data.helmet_counts || {};
+    const ok = hc.com_capacete || 0, bad = hc.sem_capacete || 0;
+    el.innerHTML = (ok + bad) === 0 ? 'nenhuma moto avaliada ainda'
+      : `com capacete: ${ok} · <span style="color:var(--danger, #c0392b)">sem capacete (infração): ${bad}</span>`;
+  }
+
+  function updateDirectionUI(data) {
+    const ww = document.getElementById('lv-wrong-way');
+    if (data.allowed_direction) {
+      ww.style.display = '';
+      ww.textContent = `Contramão (infração): ${data.wrong_way_count || 0}`;
+    } else { ww.style.display = 'none'; }
+    const dc = data.line_direction_counts || {};
+    const entries = Object.entries(dc);
+    document.getElementById('lv-dir-counts').textContent = entries.length
+      ? entries.map(([k, v]) => `${k}: ${v}`).join('  ·  ')
+      : 'nenhum cruzamento ainda';
+    const pct = Math.round((data.camera_unstable_ratio || 0) * 100);
+    const el = document.getElementById('lv-cam-state');
+    if (data.finished) {
+      el.textContent = `Vídeo finalizado · câmera em movimento em ${pct}% dos frames (sem eventos nesses trechos).`;
+      el.style.color = pct > 30 ? 'var(--warning, #b7791f)' : '#66788c';
+    } else if (data.camera_stable === false) {
+      el.textContent = `Câmera em movimento: eventos pausados (${pct}% dos frames até agora).`;
+      el.style.color = 'var(--warning, #b7791f)';
+    } else {
+      el.textContent = `Câmera estável · ${pct}% dos frames com movimento.`;
+      el.style.color = '#66788c';
+    }
+  }
+
   async function startLive() {
     if (liveRunning) return;
     const camId = document.getElementById('cam-select').value;
@@ -1532,6 +1672,8 @@
       document.getElementById('cam-select').disabled = true;
       document.getElementById('fps-badge').style.display = 'block';
       feedEl.innerHTML = '';
+      updateDirectionUI({});
+      updateHelmetUI({});
       setStatus(`Processando: ${data.label}`, 'var(--success)');
 
       uptimeStart = Date.now();
@@ -1561,6 +1703,8 @@
           document.getElementById('lv-frames').textContent   = (data.frames_processed||0).toLocaleString('pt-BR');
           document.getElementById('lv-fps').textContent      = (data.fps||0).toFixed(1);
           document.getElementById('lv-vehicles').textContent = (data.vehicle_count_live||0).toLocaleString('pt-BR');
+          updateDirectionUI(data);
+          updateHelmetUI(data);
 
           updateFeedUI(data.detections);
           updateAcademic(data);
@@ -1573,6 +1717,18 @@
           if (d.error) { msg = d.error; color = 'var(--danger)'; }
           else if (d.finished) {
             msg = `Vídeo finalizado: ${(d.vehicle_count_live||0).toLocaleString('pt-BR')} veículo(s) contado(s) em ${(d.frames_processed||0).toLocaleString('pt-BR')} frames.`;
+            const dc = d.line_direction_counts || {};
+            const parts = Object.entries(dc).map(([k, v]) => `${k}: ${v}`);
+            msg += parts.length ? ` Sentido: ${parts.join(', ')}.` : ' Sentido: nenhum evento.';
+            if ((d.camera_unstable_ratio||0) > 0.3) msg += ` Atenção: câmera em movimento em ${Math.round(d.camera_unstable_ratio*100)}% dos frames (eventos de sentido pausados nesses trechos).`;
+            if (d.allowed_direction) msg += ` Contramão (sentido permitido: ${d.allowed_direction}): ${d.wrong_way_count || 0} infração(ões).`;
+            if (d.helmet_enabled) {
+              const hc = d.helmet_counts || {};
+              msg += ` Capacete: ${hc.com_capacete || 0} com, ${hc.sem_capacete || 0} sem (infração).`;
+            }
+            updateHelmetUI(d);
+            updateDirectionUI({line_direction_counts: dc, finished: true, camera_unstable_ratio: d.camera_unstable_ratio,
+                               allowed_direction: d.allowed_direction, wrong_way_count: d.wrong_way_count});
             color = 'var(--success)';
           }
         } catch(_) {}
@@ -1616,7 +1772,14 @@
 
   async function sendLine(x1,y1,x2,y2) {
     try { await fetch('/api/live/line', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({x1,y1,x2,y2}) }); } catch(e) {}
+    refreshAllowedOptions();
   }
+
+  // Restaura o sentido permitido guardado no servidor (vale entre sessões do Live)
+  (async () => {
+    try { allowedDirection = (await fetch('/api/live/status').then(r => r.json())).allowed_direction || ''; } catch(e) {}
+    refreshAllowedOptions();
+  })();
 
   function toggleFullscreen() {
     const el = document.getElementById('live-canvas');
@@ -2050,15 +2213,15 @@
   }
 
   function getCategoryColor(cat) {
-    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', other:'#4b5563' };
+    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', other:'#4b5563' };
     return colors[cat] || '#4b5563';
   }
   function getCategoryTagClass(cat) {
-    const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', other:'tag-o' };
+    const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', wrong_way_violation:'tag-d', other:'tag-o' };
     return classes[cat] || 'tag-o';
   }
   function getCategoryLabel(cat) {
-    const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', other:'Outro' };
+    const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', other:'Outro' };
     return labels[cat] || cat;
   }
 

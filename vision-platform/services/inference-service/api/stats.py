@@ -223,6 +223,7 @@ def get_stats(
             "seatbelt_violations": seatbelt_viol_cnt,
             "seatbelt_ok":         seatbelt_ok_cnt,
             "speed_violations":    speed_viol_cnt,
+            "wrong_way_violations": by_category.get("wrong_way_violation", 0),
         },
         "traffic_metrics": traffic_metrics,
         "national_benchmark": national_benchmark,

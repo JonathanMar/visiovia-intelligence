@@ -20,8 +20,8 @@ class Settings(BaseSettings):
 
     # --- Modelo Capacete (ONNX customizado) ---
     MODEL_PATH: str = str(Path(_MODELS_DIR) / "helmet.onnx")
-    INPUT_WIDTH: int = 416
-    INPUT_HEIGHT: int = 416
+    INPUT_WIDTH: int = 640   # helmet.onnx (YOLO11s, helmet-detect) espera [1,3,640,640]
+    INPUT_HEIGHT: int = 640
     CONFIDENCE_THRESHOLD: float = 0.5
 
     # --- Modelo Cinto de Segurança (ONNX customizado) ---
@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     VIDEOS_DIR: str = str(Path(_REPO_ROOT) / "videos_local")
     # true → reproduz no ritmo do vídeo (apresentação); false → processa o mais rápido possível
     VIDEO_REALTIME: bool = True
+    # Capacete no Live: o modelo helmet.onnx roda em recortes das motos rastreadas
+    LIVE_HELMET: bool = True
+    LIVE_HELMET_CONF: float = 0.40        # confiança mínima da caixa do modelo de capacete
+    LIVE_HELMET_EVERY_N: int = 4          # roda a cada N frames por moto (custo de CPU)
+    LIVE_HELMET_MIN_VOTES: int = 3        # votos para decidir com/sem capacete
+    LIVE_HELMET_MIN_BOX_PX: int = 48      # motos menores que isso (altura) não são avaliadas
 
     # --- Linha de Contagem ---
     COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)
