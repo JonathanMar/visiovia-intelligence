@@ -129,10 +129,11 @@ O que foi feito:
 3. **Gravação em thread.** Os JPEGs e o SQLite agora são gravados numa fila com espera, sem descarte; o fim do
    vídeo só é anunciado depois que a fila esvazia. Os registros de duas execuções do mesmo vídeo, antes e depois
    da mudança, são idênticos (44 = 44).
-4. **Opção `VIDEO_DROP_FRAMES`** (padrão desligado). Quando o processamento não acompanha o vídeo, ela pula
-   quadros para manter o tempo real (o C004, de 16,5 s, rodou em 18 s). Fica desligada por padrão porque
-   processar todos os quadros dá resultados idênticos entre execuções e máquinas, o que a validação exige. Para
-   demonstração: `VIDEO_DROP_FRAMES=true ./start.sh`.
+4. **Caixa "Tempo real" no painel** (marcada por padrão; parâmetro `realtime` de `POST /api/live/start`).
+   Quando o processamento não acompanha o vídeo, ela pula quadros para tocar na velocidade real (o C004, de
+   16,5 s, rodou em 17,5 s, processando 93 de 394 quadros). **Nas rodadas de validação do TCC, desmarque**:
+   processar todos os quadros dá resultados idênticos entre execuções e máquinas, e mais quadros por objeto
+   (votos do capacete, sequências das zonas). Sem o parâmetro, a API usa `VIDEO_DROP_FRAMES` (padrão `false`).
 
 O que limita agora: o tempo de inferência dos modelos. COCO leva cerca de 50–70 ms e o capacete (YOLO11s) cerca
 de 115 ms por moto avaliada, em CPU. Com várias motos no quadro, o capacete domina (C004: 8,5 fps). Sem GPU, os

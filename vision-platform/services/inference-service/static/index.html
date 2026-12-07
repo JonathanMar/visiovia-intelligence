@@ -624,6 +624,9 @@
       <select id="cam-select"><option value="">Carregando câmeras...</option></select>
       <button class="btn primary" id="btn-start" onclick="startLive()">▶ Iniciar</button>
       <button class="btn stop" id="btn-stop" style="display:none" onclick="stopLive()">⏹ Parar</button>
+      <label title="Vídeo gravado: pula quadros quando o processamento não acompanha, para tocar na velocidade real. Desmarque para processar todos os quadros (resultado idêntico entre execuções; use nas rodadas de validação do TCC)." style="display:flex;align-items:center;gap:.3rem;white-space:nowrap;font-size:.78rem;">
+        <input type="checkbox" id="chk-realtime" checked> Tempo real
+      </label>
       <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
       <label title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
       <input type="number" id="inp-max-speed" value="60" min="20" max="140" style="width:65px" onchange="onSpeedConfigChange()">
@@ -708,14 +711,14 @@
           <div id="lv-zone-counts" style="margin-top:.3rem;font-weight:600;">—</div>
           <div id="lv-zone-list" style="margin-top:.3rem;"></div>
           <div style="display:flex;gap:.35rem;margin-top:.4rem;align-items:center;">
-            <select id="zn-kind" style="flex:1;padding:.25rem .35rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;background:#fff;">
+            <select id="zn-kind" style="flex:1 1 0;min-width:0;padding:.25rem .35rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;background:#fff;">
               <option value="no_parking">Proibido estacionar (art. 181)</option>
               <option value="sidewalk">Calçada / canteiro (art. 193)</option>
               <option value="crosswalk">Faixa de pedestres (arts. 214 e 182)</option>
               <option value="line:forbidden">Linha: conversão/retorno proibido (arts. 206/207)</option>
               <option value="line:stop">Linha: PARE, faixa de retenção (art. 208)</option>
             </select>
-            <button class="btn" id="zn-draw-btn" onclick="toggleZoneDraw()" style="font-size:.72rem;padding:.25rem .55rem;">Desenhar</button>
+            <button class="btn" id="zn-draw-btn" onclick="toggleZoneDraw()" style="flex:0 0 auto;white-space:nowrap;font-size:.72rem;padding:.25rem .55rem;">Desenhar</button>
           </div>
           <label style="display:flex;align-items:center;gap:.4rem;margin-top:.4rem;font-size:.74rem;color:#5f6f82;">
             Estacionado após (s):
@@ -2348,7 +2351,8 @@
     if (!camId) { toast('Selecione uma câmera antes de iniciar.', 'warn'); return; }
     try {
       setStatus('Iniciando processamento...', 'var(--primary)');
-      const r = await fetch(`/api/live/start?camera_id=${encodeURIComponent(camId)}`, { method:'POST' });
+      const rt = document.getElementById('chk-realtime').checked;
+      const r = await fetch(`/api/live/start?camera_id=${encodeURIComponent(camId)}&realtime=${rt}`, { method:'POST' });
       const data = await r.json();
       if (!r.ok) { setStatus(`Erro: ${data.detail||'falha ao iniciar'}`, 'var(--danger)'); return; }
 
@@ -2409,6 +2413,7 @@
             const dc = d.line_direction_counts || {};
             const parts = Object.entries(dc).map(([k, v]) => `${k}: ${v}`);
             msg += parts.length ? ` Sentido: ${parts.join(', ')}.` : ' Sentido: nenhum evento.';
+            if (d.frames_skipped) msg += ` Tempo real: ${d.frames_skipped.toLocaleString('pt-BR')} quadro(s) pulado(s) para acompanhar o vídeo.`;
             if ((d.camera_unstable_ratio||0) > 0.3) msg += ` Atenção: câmera em movimento em ${Math.round(d.camera_unstable_ratio*100)}% dos frames (eventos de sentido pausados nesses trechos).`;
             if (d.allowed_direction) msg += ` Contramão (sentido permitido: ${d.allowed_direction}): ${d.wrong_way_count || 0} infração(ões).`;
             if (d.helmet_enabled) {

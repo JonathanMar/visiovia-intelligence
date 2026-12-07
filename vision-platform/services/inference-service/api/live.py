@@ -901,6 +901,8 @@ def _live_processing_loop(url: str, camera_id: str):
     _last_saved_time: dict = {}   # track_id → timestamp da última vez que foi salvo no DB
     prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
     frames_skipped = 0
+    with _state_lock:
+        drop_frames = bool(_live_state.get("drop_frames", settings.VIDEO_DROP_FRAMES))
     persist_q: queue.Queue = queue.Queue(maxsize=32)
     persist_thread = threading.Thread(target=_persist_worker, args=(persist_q,), daemon=True,
                                       name=f"live-persist-{camera_id}")
@@ -921,7 +923,7 @@ def _live_processing_loop(url: str, camera_id: str):
                 else:
                     # Vídeo gravado em tempo real: se o processamento ficou para trás do relógio,
                     # pula quadros (grab sem decodificar a imagem) em vez de exibir em câmera lenta.
-                    if is_file and video_fps and settings.VIDEO_REALTIME and settings.VIDEO_DROP_FRAMES:
+                    if is_file and video_fps and settings.VIDEO_REALTIME and drop_frames:
                         behind = int((time.time() - wall_start) * video_fps) - frame_idx - 1
                         for _ in range(max(0, min(behind, int(video_fps)))):
                             if not cap.grab():
@@ -1200,7 +1202,7 @@ def list_cameras():
 
 
 @router.post("/start")
-def start_live(camera_id: str = "demo_synthetic"):
+def start_live(camera_id: str = "demo_synthetic", realtime: Optional[bool] = None):
     """Inicia o processamento ao vivo de uma câmera."""
     global _live_state
 
@@ -1249,6 +1251,9 @@ def start_live(camera_id: str = "demo_synthetic"):
             "zone_counts": {},
             "zone_events": [],
             "frames_skipped": 0,
+            # Vídeo gravado: pular quadros para tocar em tempo real (painel: "Tempo real").
+            # Sem o parâmetro, vale VIDEO_DROP_FRAMES (padrão: processa todos os quadros).
+            "drop_frames": settings.VIDEO_DROP_FRAMES if realtime is None else bool(realtime),
         })
         saved = _load_zones_file().get(camera_id)
         if saved is not None:            # zonas salvas para esta câmera; senão mantém as atuais
@@ -1345,6 +1350,7 @@ def live_status():
             "rule_lines": list(s.get("rule_lines", [])),
             "zone_counts": dict(s.get("zone_counts", {})),
             "frames_skipped": s.get("frames_skipped", 0),
+            "drop_frames": s.get("drop_frames", False),
         }
 
 
@@ -1521,6 +1527,7 @@ async def live_stream():
                         "seatbelt_enabled": _live_state.get("seatbelt_enabled", False),
                         "seatbelt_counts": dict(_live_state.get("seatbelt_counts", {})),
                         "zone_counts": dict(_live_state.get("zone_counts", {})),
+                        "frames_skipped": _live_state.get("frames_skipped", 0),
                     }
                 yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break
