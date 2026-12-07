@@ -23,6 +23,14 @@ Regras (CTB, Lei 9.503/1997)
 - ``crosswalk_stop_violation`` — parar sobre a faixa de pedestres (art. 182, VI,
   leve). Veículo parado com o ponto de apoio na zona ``crosswalk`` por
   ``crosswalk_stop_s`` segundos (congestionamento também gera: validar).
+- ``forbidden_crossing_violation`` — conversão/retorno em local proibido pela
+  sinalização (art. 207, conversão, grave; art. 206, I, retorno, gravíssima). O
+  operador desenha uma linha ``forbidden`` onde o movimento proibido acontece;
+  cruzá-la (no sentido configurado, ou em qualquer sentido) é a infração.
+- ``stop_sign_violation`` — avançar o sinal de parada obrigatória (art. 208,
+  gravíssima). Linha ``stop`` sobre a faixa de retenção da placa PARE: cruzar no
+  sentido controlado sem ter ficado parado (deslocamento ≤ ``stop_px``) por
+  ``stop_min_s`` segundos nos ``stop_window_s`` segundos anteriores.
 - ``moto_overload_violation`` — motocicleta com mais de um passageiro, isto é,
   lotação excedente (art. 231, VII; a gravidade deve ser conferida no MBFT).
   Pessoas associadas à caixa da moto, por votação: ``overload_votes`` contagens;
@@ -50,6 +58,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+from domain.line_crossing import LineCrossingDetector, VirtualLine, image_direction_labels
+
 ZONE_KINDS = ("no_parking", "sidewalk", "crosswalk")
 ZONE_KIND_LABELS = {"no_parking": "proibido estacionar", "sidewalk": "calçada/canteiro",
                     "crosswalk": "faixa de pedestres"}
@@ -59,8 +69,16 @@ ILLEGAL_PARKING = "illegal_parking_violation"
 SIDEWALK = "sidewalk_violation"
 PEDESTRIAN_PRIORITY = "pedestrian_priority_violation"
 CROSSWALK_STOP = "crosswalk_stop_violation"
+FORBIDDEN_CROSSING = "forbidden_crossing_violation"
+STOP_SIGN = "stop_sign_violation"
 MOTO_OVERLOAD = "moto_overload_violation"
-ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STOP, MOTO_OVERLOAD)
+ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STOP, FORBIDDEN_CROSSING,
+                   STOP_SIGN, MOTO_OVERLOAD)
+RULE_LINE_KINDS = ("forbidden", "stop")
+RULE_LINE_KIND_LABELS = {"forbidden": "conversão/retorno proibido", "stop": "PARE (parada obrigatória)"}
+# Espaço de trabalho das linhas: coordenadas normalizadas × 1000 (mesmo critério de sentido
+# do painel, que usa coordenadas normalizadas). A histerese de 6 unidades = 0,6% do quadro.
+_LINE_SPACE = 1000.0
 
 # Rótulos COCO tratados como veículo automotor (bicicleta fica de fora: a calçada
 # para bicicleta tem regra própria, art. 255, e é comum no campus)
@@ -112,6 +130,53 @@ class Zone:
         return point_in_polygon(x, y, list(self.points))
 
 
+@dataclass(frozen=True)
+class RuleLine:
+    """Linha de regra (independente da linha de contagem), pontos normalizados [0-1].
+
+    ``direction``: sentido NA IMAGEM em que a regra vale ("descendo", "subindo",
+    "para a direita", "para a esquerda"), ou None = qualquer sentido.
+    """
+    name: str
+    kind: str
+    points: tuple[tuple[float, float], tuple[float, float]]
+    direction: Optional[str] = None
+
+    def __post_init__(self):
+        if self.kind not in RULE_LINE_KINDS:
+            raise ValueError(f"Tipo de linha inválido: {self.kind!r}. Use um de {RULE_LINE_KINDS}.")
+        if len(self.points) != 2:
+            raise ValueError(f"Linha {self.name!r} precisa de exatamente 2 pontos.")
+        for x, y in self.points:
+            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+                raise ValueError(f"Linha {self.name!r}: pontos devem estar normalizados em [0, 1].")
+        (x1, y1), (x2, y2) = self.points
+        if abs(x2 - x1) + abs(y2 - y1) < 0.005:
+            raise ValueError(f"Linha {self.name!r} degenerada.")
+        if self.direction is not None and self.direction not in self.direction_labels():
+            raise ValueError(f"Linha {self.name!r}: sentido {self.direction!r} não se aplica; "
+                             f"use {list(self.direction_labels())} ou vazio.")
+
+    def direction_labels(self) -> tuple[str, str]:
+        (x1, y1), (x2, y2) = self.points
+        return image_direction_labels((x1 * _LINE_SPACE, y1 * _LINE_SPACE), (x2 * _LINE_SPACE, y2 * _LINE_SPACE))
+
+    def virtual_line(self) -> VirtualLine:
+        (x1, y1), (x2, y2) = self.points
+        p1, p2 = (x1 * _LINE_SPACE, y1 * _LINE_SPACE), (x2 * _LINE_SPACE, y2 * _LINE_SPACE)
+        return VirtualLine(self.name, p1, p2, self.direction_labels())
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "RuleLine":
+        pts = tuple((float(p[0]), float(p[1])) for p in d.get("points", []))
+        return cls(name=str(d.get("name") or d.get("kind")), kind=str(d.get("kind")), points=pts,
+                   direction=(d.get("direction") or None))
+
+    def as_dict(self) -> dict:
+        return {"name": self.name, "kind": self.kind, "points": [list(p) for p in self.points],
+                "direction": self.direction}
+
+
 @dataclass
 class ZoneRuleParams:
     parking_dwell_s: float = 60.0       # parado na zona por mais que isso = estacionado
@@ -123,6 +188,9 @@ class ZoneRuleParams:
     overload_votes: int = 5             # contagens de ocupantes antes de decidir
     overload_min_occupants: int = 3     # > 1 passageiro = 3 ou mais pessoas na moto
     overload_min_box_h: float = 0.06    # altura mín. da caixa da moto (fração) para contar
+    stop_min_s: float = 1.0             # PARE: tempo parado exigido antes da linha
+    stop_px: float = 0.01               # PARE: deslocamento máx. (fração) para considerar parado
+    stop_window_s: float = 6.0          # PARE: janela de histórico antes do cruzamento
 
 
 @dataclass
@@ -176,9 +244,15 @@ class ZoneRuleEngine:
     ``update`` devolve só os eventos NOVOS; cada (categoria, track_id) gera no máximo um.
     """
 
-    def __init__(self, zones: Iterable[Zone] = (), params: Optional[ZoneRuleParams] = None):
+    def __init__(self, zones: Iterable[Zone] = (), params: Optional[ZoneRuleParams] = None,
+                 lines: Iterable[RuleLine] = ()):
         self.zones = list(zones)
+        self.lines = list(lines)
         self.params = params or ZoneRuleParams()
+        # Um detector por linha de regra (ponto de apoio do veículo, não o centróide)
+        self._line_det = LineCrossingDetector([ln.virtual_line() for ln in self.lines],
+                                              classes=MOTOR_VEHICLE_LABELS) if self.lines else None
+        self._history: dict[int, deque] = {}           # tid -> deque[(t, x, y)] do ponto de apoio
         self.events: list[ZoneEvent] = []
         self._fired: set[tuple[str, int]] = set()
         self._park_anchor: dict[int, tuple[float, float, float, str]] = {}   # tid -> (x, y, t0, zona)
@@ -212,6 +286,9 @@ class ZoneRuleEngine:
         self._sidewalk_run.clear()
         self._crosswalk_run.clear()
         self._last_foot.clear()
+        self._history.clear()
+        if self._line_det is not None:
+            self._line_det.reset_positions()
 
     def counts(self) -> dict:
         out = {c: 0 for c in ZONE_CATEGORIES}
@@ -235,6 +312,18 @@ class ZoneRuleEngine:
             anchors[tid] = (fx, fy, t, zone.name)
             return 0.0
         return t - anc[2]
+
+    def _stopped_before(self, tid: int, t_cross: float) -> bool:
+        """Houve um trecho de ≥ stop_min_s parado (deslocamento ≤ stop_px) antes do cruzamento?"""
+        p = self.params
+        pts = [h for h in self._history.get(tid, ()) if h[0] >= t_cross - p.stop_window_s]
+        for i, (ti, xi, yi) in enumerate(pts):
+            for tj, xj, yj in pts[i + 1:]:
+                if ((xj - xi) ** 2 + (yj - yi) ** 2) ** 0.5 > p.stop_px:
+                    break
+                if tj - ti >= p.stop_min_s:
+                    return True
+        return False
 
     # ── laço principal ───────────────────────────────────────────────────────
     def update(self, detections: list[dict], frame_idx: int, timestamp_s: float,
@@ -263,11 +352,32 @@ class ZoneRuleEngine:
                     self._emit(new, MOTO_OVERLOAD, tid, "motorcycle", None, frame_idx, timestamp_s,
                                ocupantes_max=max(votes), votos=f"{over}/{len(votes)}")
 
-        if not self.zones:
+        if not self.zones and not self.lines:
             return new
         if not camera_stable:
             self.reset_timers()
             return new
+
+        # Linhas de regra: histórico do ponto de apoio e cruzamentos
+        if self._line_det is not None:
+            for d in vehicles:
+                fx, fy = _foot(d["bbox"])
+                hist = self._history.setdefault(d["track_id"], deque())
+                hist.append((timestamp_s, fx, fy))
+                while hist and hist[0][0] < timestamp_s - self.params.stop_window_s - 1.0:
+                    hist.popleft()
+            pseudo = [{**d, "bbox": [_foot(d["bbox"])[0], _foot(d["bbox"])[1]] * 2} for d in vehicles]
+            by_name = {ln.name: ln for ln in self.lines}
+            for ev in self._line_det.update(pseudo, int(_LINE_SPACE), int(_LINE_SPACE), frame_idx, timestamp_s):
+                ln = by_name[ev.line]
+                if ln.direction is not None and ev.direction != ln.direction:
+                    continue
+                if ln.kind == "forbidden":
+                    self._emit(new, FORBIDDEN_CROSSING, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
+                               sentido=ev.direction)
+                elif not self._stopped_before(ev.track_id, timestamp_s):
+                    self._emit(new, STOP_SIGN, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
+                               sentido=ev.direction)
 
         seen = set()
         for d in vehicles:

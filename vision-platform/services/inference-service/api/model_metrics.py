@@ -35,7 +35,7 @@ MODELS = {
     "helmet": "Capacete (YOLO11s, helmet.onnx)",
     "seatbelt": "Cinto de segurança (YOLOv8n, seatbelt.onnx v1.0.0)",
     "wrong_way": "Contramão (regra da linha virtual + rastreador)",
-    "zone_rules": "Regras de zona e lotação (polígonos + rastreador, sem modelo novo)",
+    "zone_rules": "Regras de zona, linhas de regra e lotação (geometria + rastreador, sem modelo novo)",
 }
 
 CATEGORY_NAMES = {
@@ -46,6 +46,7 @@ CATEGORY_NAMES = {
     "illegal_parking_violation": "estacionamento proibido", "sidewalk_violation": "veículo na calçada",
     "pedestrian_priority_violation": "não deu preferência ao pedestre", "crosswalk_stop_violation": "parado na faixa",
     "moto_overload_violation": "moto com mais de um passageiro",
+    "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
 }
 
 # Métricas medidas fora do dashboard, em imagens que o modelo não viu no treino.

@@ -51,6 +51,7 @@ CLASS_NAMES = {
     "illegal_parking_violation": "estacionamento proibido", "sidewalk_violation": "veículo na calçada",
     "pedestrian_priority_violation": "não deu preferência ao pedestre", "crosswalk_stop_violation": "parado na faixa",
     "moto_overload_violation": "moto com mais de um passageiro",
+    "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
     "vehicle": "veículo", "motorcycle": "moto", "person": "pessoa", BACKGROUND: "fundo (nada da classe)",
 }
 # Grupos da matriz de confusão (a classe FUNDO é acrescentada automaticamente)
@@ -61,10 +62,12 @@ MATRIX_GROUPS = {
     "eventos": ["wrong_way_violation", "speed_violation"],
     "zonas": ["illegal_parking_violation", "sidewalk_violation", "pedestrian_priority_violation",
               "crosswalk_stop_violation", "moto_overload_violation"],
+    "linhas de regra": ["forbidden_crossing_violation", "stop_sign_violation"],
 }
 INFRACTIONS = ("helmet_violation", "seatbelt_violation", "wrong_way_violation", "speed_violation",
                "illegal_parking_violation", "sidewalk_violation", "pedestrian_priority_violation",
-               "crosswalk_stop_violation", "moto_overload_violation")
+               "crosswalk_stop_violation", "moto_overload_violation",
+               "forbidden_crossing_violation", "stop_sign_violation")
 _gt_lock = threading.Lock()
 
 

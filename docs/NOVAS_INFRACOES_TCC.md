@@ -1,7 +1,7 @@
 # Ampliação das infrações — análise crítica e decisões
 
 Data: 2026-12-07. Branch `feat/protocolo-avaliacao-tcc`. Este documento registra quais infrações novas foram
-avaliadas, por que cinco entraram, por que as outras ficaram de fora e quais modelos prontos existem para elas.
+avaliadas, por que sete entraram, por que as outras ficaram de fora e quais modelos prontos existem para elas.
 Os artigos foram conferidos no texto compilado da Lei 9.503/1997
 (<https://www.planalto.gov.br/ccivil_03/leis/l9503compilado.htm>).
 
@@ -12,7 +12,8 @@ Os artigos foram conferidos no texto compilado da Lei 9.503/1997
    - placas R-6a "Proibido estacionar", inclusive uma de "TÉRMINO";
    - lombada/travessia elevada e faixa de pedestres desbotada;
    - placa de 40 km/h e estacionamento de motos;
-   - **nenhum semáforo e nenhuma placa PARE**.
+   - **nenhum semáforo**. Há um ponto com placa **PARE**, um com lombada e trechos com **conversão proibida**
+     (informação do autor, 2026-12-07).
 2. **Viável sem treinar modelo novo.** O tempo até a defesa não comporta um novo ciclo de coleta, rótulo, treino e
    validação, e um modelo novo sem validação no campus enfraqueceria o trabalho.
 3. **Licença limpa.** Só entram modelos de terceiros com licença permissiva conferida na fonte (MIT, Apache-2.0, BSD,
@@ -31,7 +32,10 @@ Os artigos foram conferidos no texto compilado da Lei 9.503/1997
 | 4 | Moto com mais de um passageiro | 231, VII (lotação excedente; gravidade a conferir no MBFT) | **Implementada** | Conta `person` associadas à moto, sem modelo novo. O ponto fraco é a oclusão, por isso a regra usa votação e exige ≥ 3 ocupantes |
 | 5 | Parado sobre a faixa de pedestres | 182, VI (leve) | **Implementada** | Custo quase zero (mesma zona da regra 1). Valor pedagógico, gravidade baixa |
 | — | Uso de celular ao volante | 252, V + parágrafo único (gravíssima) | **Não implementada** | Não há peso pronto com licença permissiva para câmera de via. O FPI-Det (MIT) tem só dados, de cena geral, sem pesos. O COCO `cell phone` é minúsculo atrás do para-brisa, e o cinto já mostrou o problema (0/5 em campo). Exigiria dataset próprio |
-| — | Avanço de sinal vermelho / PARE | 208 (gravíssima) | **Não implementada** | Não há semáforo nem placa PARE no campus. Se houver em outro local, o classificador de estado do semáforo do Autoware (Apache-2.0, ONNX) é utilizável citando a fonte |
+| 6 | Não parar no PARE | 208 (gravíssima) | **Implementada** | Há uma placa PARE no campus. A regra fica sobre o rastreador: o veículo cruza a linha de retenção sem ter ficado parado ≥ 1 s antes |
+| 7 | Conversão/retorno em local proibido | 207 (grave) / 206, I (gravíssima) | **Implementada** | Há conversões proibidas no campus. O operador desenha uma linha onde o movimento proibido acontece, e quem a cruza comete a infração. Só geometria |
+| — | Avanço de sinal vermelho | 208 (gravíssima) | **Não implementada** | Não há semáforo no campus. Se houver em outro local, o classificador de estado do semáforo do Autoware (Apache-2.0, ONNX) é utilizável citando a fonte |
+| — | Velocidade na lombada | — | **Não implementada** | A lombada não é infração por si. O que interessaria é a velocidade sobre ela, e a velocidade do sistema é um proxy sem calibração (`dist_meters`) e desligado em vídeo gravado. Com câmera fixa e homografia calibrada com 4 pontos medidos no chão, vira trabalho futuro |
 | — | Placa ausente ou ilegível | 230, IV/VI (gravíssima) | **Não implementada** | Existe detector pronto: open-image-models, MIT, `yolo-v9-*-license-plates` em ONNX, mAP50 de 0,86 a 0,97. Mas a origem dos pesos não está documentada, e a placa é dado pessoal indireto (LGPD), o que exigiria anonimização e parecer do CEP. Fica como trabalho futuro |
 | — | Passageiro sem capacete | 244, II | **Coberta parcialmente** | O `helmet.onnx` já avalia o recorte da moto inteira, com piloto e garupa juntos. Separar por pessoa exigiria reavaliar o modelo |
 | — | Criança menor de 10 anos na moto | 244, V | **Descartada** | A altura da caixa como indicador de idade não tem validade e é eticamente frágil |
@@ -53,18 +57,30 @@ Os artigos foram conferidos no texto compilado da Lei 9.503/1997
   ("Zonas e lotação").
 - Relatório (`/api/validation/report`) e gabarito: as cinco categorias são aceitas como infrações.
 
+### Linhas de regra (PARE e conversão proibida)
+
+- No painel, escolha "Linha: PARE" ou "Linha: conversão/retorno proibido" e clique nas duas pontas sobre o vídeo.
+  A linha é **separada** da linha de contagem e da contramão, que continuam como estavam.
+- **PARE**: desenhe a linha sobre a faixa de retenção. O sentido padrão é o primeiro da linha; ajuste na lista
+  para o sentido de quem **chega** à placa. Quem sai pela via não deve ser cobrado.
+- **Conversão proibida**: desenhe a linha atravessando a entrada da via em que a conversão é proibida. Se a via
+  é de mão dupla e só a entrada é proibida, defina o sentido de entrada.
+- Parâmetros (via `POST /api/live/zones`, `params`): `stop_min_s` (1 s), `stop_px` (1% do quadro) e
+  `stop_window_s` (6 s).
+
 ## 4. Como validar no TCC (o que falta fazer em campo)
 
 Os 12 vídeos atuais foram gravados com o **celular na mão**, e a câmera esteve em movimento em 4% a 83% dos
 quadros. Nessas condições as regras de zona ficam pausadas. Para medir as regras 1, 2, 3 e 5:
 
 1. Grave de 3 a 5 vídeos com o celular **num tripé**, 10 a 15 min cada, em pontos com placa R-6a, faixa de
-   pedestres e calçada no enquadramento.
+   pedestres e calçada no enquadramento. Grave também o ponto do **PARE** (de lado, para ver a parada antes da
+   faixa) e os pontos de **conversão proibida**.
 2. Carregue cada vídeo no Live. Desenhe as zonas sobre a sinalização real: o polígono `no_parking` só no trecho
    coberto pela placa, entre a placa e a placa "TÉRMINO". Só então rode o vídeo.
 3. Valide todos os eventos na fila (TP/FP) e registre o gabarito manual por vídeo (`ground_truth_events`), o que
    dá a revocação.
-4. Declare os limiares (60 s, 5 quadros, 3 quadros, 5 s, 5 votos) como parâmetros fixados **antes** da coleta.
+4. Declare os limiares (60 s, 5 quadros, 3 quadros, 5 s, 5 votos; PARE: 1 s parado, 1% do quadro, 6 s) como parâmetros fixados **antes** da coleta.
    Ajustá-los olhando o resultado é vazamento.
 
 A regra da moto (4) funciona também com câmera na mão e pode ser avaliada nos vídeos atuais.
@@ -94,3 +110,31 @@ treinados lá com YOLOv8/11 continuam derivados da Ultralytics (AGPL-3.0). Ver `
 
 Nenhum evento do sistema tem valor de autuação. O CTB exige equipamento homologado e aferido. Todos os eventos são
 triagem para validação humana e servem a ações educativas, como no restante do protocolo.
+
+## 7. Desempenho (FPS) dos vídeos
+
+Medição em 2026-12-07, Intel Xeon E5-2620 v3, CPU, sem GPU. O roteiro de medição mede cada etapa do laço do Live.
+
+| Etapa (vídeo C003, 1280×720) | Antes | Depois |
+|---|---|---|
+| Detector COCO (pré + modelo + pós) | 114 ms | 66–78 ms |
+| Laço completo | 134 ms (**7,5 fps**) | 100 ms (**10 fps**) |
+
+O que foi feito:
+
+1. **Pós-processamento do COCO vetorizado.** Um laço Python por 8.400 caixas custava cerca de 60 ms por quadro;
+   com numpy, o custo caiu para cerca de 1 ms. A saída é **idêntica** à anterior: comparação feita em 120 quadros
+   reais e 20 tensores aleatórios, com 0 diferenças.
+2. **Painel limitado a 10 fps.** O canal SSE consultava o estado a cada 100 ms; agora consulta a cada 30 ms.
+3. **Gravação em thread.** Os JPEGs e o SQLite agora são gravados numa fila com espera, sem descarte; o fim do
+   vídeo só é anunciado depois que a fila esvazia. Os registros de duas execuções do mesmo vídeo, antes e depois
+   da mudança, são idênticos (44 = 44).
+4. **Opção `VIDEO_DROP_FRAMES`** (padrão desligado). Quando o processamento não acompanha o vídeo, ela pula
+   quadros para manter o tempo real (o C004, de 16,5 s, rodou em 18 s). Fica desligada por padrão porque
+   processar todos os quadros dá resultados idênticos entre execuções e máquinas, o que a validação exige. Para
+   demonstração: `VIDEO_DROP_FRAMES=true ./start.sh`.
+
+O que limita agora: o tempo de inferência dos modelos. COCO leva cerca de 50–70 ms e o capacete (YOLO11s) cerca
+de 115 ms por moto avaliada, em CPU. Com várias motos no quadro, o capacete domina (C004: 8,5 fps). Sem GPU, os
+próximos ganhos exigem trocar de modelo (YOLO11n no capacete) ou reduzir a entrada para 480 px. As duas opções
+mudam a acurácia e exigiriam revalidar, por isso não foram feitas.

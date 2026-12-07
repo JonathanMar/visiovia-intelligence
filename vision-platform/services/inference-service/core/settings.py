@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     VIDEOS_DIR: str = str(Path(_REPO_ROOT) / "videos_local")
     # true → reproduz no ritmo do vídeo (apresentação); false → processa o mais rápido possível
     VIDEO_REALTIME: bool = True
+    # Vídeo gravado: pula quadros quando o processamento não acompanha o tempo real (exibição
+    # fluida). Desligado por padrão: processar todos os quadros mantém os resultados idênticos
+    # entre execuções e máquinas, o que a validação do TCC exige.
+    VIDEO_DROP_FRAMES: bool = False
     # Datasets rotulados (lotes de validação no dashboard)
     HELMET_DATASET_DIR: str = str(Path.home() / "Downloads" / "all_datasets_helmet_detect_merged")
     SEATBELT_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset")

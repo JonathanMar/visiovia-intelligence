@@ -12,7 +12,7 @@ de `GET /api/validation/export`. As fórmulas estão implementadas em
 
 Avaliar se a plataforma identifica, com qualidade mensurável, condutas de risco no trânsito interno do campus,
 para orientar ações **preventivas e educativas**. A avaliação prioriza medir bem o que existe. As infrações
-foram ampliadas (eventos 6 a 10) apenas com regras sem modelo novo, e cada uma entra na mesma fila de validação.
+foram ampliadas (eventos 6 a 12) apenas com regras sem modelo novo, e cada uma entra na mesma fila de validação.
 
 ## 2. Escopo e definições operacionais
 
@@ -27,17 +27,19 @@ foram ampliadas (eventos 6 a 10) apenas com regras sem modelo novo, e cada uma e
 | 7 | **Veículo na calçada/canteiro** (`sidewalk_violation`), art. 193 | Ponto de apoio dentro de uma zona `sidewalk` por ≥ 5 quadros seguidos. Bicicleta não entra. | `domain/zone_rules.py` |
 | 8 | **Sem preferência ao pedestre** (`pedestrian_priority_violation`), art. 214, I | Veículo **em movimento** (deslocamento ≥ 0,4% por quadro) com o ponto de apoio na zona `crosswalk` enquanto há `person` com os pés na mesma faixa, por ≥ 3 quadros seguidos. | `domain/zone_rules.py` |
 | 9 | **Parado sobre a faixa** (`crosswalk_stop_violation`), art. 182, VI | Veículo parado na zona `crosswalk` por ≥ 5 s. Fila e congestionamento também disparam: só a validação separa. | `domain/zone_rules.py` |
+| 11 | **Conversão/retorno proibido** (`forbidden_crossing_violation`), arts. 207 (conversão) e 206, I (retorno) | O operador desenha uma **linha de regra** `forbidden` onde o movimento proibido acontece. O ponto de apoio do veículo que cruza o segmento (no sentido configurado, ou em qualquer sentido) gera um evento por objeto. Histerese de 0,6% do quadro. | `domain/zone_rules.py` (`RuleLine`) |
+| 12 | **Não parou no PARE** (`stop_sign_violation`), art. 208 | Linha de regra `stop` sobre a faixa de retenção da placa PARE. Gera evento o veículo que a cruza no sentido de quem chega à placa **sem** ter ficado parado (deslocamento ≤ 1% do quadro) por ≥ 1 s nos 6 s anteriores. | `domain/zone_rules.py` (`RuleLine`) |
 | 10 | **Moto com mais de um passageiro** (`moto_overload_violation`), art. 231, VII (lotação excedente) | `person` associadas à caixa da moto (pés entre o topo da moto e 25% abaixo, sobreposição ≥ 20%); decide pela maioria de **5 contagens**, com ≥ 3 ocupantes. Moto com altura < 6% do quadro não é avaliada. Não depende de zona nem de câmera fixa. | `domain/zone_rules.py` |
 
-As regras 6 a 9 usam **zonas desenhadas pelo operador** no painel Live (salvas por câmera em
+As linhas de regra (11 e 12) são **independentes** da linha de contagem (evento 5) e da contramão (3), que não
+mudam. As regras 6 a 9, 11 e 12 usam **zonas e linhas desenhadas pelo operador** no painel Live (salvas por câmera em
 `validacao/zonas.json`) e só valem com **câmera fixa**: enquanto o `CameraMotionGuard` acusa movimento, os
-cronômetros zeram e nenhum evento é gerado. Nenhuma das cinco usa modelo novo: são regras geométricas sobre as
+cronômetros zeram e nenhum evento é gerado. Nenhuma delas usa modelo novo: são regras geométricas sobre as
 detecções COCO já rastreadas. Todas geram **suspeitas** para a fila de validação, não autuações. A gravidade do
 art. 231, VII deve ser conferida no MBFT antes de citada.
 
 Fora do escopo, como trabalho futuro (justificativa em `docs/NOVAS_INFRACOES_TCC.md`): uso de celular (sem modelo
-pronto com licença permissiva para câmera de via), avanço de sinal vermelho e parada obrigatória (não há semáforo
-nem placa PARE no campus) e leitura de placas (ANPR), que exigiria outro tratamento de dados pessoais.
+pronto com licença permissiva para câmera de via), avanço de sinal vermelho (não há semáforo no campus) e leitura de placas (ANPR), que exigiria outro tratamento de dados pessoais.
 
 ## 3. Unidade de análise
 

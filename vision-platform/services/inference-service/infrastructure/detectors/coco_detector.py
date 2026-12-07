@@ -168,55 +168,44 @@ class COCODetector:
 
         detections_raw = []
         relevant_ids = [i for i in COCO_CLASSES if i < raw.shape[1] - 4]
+        if not relevant_ids:
+            return []
 
-        for row in raw:
-            cx, cy, bw, bh = row[:4]
-            scores = row[4:]
+        # Vetorizado (numpy): o laço Python por linha custava ~60 ms por quadro.
+        # Mesma semântica do laço original: melhor classe entre as relevantes (empate = a
+        # primeira), limiar por classe, conversão do letterbox e descarte de caixas
+        # degeneradas; a ordem das linhas é preservada antes do NMS.
+        rel = np.asarray(relevant_ids)
+        scores = raw[:, 4 + rel]                       # [8400, n_relevantes]
+        best_idx = scores.argmax(axis=1)
+        best_conf = scores[np.arange(len(scores)), best_idx]
+        best_id = rel[best_idx]
+        thr = np.array([CLASS_THRESHOLDS.get(int(c), self.conf_threshold) for c in rel])[best_idx]
+        keep = np.nonzero(best_conf >= thr)[0]
+        if keep.size == 0:
+            return []
 
-            # Avalia apenas as classes relevantes
-            best_conf = -1.0
-            best_id = -1
-            for cid in relevant_ids:
-                s = float(scores[cid])
-                if s > best_conf:
-                    best_conf = s
-                    best_id = cid
+        # float64 desde o início: no laço original, escalar float32 com int do Python era
+        # promovido a float64 (numpy 1.x), e assim os resultados ficam idênticos.
+        cx, cy, bw, bh = (raw[keep, k].astype(np.float64) for k in range(4))
+        x1_px, y1_px = cx - bw / 2, cy - bh / 2
+        x2_px, y2_px = cx + bw / 2, cy + bh / 2
+        x1 = np.clip(x1_px / (orig_w * scale), 0.0, 1.0)
+        y1 = np.clip(y1_px / (orig_h * scale), 0.0, 1.0)
+        x2 = np.clip(x2_px / (orig_w * scale), 0.0, 1.0)
+        y2 = np.clip(y2_px / (orig_h * scale), 0.0, 1.0)
+        ok = ((x2 - x1) >= 0.005) & ((y2 - y1) >= 0.005)
 
-            if best_id < 0:
-                continue
-
-            # Threshold por classe
-            thr = CLASS_THRESHOLDS.get(best_id, self.conf_threshold)
-            if best_conf < thr:
-                continue
-
-            label = COCO_CLASSES[best_id]
-            category = CATEGORY_MAP.get(label, "other")
-
-            # Converte de coordenadas do tensor letterboxado → imagem original [0-1]
-            # cx, cy, bw, bh estão em pixels do tensor 640x640
-            x1_px = float(cx - bw / 2)
-            y1_px = float(cy - bh / 2)
-            x2_px = float(cx + bw / 2)
-            y2_px = float(cy + bh / 2)
-
-            # Remove o padding e desfaz o scale do letterbox
-            x1 = max(0.0, min(1.0, float(x1_px / (orig_w * scale))))
-            y1 = max(0.0, min(1.0, float(y1_px / (orig_h * scale))))
-            x2 = max(0.0, min(1.0, float(x2_px / (orig_w * scale))))
-            y2 = max(0.0, min(1.0, float(y2_px / (orig_h * scale))))
-
-            # Ignora caixas degeneradas (área mínima)
-            if (x2 - x1) < 0.005 or (y2 - y1) < 0.005:
-                continue
-
+        for k in np.nonzero(ok)[0]:
+            cid = int(best_id[keep[k]])
+            label = COCO_CLASSES[cid]
             detections_raw.append({
-                "class_id":     best_id,
+                "class_id":     cid,
                 "label":        label,
-                "category":     category,
-                "confidence":   round(float(best_conf), 4),
-                "bbox":         [x1, y1, x2, y2],
-                "is_motorcycle": best_id in MOTORCYCLE_CLASS_IDS,
+                "category":     CATEGORY_MAP.get(label, "other"),
+                "confidence":   round(float(best_conf[keep[k]]), 4),
+                "bbox":         [float(x1[k]), float(y1[k]), float(x2[k]), float(y2[k])],
+                "is_motorcycle": cid in MOTORCYCLE_CLASS_IDS,
             })
 
         # Aplica NMS para eliminar detecções duplicadas

@@ -229,6 +229,8 @@ def get_stats(
             "pedestrian_priority_violations": by_category.get("pedestrian_priority_violation", 0),
             "crosswalk_stop_violations": by_category.get("crosswalk_stop_violation", 0),
             "moto_overload_violations": by_category.get("moto_overload_violation", 0),
+            "forbidden_crossing_violations": by_category.get("forbidden_crossing_violation", 0),
+            "stop_sign_violations": by_category.get("stop_sign_violation", 0),
         },
         "traffic_metrics": traffic_metrics,
         "national_benchmark": national_benchmark,
@@ -623,7 +625,8 @@ def get_camera_comparison(
             SUM(CASE WHEN category = 'seatbelt_violation' THEN 1 ELSE 0 END) AS seatbelt_violations,
             SUM(CASE WHEN category = 'wrong_way_violation' THEN 1 ELSE 0 END) AS wrong_way_violations,
             SUM(CASE WHEN category IN ('illegal_parking_violation', 'sidewalk_violation',
-                'pedestrian_priority_violation', 'crosswalk_stop_violation', 'moto_overload_violation')
+                'pedestrian_priority_violation', 'crosswalk_stop_violation', 'moto_overload_violation',
+                'forbidden_crossing_violation', 'stop_sign_violation')
                 THEN 1 ELSE 0 END) AS zone_violations,
             SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct,
             SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS incorrect,

@@ -211,3 +211,72 @@ class TestCrosswalkStop:
         for i in range(8):
             evs += e.update([veh(4, 0.41 + i * 0.025, 0.5)], i, float(i))
         assert evs == []
+
+
+class TestRuleLines:
+    """Linhas de regra (conversão proibida e PARE), independentes da linha de contagem."""
+
+    def line(self, kind, direction=None):
+        from domain.zone_rules import RuleLine
+        # horizontal em y = 0,5: cruzar de cima para baixo = "descendo"
+        return RuleLine("L", kind, ((0.2, 0.5), (0.8, 0.5)), direction)
+
+    def drive(self, eng, ys, tid=1, dt=0.1, x=0.5):
+        evs = []
+        for i, y in enumerate(ys):
+            evs += eng.update([veh(tid, x, y)], i, i * dt)
+        return evs
+
+    def test_linha_proibida_qualquer_sentido(self):
+        from domain.zone_rules import FORBIDDEN_CROSSING
+        e = ZoneRuleEngine(lines=[self.line("forbidden")])
+        evs = self.drive(e, [0.40, 0.45, 0.48, 0.52, 0.55, 0.60])
+        assert [(ev.category, ev.detail["sentido"]) for ev in evs] == [(FORBIDDEN_CROSSING, "descendo")]
+
+    def test_linha_proibida_so_no_sentido_configurado(self):
+        e = ZoneRuleEngine(lines=[self.line("forbidden", "subindo")])
+        assert self.drive(e, [0.40, 0.45, 0.55, 0.60]) == []
+        e2 = ZoneRuleEngine(lines=[self.line("forbidden", "subindo")])
+        assert len(self.drive(e2, [0.60, 0.55, 0.45, 0.40])) == 1
+
+    def test_fora_do_segmento_nao_conta(self):
+        e = ZoneRuleEngine(lines=[self.line("forbidden")])
+        assert self.drive(e, [0.40, 0.45, 0.55, 0.60], x=0.9) == []
+
+    def test_pare_sem_parar(self):
+        from domain.zone_rules import STOP_SIGN
+        e = ZoneRuleEngine(lines=[self.line("stop", "descendo")])
+        evs = self.drive(e, [0.30 + i * 0.03 for i in range(12)])
+        assert [ev.category for ev in evs] == [STOP_SIGN]
+
+    def test_pare_com_parada_completa(self):
+        e = ZoneRuleEngine(lines=[self.line("stop", "descendo")])
+        ys = [0.40, 0.43, 0.46] + [0.47] * 15 + [0.50, 0.53, 0.56]   # 1,5 s parado antes da linha
+        assert self.drive(e, ys) == []
+
+    def test_pare_parada_curta_demais(self):
+        e = ZoneRuleEngine(lines=[self.line("stop", "descendo")])
+        ys = [0.40, 0.43, 0.46] + [0.47] * 5 + [0.50, 0.53, 0.56]    # 0,5 s parado
+        assert len(self.drive(e, ys)) == 1
+
+    def test_pare_sentido_oposto_livre(self):
+        e = ZoneRuleEngine(lines=[self.line("stop", "descendo")])
+        assert self.drive(e, [0.60 - i * 0.03 for i in range(8)]) == []
+
+    def test_camera_instavel_pausa_linhas(self):
+        e = ZoneRuleEngine(lines=[self.line("forbidden")])
+        evs = []
+        for i, y in enumerate([0.40, 0.45, 0.55, 0.60]):
+            evs += e.update([veh(1, 0.5, y)], i, i / 10, camera_stable=False)
+        assert evs == []
+
+    def test_validacao_da_linha(self):
+        from domain.zone_rules import RuleLine
+        with pytest.raises(ValueError):
+            RuleLine("x", "stop", ((0.5, 0.5), (0.5, 0.5)))
+        with pytest.raises(ValueError):
+            RuleLine("x", "stop", ((0.2, 0.5), (0.8, 0.5)), "para a direita")   # horizontal: só sobe/desce
+        with pytest.raises(ValueError):
+            RuleLine("x", "lava", ((0.2, 0.5), (0.8, 0.5)))
+        ln = RuleLine("x", "forbidden", ((0.2, 0.5), (0.8, 0.5)), "subindo")
+        assert RuleLine.from_dict(ln.as_dict()) == ln
