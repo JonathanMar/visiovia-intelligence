@@ -31,6 +31,9 @@ from infrastructure.detectors.helmet_live import LiveHelmetChecker, LiveSeatbelt
 from domain.line_crossing import (
     CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
 )
+from domain.zone_rules import (
+    ZONE_CATEGORIES, ZONE_KIND_LABELS, ZONE_KINDS, Zone, ZoneRuleEngine, ZoneRuleParams,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +105,18 @@ class LineConfigRequest(BaseModel):
 DIRECTION_CHOICES = ("descendo", "subindo", "para a direita", "para a esquerda")
 
 
+class ZoneIn(BaseModel):
+    name: str
+    kind: str                       # no_parking | sidewalk | crosswalk
+    points: list[list[float]]       # [[x, y], ...] normalizados [0-1]
+
+
+class ZonesConfigRequest(BaseModel):
+    zones: list[ZoneIn] = []
+    params: Optional[dict] = None   # campos de ZoneRuleParams (ex.: {"parking_dwell_s": 120})
+    camera_id: Optional[str] = None # padrão: câmera da sessão atual
+
+
 class DirectionConfigRequest(BaseModel):
     allowed: Optional[str] = None   # None = sem regra de sentido (não gera infração)
 
@@ -140,7 +155,13 @@ _live_state: dict = {
     # Cinto (seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados)
     "seatbelt_enabled": False,
     "seatbelt_counts": {},         # {"com_cinto": n, "sem_cinto": m} (veículos decididos)
+    # Regras de zona (domain/zone_rules.py): polígonos normalizados por câmera
+    "zones": [],                   # [{"name", "kind", "points": [[x, y], ...]}]
+    "zone_params": {},             # sobrescreve ZoneRuleParams (ex.: parking_dwell_s)
+    "zone_counts": {},             # {categoria: n}
+    "zone_events": [],             # eventos {categoria, track_id, classe, zona, frame, tempo_s, ...}
 }
+ZONE_EVENTS_MAX = 500
 
 # Classes que geram eventos de circulação na linha
 LINE_EVENT_CLASSES = ("car", "motorcycle", "bus", "truck", "bicycle")
@@ -384,7 +405,8 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, line_color, 1, cv2.LINE_AA)
 
     # Categorias de infração → destaque vermelho
-    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet", "wrong_way_violation"}
+    VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet", "wrong_way_violation",
+                            "seatbelt_violation", *ZONE_CATEGORIES}
 
     COLOR_MAP = {
         "vehicle":          (255, 140,   0),   # laranja
@@ -589,6 +611,85 @@ def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDe
     cv2.putText(img, text, (8, h - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 1, cv2.LINE_AA)
 
 
+# ── Zonas: persistência por câmera e desenho ─────────────────────────────────
+ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255)}
+ZONE_SHORT = {"illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
+              "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
+              "moto_overload_violation": "MOTO +1 PASSAG."}
+
+
+def _load_zones_file() -> dict:
+    import json
+    from pathlib import Path
+    p = Path(settings.ZONES_PATH)
+    if not p.is_file():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception as e:
+        logger.warning("[LIVE] zonas.json ilegível (%s); ignorado", e)
+        return {}
+
+
+def _save_zones_file(camera_id: str, zones: list[dict], params: dict) -> None:
+    import json
+    import os
+    from pathlib import Path
+    p = Path(settings.ZONES_PATH)
+    data = _load_zones_file()
+    data[camera_id] = {"zones": zones, "params": params}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _build_zone_engine(zones: list[dict], params: dict, previous: Optional[ZoneRuleEngine] = None) -> ZoneRuleEngine:
+    valid = []
+    for z in zones:
+        try:
+            valid.append(Zone.from_dict(z))
+        except (ValueError, TypeError) as e:
+            logger.warning("[LIVE] zona ignorada: %s", e)
+    known = ZoneRuleParams.__dataclass_fields__
+    prm = ZoneRuleParams(**{k: v for k, v in (params or {}).items() if k in known})
+    eng = ZoneRuleEngine(valid, prm)
+    if previous is not None:            # zonas mudaram no meio da sessão: mantém o histórico
+        eng.events = previous.events
+        eng._fired = previous._fired
+    return eng
+
+
+def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: list, cam_stable: bool) -> None:
+    if engine is None:
+        return
+    h, w = img.shape[:2]
+    if engine.zones:
+        overlay = img.copy()
+        for z in engine.zones:
+            pts = np.array([[int(x * w), int(y * h)] for x, y in z.points], dtype=np.int32)
+            color = ZONE_COLORS.get(z.kind, (200, 200, 200))
+            cv2.fillPoly(overlay, [pts], color)
+            cv2.polylines(img, [pts], True, color, 2, cv2.LINE_AA)
+            cv2.putText(img, z.name, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+        alpha = 0.18 if cam_stable else 0.06
+        cv2.addWeighted(overlay, alpha, img, 1 - alpha, 0, img)
+    flagged = engine.flagged()
+    for d in detections:
+        cat = flagged.get(d.get("track_id"))
+        if cat is None or not d.get("bbox"):
+            continue
+        x1, y1, x2, y2 = d["bbox"]
+        p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
+        cv2.rectangle(img, p1, p2, (0, 0, 255), 3)
+        txt = f"{ZONE_SHORT.get(cat, cat)} #{d.get('track_id')}"
+        (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        cv2.rectangle(img, (p1[0], p2[1]), (p1[0] + tw + 8, p2[1] + th + 8), (0, 0, 255), -1)
+        cv2.putText(img, txt, (p1[0] + 4, p2[1] + th + 3), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                    (255, 255, 255), 1, cv2.LINE_AA)
+
+
 def _make_helmet_checker() -> Optional[LiveHelmetChecker]:
     """Verificador de capacete do Live (None se desativado ou sem helmet.onnx)."""
     if not settings.LIVE_HELMET:
@@ -622,6 +723,8 @@ def _live_processing_loop(url: str, camera_id: str):
     wrong_way_ids: set = set()       # track_ids que cruzaram na contramão (destacados no vídeo)
     helmet = _make_helmet_checker()
     seatbelt = _make_seatbelt_checker()
+    zone_engine: Optional[ZoneRuleEngine] = None
+    zone_key = None
     with _state_lock:
         _live_state["helmet_enabled"] = helmet is not None
         _live_state["seatbelt_enabled"] = seatbelt is not None
@@ -802,6 +905,8 @@ def _live_processing_loop(url: str, camera_id: str):
                     max_spd = float(_live_state.get("max_speed", 60.0))
                     allowed_dir = _live_state.get("allowed_direction")
                     dst_m = float(_live_state.get("dist_meters", 60.0))
+                    zones_cfg = list(_live_state.get("zones", []))
+                    zone_params_cfg = dict(_live_state.get("zone_params", {}))
 
                 # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
                 detections = tracker.update(
@@ -862,6 +967,20 @@ def _live_processing_loop(url: str, camera_id: str):
                         helmet_dets.append({**d, "label": "person_without_seatbelt", "category": "seatbelt_violation",
                                             "source_model": "seatbelt-live"})
 
+                # ── Regras de zona (calçada, faixa, estacionamento) e lotação da moto ──
+                zkey = (repr(zones_cfg), repr(sorted(zone_params_cfg.items())))
+                if zkey != zone_key:
+                    zone_key = zkey
+                    zone_engine = _build_zone_engine(zones_cfg, zone_params_cfg, zone_engine)
+                zone_dets, new_zone_events = [], []
+                for zev in zone_engine.update(detections, frame_idx, frame_time if is_file else frame_time - wall_start,
+                                              camera_stable=cam_stable):
+                    new_zone_events.append(zev.as_dict())
+                    det_z = next((d for d in detections if d.get("track_id") == zev.track_id), None)
+                    if det_z is not None:
+                        zone_dets.append({**det_z, "label": zev.label, "category": zev.category,
+                                          "source_model": "zone-rules"})
+
                 # Anotações visuais (desenha bounding boxes + velocidade km/h + IDs + Linha de Contagem Virtuais)
                 annotated = _draw_detections(frame.copy(), detections, tracker=tracker, line_coords=current_line_coords)
                 _draw_line_events_overlay(annotated, crossing, cam_stable, detections, wrong_way_ids,
@@ -870,6 +989,7 @@ def _live_processing_loop(url: str, camera_id: str):
                     helmet.draw(annotated, detections)
                 if seatbelt is not None:
                     seatbelt.draw(annotated, detections)
+                _draw_zones(annotated, zone_engine, detections, cam_stable)
 
                 # ── Salva no banco de dados ──────────────────────────────────────
                 SAVE_COOLDOWN_S = 3.0
@@ -904,6 +1024,8 @@ def _live_processing_loop(url: str, camera_id: str):
                 to_save.extend(wrong_way_dets)
                 # Sem capacete: um registro por moto, com o snapshot do frame da decisão
                 to_save.extend(helmet_dets)
+                # Regras de zona: um registro por (infração, objeto)
+                to_save.extend(zone_dets)
 
                 if to_save:
                     try:
@@ -965,6 +1087,9 @@ def _live_processing_loop(url: str, camera_id: str):
                         _live_state["helmet_counts"] = helmet.counts()
                     if seatbelt is not None:
                         _live_state["seatbelt_counts"] = seatbelt.counts()
+                    _live_state["zone_counts"] = zone_engine.counts()
+                    if new_zone_events:
+                        _live_state["zone_events"] = (_live_state["zone_events"] + new_zone_events)[-ZONE_EVENTS_MAX:]
                     if crossing is not None:
                         _live_state["line_direction_counts"] = _direction_counts(crossing)
                     _live_state["camera_stable"] = cam_stable
@@ -1056,7 +1181,13 @@ def start_live(camera_id: str = "demo_synthetic"):
             "wrong_way_count": 0,          # allowed_direction é mantido entre sessões
             "helmet_counts": {},
             "seatbelt_counts": {},
+            "zone_counts": {},
+            "zone_events": [],
         })
+        saved = _load_zones_file().get(camera_id)
+        if saved is not None:            # zonas salvas para esta câmera; senão mantém as atuais
+            _live_state["zones"] = list(saved.get("zones", []))
+            _live_state["zone_params"] = dict(saved.get("params", {}))
 
     t = threading.Thread(
         target=_live_processing_loop,
@@ -1143,7 +1274,58 @@ def live_status():
             "helmet_counts": dict(s.get("helmet_counts", {})),
             "seatbelt_enabled": s.get("seatbelt_enabled", False),
             "seatbelt_counts": dict(s.get("seatbelt_counts", {})),
+            "zones": list(s.get("zones", [])),
+            "zone_counts": dict(s.get("zone_counts", {})),
         }
+
+
+@router.get("/zones")
+def get_zones(camera_id: Optional[str] = None):
+    """Zonas configuradas (sessão atual ou as salvas para camera_id) e parâmetros das regras."""
+    from dataclasses import asdict
+    with _state_lock:
+        cur_cam = _live_state.get("camera_id")
+        zones = list(_live_state.get("zones", []))
+        params = dict(_live_state.get("zone_params", {}))
+        events = list(_live_state.get("zone_events", []))
+        counts = dict(_live_state.get("zone_counts", {}))
+    if camera_id and camera_id != cur_cam:
+        saved = _load_zones_file().get(camera_id, {})
+        zones, params, events, counts = saved.get("zones", []), saved.get("params", {}), [], {}
+    defaults = asdict(ZoneRuleParams())
+    return {"camera_id": camera_id or cur_cam, "zones": zones, "params": {**defaults, **params},
+            "kinds": {k: ZONE_KIND_LABELS[k] for k in ZONE_KINDS}, "categories": list(ZONE_CATEGORIES),
+            "counts": counts, "events": events,
+            "observacao": "Regras de zona só valem com câmera fixa; eventos são suspeitas para validação humana."}
+
+
+@router.post("/zones")
+def update_zones(req: ZonesConfigRequest):
+    """Define as zonas (polígonos normalizados) e salva em validacao/zonas.json para a câmera."""
+    zones = []
+    for z in req.zones:
+        try:
+            zones.append(Zone.from_dict(z.model_dump()).as_dict())
+        except (ValueError, TypeError) as e:
+            return JSONResponse(status_code=422, content={"detail": str(e)})
+    known = ZoneRuleParams.__dataclass_fields__
+    params = {k: v for k, v in (req.params or {}).items() if k in known}
+    bad = sorted(set(req.params or {}) - set(known))
+    if bad:
+        return JSONResponse(status_code=422, content={"detail": f"Parâmetros desconhecidos: {bad}"})
+    try:
+        ZoneRuleParams(**params)
+    except TypeError as e:
+        return JSONResponse(status_code=422, content={"detail": str(e)})
+    with _state_lock:
+        cam = req.camera_id or _live_state.get("camera_id")
+        if req.camera_id is None or req.camera_id == _live_state.get("camera_id"):
+            _live_state["zones"] = zones
+            _live_state["zone_params"] = params
+    if cam:
+        _save_zones_file(cam, zones, params)
+    logger.info("[LIVE] %d zona(s) para %s", len(zones), cam or "(sem câmera)")
+    return {"status": "updated", "camera_id": cam, "zones": zones, "params": params, "saved": bool(cam)}
 
 
 @router.post("/direction")
@@ -1227,6 +1409,8 @@ async def live_stream():
                 helmet_counts = dict(_live_state.get("helmet_counts", {}))
                 seatbelt_enabled = _live_state.get("seatbelt_enabled", False)
                 seatbelt_counts = dict(_live_state.get("seatbelt_counts", {}))
+                zone_counts = dict(_live_state.get("zone_counts", {}))
+                zones_now = list(_live_state.get("zones", []))
 
             if not running:
                 # Encerra o SSE quando o processamento for parado ou morrer.
@@ -1245,6 +1429,7 @@ async def live_stream():
                         "helmet_counts": dict(_live_state.get("helmet_counts", {})),
                         "seatbelt_enabled": _live_state.get("seatbelt_enabled", False),
                         "seatbelt_counts": dict(_live_state.get("seatbelt_counts", {})),
+                        "zone_counts": dict(_live_state.get("zone_counts", {})),
                     }
                 yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break
@@ -1273,6 +1458,8 @@ async def live_stream():
                 "helmet_counts": helmet_counts,
                 "seatbelt_enabled": seatbelt_enabled,
                 "seatbelt_counts": seatbelt_counts,
+                "zone_counts": zone_counts,
+                "zones": zones_now,
             })
             yield f"data: {payload}\n\n"
 

@@ -85,7 +85,9 @@ Sem validações, o painel mostra "Sem dados suficientes".
    `speed_violation` continua a mesma. O relatório traz o aviso de calibração.
 8. **Valores não verificáveis descartados**: o cinto "0,938" não está em nenhum artefato, e
    `tcc_validation_results/` é sintético. Ver `MODEL_CARD.md`, seção 4.
-9. **Infrações novas** (celular, sinal vermelho, PARE, ANPR) e homografia/borramento ficam como trabalho futuro.
+9. **Infrações novas**: cinco regras sem modelo novo foram acrescentadas depois (estacionamento proibido, calçada,
+   preferência ao pedestre, parado na faixa e moto com mais de um passageiro). Celular, sinal vermelho, PARE e ANPR,
+   além de homografia e borramento, continuam como trabalho futuro. Ver `docs/NOVAS_INFRACOES_TCC.md`.
 
 ## 5. Ablação
 

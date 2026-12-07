@@ -86,3 +86,31 @@ Por classe (57 inéditas): mAP@50 de 77,2% para "sem cinto" e 69,2% para "com ci
   educativas, **com conferência humana** de cada infração.
 - **Fora do escopo**: autuação, identificação de pessoas ou veículos, uso como prova, medição legal de
   velocidade, operação noturna ou com chuva sem nova avaliação.
+
+## 6. Licenças (ponto a declarar no TCC)
+
+O código deste repositório é MIT (`LICENSE`), mas os três modelos dependem do ecossistema Ultralytics, que é
+**AGPL-3.0**:
+
+- `yolov8n.onnx` vem dos pesos oficiais da Ultralytics (AGPL-3.0);
+- `helmet.onnx` (YOLO11s) e `seatbelt.onnx` (YOLOv8n) foram treinados com a biblioteca `ultralytics`. A
+  Ultralytics entende que a AGPL cobre também os modelos produzidos com seu código
+  (<https://www.ultralytics.com/license>). A tese é juridicamente discutível, mas a posição conservadora é tratá-los
+  como AGPL-3.0;
+- `api/model_metrics.py` e `infrastructure/detectors/pt_detector.py` importam `ultralytics`.
+
+Para uso acadêmico isso não impede nada. A obrigação da AGPL é disponibilizar o código-fonte completo da obra
+derivada, inclusive quando ela é oferecida pela rede (seção 13; o painel conta). Como o repositório é público,
+basta declarar no texto que os pesos e os componentes derivados da Ultralytics seguem a AGPL-3.0. Uma alternativa
+é relicenciar o repositório como AGPL-3.0. Essa decisão cabe ao autor e não foi tomada aqui.
+
+Para um trabalho futuro sem AGPL, os detectores-base com licença permissiva conferida na fonte são:
+
+- YOLOX (Apache-2.0);
+- MultimediaTechLab/YOLO (MIT). Não confundir com o YOLOv9 original, que é GPL-3.0;
+- RT-DETR (Apache-2.0);
+- D-FINE (Apache-2.0);
+- RF-DETR Nano/Small/Medium/Large (Apache-2.0). Atenção: os tamanhos Atto, Femto, Pico, XL e 2XL usam a licença PML
+  1.0 da Roboflow, que não é permissiva.
+
+As regras de zona e de lotação (`domain/zone_rules.py`) não acrescentam modelo nem licença.

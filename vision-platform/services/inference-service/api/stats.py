@@ -224,6 +224,11 @@ def get_stats(
             "seatbelt_ok":         seatbelt_ok_cnt,
             "speed_violations":    speed_viol_cnt,
             "wrong_way_violations": by_category.get("wrong_way_violation", 0),
+            "illegal_parking_violations": by_category.get("illegal_parking_violation", 0),
+            "sidewalk_violations": by_category.get("sidewalk_violation", 0),
+            "pedestrian_priority_violations": by_category.get("pedestrian_priority_violation", 0),
+            "crosswalk_stop_violations": by_category.get("crosswalk_stop_violation", 0),
+            "moto_overload_violations": by_category.get("moto_overload_violation", 0),
         },
         "traffic_metrics": traffic_metrics,
         "national_benchmark": national_benchmark,
@@ -615,6 +620,11 @@ def get_camera_comparison(
             SUM(CASE WHEN category = 'person' THEN 1 ELSE 0 END) AS persons,
             SUM(CASE WHEN category = 'speed_violation' THEN 1 ELSE 0 END) AS speed_violations,
             SUM(CASE WHEN category = 'helmet_violation' THEN 1 ELSE 0 END) AS helmet_violations,
+            SUM(CASE WHEN category = 'seatbelt_violation' THEN 1 ELSE 0 END) AS seatbelt_violations,
+            SUM(CASE WHEN category = 'wrong_way_violation' THEN 1 ELSE 0 END) AS wrong_way_violations,
+            SUM(CASE WHEN category IN ('illegal_parking_violation', 'sidewalk_violation',
+                'pedestrian_priority_violation', 'crosswalk_stop_violation', 'moto_overload_violation')
+                THEN 1 ELSE 0 END) AS zone_violations,
             SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct,
             SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS incorrect,
             AVG(confidence) AS avg_confidence
@@ -633,10 +643,14 @@ def get_camera_comparison(
                 "persons": r[4] or 0,
                 "speed_violations": r[5] or 0,
                 "helmet_violations": r[6] or 0,
-                "correct": r[7] or 0,
-                "incorrect": r[8] or 0,
-                "avg_confidence": round(float(r[9]), 4) if r[9] else 0.0,
-                "accuracy": round((r[7] / (r[7] + r[8])) * 100, 1) if (r[7] + r[8]) > 0 else None,
+                "seatbelt_violations": r[7] or 0,
+                "wrong_way_violations": r[8] or 0,
+                "zone_violations": r[9] or 0,
+                "correct": r[10] or 0,
+                "incorrect": r[11] or 0,
+                "avg_confidence": round(float(r[12]), 4) if r[12] else 0.0,
+                "accuracy": round((r[10] / (r[10] + r[11])) * 100, 1)
+                if ((r[10] or 0) + (r[11] or 0)) > 0 else None,
             }
             for r in rows
         ]

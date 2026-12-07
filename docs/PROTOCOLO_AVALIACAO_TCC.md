@@ -11,8 +11,8 @@ de `GET /api/validation/export`. As fórmulas estão implementadas em
 ## 1. Objetivo
 
 Avaliar se a plataforma identifica, com qualidade mensurável, condutas de risco no trânsito interno do campus,
-para orientar ações **preventivas e educativas**. A avaliação prioriza medir bem o que existe, e não ampliar o
-número de infrações.
+para orientar ações **preventivas e educativas**. A avaliação prioriza medir bem o que existe. As infrações
+foram ampliadas (eventos 6 a 10) apenas com regras sem modelo novo, e cada uma entra na mesma fila de validação.
 
 ## 2. Escopo e definições operacionais
 
@@ -23,9 +23,21 @@ número de infrações.
 | 3 | **Contramão** (`wrong_way_violation`) | Objeto rastreado cujo centro cruza a linha virtual no sentido **oposto** ao sentido permitido configurado para a linha. Um evento por objeto e linha; histerese de 6 px; sem eventos enquanto a câmera se move. | `domain/line_crossing.py` + `api/live.py` |
 | 4 | **Excesso de velocidade (estimado)** (`speed_violation`) | Velocidade **estimada** pelo deslocamento do centróide em pixels × (`dist_meters` / altura do quadro) acima de `max_speed`. É um **proxy calibrável**, sem homografia, e não uma medição metrológica nem legal. Fica desativada em vídeos gravados (câmera na mão). | `api/live.py` (`CentroidTracker`) |
 | 5 | **Contagem na linha** (indicador de fluxo, não infração) | Cruzamento da linha virtual por veículo (`car`, `motorcycle`, `bus`, `truck`, `bicycle`); um por objeto rastreado. | `domain/line_crossing.py` |
+| 6 | **Estacionamento proibido** (`illegal_parking_violation`), CTB art. 181, XVIII/XIX | Veículo automotor (`car`, `motorcycle`, `bus`, `truck`) com o **ponto de apoio** (meio da borda inferior da caixa) dentro de uma zona `no_parking` e deslocamento ≤ 2% da largura do quadro por ≥ `parking_dwell_s` (padrão **60 s**). Esse limiar é a definição operacional de "estacionar" contra "parar". | `domain/zone_rules.py` |
+| 7 | **Veículo na calçada/canteiro** (`sidewalk_violation`), art. 193 | Ponto de apoio dentro de uma zona `sidewalk` por ≥ 5 quadros seguidos. Bicicleta não entra. | `domain/zone_rules.py` |
+| 8 | **Sem preferência ao pedestre** (`pedestrian_priority_violation`), art. 214, I | Veículo **em movimento** (deslocamento ≥ 0,4% por quadro) com o ponto de apoio na zona `crosswalk` enquanto há `person` com os pés na mesma faixa, por ≥ 3 quadros seguidos. | `domain/zone_rules.py` |
+| 9 | **Parado sobre a faixa** (`crosswalk_stop_violation`), art. 182, VI | Veículo parado na zona `crosswalk` por ≥ 5 s. Fila e congestionamento também disparam: só a validação separa. | `domain/zone_rules.py` |
+| 10 | **Moto com mais de um passageiro** (`moto_overload_violation`), art. 231, VII (lotação excedente) | `person` associadas à caixa da moto (pés entre o topo da moto e 25% abaixo, sobreposição ≥ 20%); decide pela maioria de **5 contagens**, com ≥ 3 ocupantes. Moto com altura < 6% do quadro não é avaliada. Não depende de zona nem de câmera fixa. | `domain/zone_rules.py` |
 
-Fora do escopo, como trabalho futuro: uso de celular, avanço de sinal vermelho, parada obrigatória e leitura de placas
-(ANPR). Esses itens exigiriam novos modelos e outro tratamento de dados pessoais.
+As regras 6 a 9 usam **zonas desenhadas pelo operador** no painel Live (salvas por câmera em
+`validacao/zonas.json`) e só valem com **câmera fixa**: enquanto o `CameraMotionGuard` acusa movimento, os
+cronômetros zeram e nenhum evento é gerado. Nenhuma das cinco usa modelo novo: são regras geométricas sobre as
+detecções COCO já rastreadas. Todas geram **suspeitas** para a fila de validação, não autuações. A gravidade do
+art. 231, VII deve ser conferida no MBFT antes de citada.
+
+Fora do escopo, como trabalho futuro (justificativa em `docs/NOVAS_INFRACOES_TCC.md`): uso de celular (sem modelo
+pronto com licença permissiva para câmera de via), avanço de sinal vermelho e parada obrigatória (não há semáforo
+nem placa PARE no campus) e leitura de placas (ANPR), que exigiria outro tratamento de dados pessoais.
 
 ## 3. Unidade de análise
 

@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     TEST_SETS_DIR: str = str(Path(_REPO_ROOT) / "models_local" / "test_sets")
     # Protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md)
     GROUND_TRUTH_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "ground_truth.json")
+    # Zonas (polígonos) das regras de calçada, faixa e proibido estacionar, por câmera
+    ZONES_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "zonas.json")
     ABLATION_PATH: str = str(Path(_REPO_ROOT) / "validacao" / "ablacao" / "ablacao.json")
     OFFLINE_VIDEO_SUMMARY: str = str(Path(_REPO_ROOT) / "videos_local" / "processados" / "resumo.csv")
 

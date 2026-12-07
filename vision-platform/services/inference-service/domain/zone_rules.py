@@ -1,0 +1,315 @@
+"""
+zone_rules.py — Infrações por regra geométrica sobre zonas (polígonos) e trilhas.
+
+Nenhuma regra aqui usa modelo novo: todas partem das detecções COCO já rastreadas
+(saída do CentroidTracker: dicts com "track_id", "label", "category" e "bbox"
+normalizado [x1, y1, x2, y2]) e de zonas desenhadas pelo operador na imagem.
+
+Regras (CTB, Lei 9.503/1997)
+----------------------------
+- ``illegal_parking_violation`` — estacionar em local sinalizado com proibição
+  (art. 181, XVIII: placa R-6a "Proibido estacionar", média; XIX: R-6c "Proibido
+  parar e estacionar", grave; VIII: no passeio/faixa, grave). Veículo com o ponto de apoio dentro de uma zona ``no_parking``
+  e parado (deslocamento ≤ ``stationary_px``) por ``parking_dwell_s`` segundos.
+  O CTB distingue *parada* (embarque/desembarque) de *estacionamento*; o limiar de
+  tempo é a definição operacional dessa diferença e deve ser declarado no texto.
+- ``sidewalk_violation`` — transitar com o veículo em calçadas, passeios, canteiros
+  ou gramados (art. 193). Ponto de apoio do veículo dentro de uma zona ``sidewalk``
+  por ``sidewalk_min_frames`` quadros seguidos.
+- ``pedestrian_priority_violation`` — deixar de dar preferência ao pedestre que se
+  encontre na faixa (art. 214, I). Veículo em movimento com o ponto de apoio dentro
+  de uma zona ``crosswalk`` enquanto há pessoa com os pés na mesma faixa, por
+  ``crosswalk_min_frames`` quadros seguidos.
+- ``crosswalk_stop_violation`` — parar sobre a faixa de pedestres (art. 182, VI,
+  leve). Veículo parado com o ponto de apoio na zona ``crosswalk`` por
+  ``crosswalk_stop_s`` segundos (congestionamento também gera: validar).
+- ``moto_overload_violation`` — motocicleta com mais de um passageiro, isto é,
+  lotação excedente (art. 231, VII; a gravidade deve ser conferida no MBFT).
+  Pessoas associadas à caixa da moto, por votação: ``overload_votes`` contagens;
+  decide pela maioria.
+
+Ponto de apoio
+--------------
+Para zonas no chão usa-se o ponto médio da borda INFERIOR da caixa (onde o veículo
+toca o solo), não o centróide: em câmera oblíqua o centróide de um carro na pista
+cai facilmente sobre a calçada desenhada mais acima.
+
+Limitações (declarar no TCC)
+----------------------------
+- Válido só com câmera FIXA: com câmera na mão as zonas não acompanham a cena; o
+  chamador deve passar ``camera_stable=False`` (CameraMotionGuard) e as regras de
+  zona pausam e zeram os cronômetros.
+- O CentroidTracker perde a trilha após ~15 quadros sem detecção; um carro
+  estacionado ocluído por mais tempo recomeça a contagem de tempo (subestima).
+- Todas as saídas são *suspeitas* para validação humana, não autuações.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Iterable, Optional
+
+ZONE_KINDS = ("no_parking", "sidewalk", "crosswalk")
+ZONE_KIND_LABELS = {"no_parking": "proibido estacionar", "sidewalk": "calçada/canteiro",
+                    "crosswalk": "faixa de pedestres"}
+
+# Categorias de evento geradas por este módulo (mesmos nomes no banco e no painel)
+ILLEGAL_PARKING = "illegal_parking_violation"
+SIDEWALK = "sidewalk_violation"
+PEDESTRIAN_PRIORITY = "pedestrian_priority_violation"
+CROSSWALK_STOP = "crosswalk_stop_violation"
+MOTO_OVERLOAD = "moto_overload_violation"
+ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STOP, MOTO_OVERLOAD)
+
+# Rótulos COCO tratados como veículo automotor (bicicleta fica de fora: a calçada
+# para bicicleta tem regra própria, art. 255, e é comum no campus)
+MOTOR_VEHICLE_LABELS = ("car", "motorcycle", "bus", "truck")
+PERSON_LABEL = "person"
+
+
+def point_in_polygon(x: float, y: float, poly: list[tuple[float, float]]) -> bool:
+    """Ray casting (pontos na borda podem cair para qualquer lado)."""
+    inside = False
+    n = len(poly)
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if (yi > y) != (yj > y):
+            x_cross = xi + (y - yi) * (xj - xi) / (yj - yi)
+            if x < x_cross:
+                inside = not inside
+        j = i
+    return inside
+
+
+@dataclass(frozen=True)
+class Zone:
+    """Polígono em coordenadas NORMALIZADAS [0-1] da imagem."""
+    name: str
+    kind: str
+    points: tuple[tuple[float, float], ...]
+
+    def __post_init__(self):
+        if self.kind not in ZONE_KINDS:
+            raise ValueError(f"Tipo de zona inválido: {self.kind!r}. Use um de {ZONE_KINDS}.")
+        if len(self.points) < 3:
+            raise ValueError(f"Zona {self.name!r} precisa de ao menos 3 pontos.")
+        for x, y in self.points:
+            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+                raise ValueError(f"Zona {self.name!r}: pontos devem estar normalizados em [0, 1].")
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Zone":
+        pts = tuple((float(p[0]), float(p[1])) for p in d.get("points", []))
+        return cls(name=str(d.get("name") or d.get("kind")), kind=str(d.get("kind")), points=pts)
+
+    def as_dict(self) -> dict:
+        return {"name": self.name, "kind": self.kind, "points": [list(p) for p in self.points]}
+
+    def contains(self, x: float, y: float) -> bool:
+        return point_in_polygon(x, y, list(self.points))
+
+
+@dataclass
+class ZoneRuleParams:
+    parking_dwell_s: float = 60.0       # parado na zona por mais que isso = estacionado
+    stationary_px: float = 0.02         # deslocamento máx. (fração da largura) para "parado"
+    sidewalk_min_frames: int = 5
+    crosswalk_min_frames: int = 3
+    crosswalk_stop_s: float = 5.0       # parado sobre a faixa por mais que isso
+    moving_min_px: float = 0.004        # deslocamento mín. por quadro (fração) para "em movimento"
+    overload_votes: int = 5             # contagens de ocupantes antes de decidir
+    overload_min_occupants: int = 3     # > 1 passageiro = 3 ou mais pessoas na moto
+    overload_min_box_h: float = 0.06    # altura mín. da caixa da moto (fração) para contar
+
+
+@dataclass
+class ZoneEvent:
+    category: str
+    track_id: int
+    label: str
+    zone: Optional[str]
+    frame_idx: int
+    timestamp_s: float
+    detail: dict = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return {"categoria": self.category, "track_id": self.track_id, "classe": self.label,
+                "zona": self.zone, "frame": self.frame_idx, "tempo_s": round(self.timestamp_s, 2),
+                **self.detail}
+
+
+def _foot(bbox) -> tuple[float, float]:
+    x1, _, x2, y2 = bbox
+    return ((x1 + x2) / 2.0, y2)
+
+
+def _occupants(moto_bbox, persons: list[list[float]]) -> int:
+    """Pessoas sobre a moto: pés dentro da faixa horizontal da moto e caixa sobreposta.
+
+    Ocupantes ficam acima do assento; aceitamos pés entre o topo da moto e um pouco
+    abaixo da roda (a caixa da pessoa costuma descer até a pedaleira).
+    """
+    mx1, my1, mx2, my2 = moto_bbox
+    mw, mh = mx2 - mx1, my2 - my1
+    n = 0
+    for p in persons:
+        px1, py1, px2, py2 = p
+        fx = (px1 + px2) / 2.0
+        if not (mx1 - 0.1 * mw <= fx <= mx2 + 0.1 * mw):
+            continue
+        if not (my1 <= py2 <= my2 + 0.25 * mh):
+            continue
+        ix = max(0.0, min(mx2, px2) - max(mx1, px1))
+        iy = max(0.0, min(my2, py2) - max(my1, py1))
+        p_area = max(1e-9, (px2 - px1) * (py2 - py1))
+        if ix * iy / p_area >= 0.2:
+            n += 1
+    return n
+
+
+class ZoneRuleEngine:
+    """Avalia as regras de zona e de lotação da moto quadro a quadro.
+
+    ``update`` devolve só os eventos NOVOS; cada (categoria, track_id) gera no máximo um.
+    """
+
+    def __init__(self, zones: Iterable[Zone] = (), params: Optional[ZoneRuleParams] = None):
+        self.zones = list(zones)
+        self.params = params or ZoneRuleParams()
+        self.events: list[ZoneEvent] = []
+        self._fired: set[tuple[str, int]] = set()
+        self._park_anchor: dict[int, tuple[float, float, float, str]] = {}   # tid -> (x, y, t0, zona)
+        self._cw_anchor: dict[int, tuple[float, float, float, str]] = {}
+        self._sidewalk_run: dict[int, int] = {}
+        self._crosswalk_run: dict[int, int] = {}
+        self._last_foot: dict[int, tuple[float, float]] = {}
+        self._votes: dict[int, deque] = {}
+
+    # ── utilidades ───────────────────────────────────────────────────────────
+    def _zones(self, kind: str) -> list[Zone]:
+        return [z for z in self.zones if z.kind == kind]
+
+    def _zone_at(self, kind: str, x: float, y: float) -> Optional[Zone]:
+        return next((z for z in self._zones(kind) if z.contains(x, y)), None)
+
+    def _emit(self, out: list, category: str, tid: int, label: str, zone: Optional[str],
+              frame_idx: int, t: float, **detail) -> None:
+        key = (category, tid)
+        if key in self._fired:
+            return
+        self._fired.add(key)
+        ev = ZoneEvent(category, tid, label, zone, frame_idx, t, detail)
+        self.events.append(ev)
+        out.append(ev)
+
+    def reset_timers(self) -> None:
+        """Câmera moveu: as zonas deixam de corresponder à cena; zera cronômetros e sequências."""
+        self._park_anchor.clear()
+        self._cw_anchor.clear()
+        self._sidewalk_run.clear()
+        self._crosswalk_run.clear()
+        self._last_foot.clear()
+
+    def counts(self) -> dict:
+        out = {c: 0 for c in ZONE_CATEGORIES}
+        for ev in self.events:
+            out[ev.category] += 1
+        return out
+
+    def flagged(self) -> dict[int, str]:
+        """track_id -> categoria (última) dos objetos já sinalizados, para destaque visual."""
+        return {ev.track_id: ev.category for ev in self.events}
+
+    def _stationary_for(self, anchors: dict, tid: int, zone: Optional[Zone], fx: float, fy: float,
+                        t: float) -> Optional[float]:
+        """Segundos parado dentro de ``zone`` (None se fora dela ou se acabou de se mover)."""
+        if zone is None:
+            anchors.pop(tid, None)
+            return None
+        anc = anchors.get(tid)
+        moved = anc is not None and ((fx - anc[0]) ** 2 + (fy - anc[1]) ** 2) ** 0.5 > self.params.stationary_px
+        if anc is None or moved or anc[3] != zone.name:
+            anchors[tid] = (fx, fy, t, zone.name)
+            return 0.0
+        return t - anc[2]
+
+    # ── laço principal ───────────────────────────────────────────────────────
+    def update(self, detections: list[dict], frame_idx: int, timestamp_s: float,
+               camera_stable: bool = True) -> list[ZoneEvent]:
+        p = self.params
+        new: list[ZoneEvent] = []
+        vehicles = [d for d in detections
+                    if d.get("track_id") is not None and d.get("label") in MOTOR_VEHICLE_LABELS and d.get("bbox")]
+        persons = [d["bbox"] for d in detections if d.get("label") == PERSON_LABEL and d.get("bbox")]
+
+        # Lotação da moto não depende de zona nem de câmera parada
+        for d in vehicles:
+            if d["label"] != "motorcycle":
+                continue
+            tid = d["track_id"]
+            if (MOTO_OVERLOAD, tid) in self._fired:
+                continue
+            bb = d["bbox"]
+            if bb[3] - bb[1] < p.overload_min_box_h:
+                continue
+            votes = self._votes.setdefault(tid, deque(maxlen=p.overload_votes))
+            votes.append(_occupants(bb, persons))
+            if len(votes) == p.overload_votes:
+                over = sum(1 for v in votes if v >= p.overload_min_occupants)
+                if over * 2 > len(votes):
+                    self._emit(new, MOTO_OVERLOAD, tid, "motorcycle", None, frame_idx, timestamp_s,
+                               ocupantes_max=max(votes), votos=f"{over}/{len(votes)}")
+
+        if not self.zones:
+            return new
+        if not camera_stable:
+            self.reset_timers()
+            return new
+
+        seen = set()
+        for d in vehicles:
+            tid, label = d["track_id"], d["label"]
+            seen.add(tid)
+            fx, fy = _foot(d["bbox"])
+            prev = self._last_foot.get(tid)
+            step = ((fx - prev[0]) ** 2 + (fy - prev[1]) ** 2) ** 0.5 if prev else 0.0
+            self._last_foot[tid] = (fx, fy)
+
+            # Estacionamento em local proibido
+            z = self._zone_at("no_parking", fx, fy)
+            still = self._stationary_for(self._park_anchor, tid, z, fx, fy, timestamp_s)
+            if still is not None and still >= p.parking_dwell_s:
+                self._emit(new, ILLEGAL_PARKING, tid, label, z.name, frame_idx, timestamp_s,
+                           parado_s=round(still, 1))
+
+            # Parado sobre a faixa de pedestres
+            zc = self._zone_at("crosswalk", fx, fy)
+            still = self._stationary_for(self._cw_anchor, tid, zc, fx, fy, timestamp_s)
+            if still is not None and still >= p.crosswalk_stop_s:
+                self._emit(new, CROSSWALK_STOP, tid, label, zc.name, frame_idx, timestamp_s,
+                           parado_s=round(still, 1))
+
+            # Veículo na calçada / canteiro
+            z = self._zone_at("sidewalk", fx, fy)
+            run = self._sidewalk_run.get(tid, 0) + 1 if z is not None else 0
+            self._sidewalk_run[tid] = run
+            if z is not None and run >= p.sidewalk_min_frames:
+                self._emit(new, SIDEWALK, tid, label, z.name, frame_idx, timestamp_s, quadros=run)
+
+            # Preferência ao pedestre na faixa
+            z = self._zone_at("crosswalk", fx, fy)
+            ped_on = z is not None and any(z.contains(*_foot(pb)) for pb in persons)
+            moving = prev is not None and step >= p.moving_min_px
+            run = self._crosswalk_run.get(tid, 0) + 1 if (ped_on and moving) else 0
+            self._crosswalk_run[tid] = run
+            if run >= p.crosswalk_min_frames:
+                self._emit(new, PEDESTRIAN_PRIORITY, tid, label, z.name, frame_idx, timestamp_s, quadros=run)
+
+        # Esquece estados de trilhas que sumiram neste quadro (o tracker reaproveita ids nunca)
+        for store in (self._sidewalk_run, self._crosswalk_run):
+            for tid in [t for t in store if t not in seen]:
+                store[tid] = 0
+        return new
