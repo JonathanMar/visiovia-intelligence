@@ -9,7 +9,7 @@ Política
 - Senha provisória (must_change_password): só /api/auth/me, /password e /logout.
 - Métodos que alteram dados (POST/PUT/PATCH/DELETE):
     * leitor → 403;
-    * /api/auth/users*, /api/auth/audit, /api/auth/sessions e POST /api/stats/reset → só admin;
+    * /api/auth/users*, /api/auth/audit, /api/auth/sessions e POST /api/reset → só admin;
     * cabeçalho Origin, se presente, precisa ser do mesmo host (defesa contra CSRF,
       junto com o cookie SameSite=Lax).
 - O usuário autenticado fica em request.state.user (dict com id, username, role, full_name).
@@ -30,7 +30,7 @@ PUBLIC_EXACT = {"/login", "/api/auth/status", "/api/auth/login", "/api/auth/setu
 PUBLIC_PREFIXES = ("/health",)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 ADMIN_PREFIXES = ("/api/auth/users", "/api/auth/audit", "/api/auth/sessions")
-ADMIN_UNSAFE_EXACT = {"/api/stats/reset"}
+ADMIN_UNSAFE_EXACT = {"/api/reset"}
 ALLOWED_WHILE_MUST_CHANGE = {"/api/auth/me", "/api/auth/password", "/api/auth/logout"}
 SELF_SERVICE_UNSAFE = {"/api/auth/password", "/api/auth/logout"}
 

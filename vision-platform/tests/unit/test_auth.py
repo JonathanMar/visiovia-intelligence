@@ -163,7 +163,8 @@ class TestPapeis:
     def test_operador_opera_mas_nao_apaga_nem_administra(self, admin):
         c = make_user(admin, "oper1", "operador")
         assert c.post("/api/live/stop").status_code == 200
-        assert c.post("/api/stats/reset").status_code == 403
+        assert c.post("/api/reset").status_code == 403
+        assert admin.post("/api/reset").status_code == 200   # rota existe; só o admin apaga
         assert c.get("/api/auth/audit").status_code == 403
         assert c.post("/api/auth/users", json={"username": "x1x", "role": "admin"}).status_code == 403
 
