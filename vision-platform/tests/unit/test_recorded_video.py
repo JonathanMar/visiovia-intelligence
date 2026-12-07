@@ -81,6 +81,7 @@ class TestRecordedLoop:
         monkeypatch.setattr(settings, "VIDEO_REALTIME", False)
         monkeypatch.setattr(live, "SessionLocal", None)  # nada é salvo sem detecções
         monkeypatch.setattr(live, "_make_helmet_checker", lambda: None)
+        monkeypatch.setattr(live, "_make_seatbelt_checker", lambda: None)
         monkeypatch.setitem(live._live_state, "running", True)
         monkeypatch.setitem(live._live_state, "camera_id", "video:clip.mp4")
         monkeypatch.setitem(live._live_state, "finished", False)
@@ -98,7 +99,7 @@ class TestLineEventsInLive:
 
     W, H, N = 320, 240, 30
 
-    def _run(self, monkeypatch, tmp_path, pan_px_per_frame=0, allowed=None, label="car", helmet_checker=None):
+    def _run(self, monkeypatch, tmp_path, pan_px_per_frame=0, allowed=None, label="car", helmet_checker=None, seatbelt_checker=None):
         rng = np.random.default_rng(3)
         bg = cv2.GaussianBlur((rng.random((self.H, self.W, 3)) * 255).astype(np.uint8), (5, 5), 0)
         car = np.full((50, 70, 3), (30, 30, 200), np.uint8)
@@ -133,6 +134,7 @@ class TestLineEventsInLive:
         monkeypatch.setattr(settings, "VIDEO_REALTIME", False)
         monkeypatch.setattr(live, "SessionLocal", FakeSession)
         monkeypatch.setattr(live, "_make_helmet_checker", lambda: helmet_checker)
+        monkeypatch.setattr(live, "_make_seatbelt_checker", lambda: seatbelt_checker)
         monkeypatch.setattr(live, "save_frame", lambda *a, **k: None)
         for k, v in {"running": True, "camera_id": "video:linha.mp4", "finished": False,
                      "line_coords": [0.0, 0.5, 1.0, 0.5], "line_events": [],
@@ -225,3 +227,23 @@ class TestHelmetInLive:
         hv = [o for o in t.saved if o.category == "helmet_violation"]
         assert len(hv) == 1 and hv[0].source_model == "helmet-live" and hv[0].label == "BikesNoHelmets"
         assert live.live_status()["helmet_counts"]["sem_capacete"] == 1
+
+
+class TestSeatbeltInLive:
+
+    def test_carro_sem_cinto_gera_um_registro(self, monkeypatch, tmp_path):
+        from infrastructure.detectors.helmet_live import LiveSeatbeltChecker
+        import numpy as np
+
+        class AlwaysNoBelt:
+            def predict_with_metadata(self, crop):
+                out = np.zeros((1, 6, 10), np.float32); out[0, 4, 3] = 0.9    # classe 0 = sem cinto
+                return [out], {}
+
+        sc = LiveSeatbeltChecker(detector=AlwaysNoBelt(), conf=0.4, every_n=2, min_votes=3, min_box_px=10)
+        t = TestLineEventsInLive()
+        st = t._run(monkeypatch, tmp_path, label="car", seatbelt_checker=sc)
+        assert st["seatbelt_enabled"] is True
+        assert st["seatbelt_counts"] == {"com_cinto": 0, "sem_cinto": 1}
+        sv = [o for o in t.saved if o.category == "seatbelt_violation"]
+        assert len(sv) == 1 and sv[0].source_model == "seatbelt-live" and sv[0].label == "person_without_seatbelt"

@@ -359,6 +359,10 @@ def _export_validation_sample(detection, req: FeedbackRequest):
     src = detection.frame_path
     if not src or not os.path.exists(src):
         return None
+    # Prefere a imagem limpa (sem caixas desenhadas) para retreino
+    from infrastructure.storage.frame_storage import original_path_for
+    if os.path.exists(original_path_for(src)):
+        src = original_path_for(src)
     ext = os.path.splitext(src)[1] or ".jpg"
     name = f"{detection.id}{ext}"
     dst = os.path.join(img_dir, name)

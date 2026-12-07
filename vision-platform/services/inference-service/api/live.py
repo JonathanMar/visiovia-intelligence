@@ -25,9 +25,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
-from infrastructure.storage.frame_storage import save_frame, generate_frame_id
+from infrastructure.storage.frame_storage import save_frame, generate_frame_id, save_original
 from core.settings import settings
-from infrastructure.detectors.helmet_live import LiveHelmetChecker
+from infrastructure.detectors.helmet_live import LiveHelmetChecker, LiveSeatbeltChecker
 from domain.line_crossing import (
     CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
 )
@@ -137,6 +137,9 @@ _live_state: dict = {
     # Capacete (helmet.onnx em recortes das motos rastreadas)
     "helmet_enabled": False,
     "helmet_counts": {},           # {"com_capacete": n, "sem_capacete": m} (motos decididas)
+    # Cinto (seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados)
+    "seatbelt_enabled": False,
+    "seatbelt_counts": {},         # {"com_cinto": n, "sem_cinto": m} (veículos decididos)
 }
 
 # Classes que geram eventos de circulação na linha
@@ -594,6 +597,14 @@ def _make_helmet_checker() -> Optional[LiveHelmetChecker]:
     return checker if checker.enabled else None
 
 
+def _make_seatbelt_checker() -> Optional[LiveSeatbeltChecker]:
+    """Verificador de cinto do Live (None se desativado ou sem seatbelt.onnx)."""
+    if not settings.LIVE_SEATBELT:
+        return None
+    checker = LiveSeatbeltChecker()
+    return checker if checker.enabled else None
+
+
 def _live_processing_loop(url: str, camera_id: str):
     """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais."""
     global _live_state
@@ -610,8 +621,10 @@ def _live_processing_loop(url: str, camera_id: str):
     crossing_key = None
     wrong_way_ids: set = set()       # track_ids que cruzaram na contramão (destacados no vídeo)
     helmet = _make_helmet_checker()
+    seatbelt = _make_seatbelt_checker()
     with _state_lock:
         _live_state["helmet_enabled"] = helmet is not None
+        _live_state["seatbelt_enabled"] = seatbelt is not None
     wall_start = time.time()
 
     cap = None
@@ -844,6 +857,10 @@ def _live_processing_loop(url: str, camera_id: str):
                     for d in helmet.update(frame, detections, frame_idx):
                         helmet_dets.append({**d, "label": "BikesNoHelmets", "category": "helmet_violation",
                                             "source_model": "helmet-live"})
+                if seatbelt is not None:
+                    for d in seatbelt.update(frame, detections, frame_idx):
+                        helmet_dets.append({**d, "label": "person_without_seatbelt", "category": "seatbelt_violation",
+                                            "source_model": "seatbelt-live"})
 
                 # Anotações visuais (desenha bounding boxes + velocidade km/h + IDs + Linha de Contagem Virtuais)
                 annotated = _draw_detections(frame.copy(), detections, tracker=tracker, line_coords=current_line_coords)
@@ -851,6 +868,8 @@ def _live_processing_loop(url: str, camera_id: str):
                                           allowed_dir, wrong_way_total)
                 if helmet is not None:
                     helmet.draw(annotated, detections)
+                if seatbelt is not None:
+                    seatbelt.draw(annotated, detections)
 
                 # ── Salva no banco de dados ──────────────────────────────────────
                 SAVE_COOLDOWN_S = 3.0
@@ -890,6 +909,7 @@ def _live_processing_loop(url: str, camera_id: str):
                     try:
                         fid = generate_frame_id()
                         saved_path = save_frame(annotated, fid)
+                        save_original(frame, saved_path)   # imagem limpa p/ conjuntos de teste
 
                         db = SessionLocal()
                         try:
@@ -943,6 +963,8 @@ def _live_processing_loop(url: str, camera_id: str):
                     _live_state["wrong_way_count"] = wrong_way_total
                     if helmet is not None:
                         _live_state["helmet_counts"] = helmet.counts()
+                    if seatbelt is not None:
+                        _live_state["seatbelt_counts"] = seatbelt.counts()
                     if crossing is not None:
                         _live_state["line_direction_counts"] = _direction_counts(crossing)
                     _live_state["camera_stable"] = cam_stable
@@ -1033,6 +1055,7 @@ def start_live(camera_id: str = "demo_synthetic"):
             "camera_unstable_ratio": 0.0,
             "wrong_way_count": 0,          # allowed_direction é mantido entre sessões
             "helmet_counts": {},
+            "seatbelt_counts": {},
         })
 
     t = threading.Thread(
@@ -1118,6 +1141,8 @@ def live_status():
             "wrong_way_count": s.get("wrong_way_count", 0),
             "helmet_enabled": s.get("helmet_enabled", False),
             "helmet_counts": dict(s.get("helmet_counts", {})),
+            "seatbelt_enabled": s.get("seatbelt_enabled", False),
+            "seatbelt_counts": dict(s.get("seatbelt_counts", {})),
         }
 
 
@@ -1200,6 +1225,8 @@ async def live_stream():
                 wrong_way = _live_state.get("wrong_way_count", 0)
                 helmet_enabled = _live_state.get("helmet_enabled", False)
                 helmet_counts = dict(_live_state.get("helmet_counts", {}))
+                seatbelt_enabled = _live_state.get("seatbelt_enabled", False)
+                seatbelt_counts = dict(_live_state.get("seatbelt_counts", {}))
 
             if not running:
                 # Encerra o SSE quando o processamento for parado ou morrer.
@@ -1216,6 +1243,8 @@ async def live_stream():
                         "wrong_way_count": _live_state.get("wrong_way_count", 0),
                         "helmet_enabled": _live_state.get("helmet_enabled", False),
                         "helmet_counts": dict(_live_state.get("helmet_counts", {})),
+                        "seatbelt_enabled": _live_state.get("seatbelt_enabled", False),
+                        "seatbelt_counts": dict(_live_state.get("seatbelt_counts", {})),
                     }
                 yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break
@@ -1242,6 +1271,8 @@ async def live_stream():
                 "wrong_way_count": wrong_way,
                 "helmet_enabled": helmet_enabled,
                 "helmet_counts": helmet_counts,
+                "seatbelt_enabled": seatbelt_enabled,
+                "seatbelt_counts": seatbelt_counts,
             })
             yield f"data: {payload}\n\n"
 

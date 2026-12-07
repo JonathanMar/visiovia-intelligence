@@ -694,9 +694,10 @@
           <div id="lv-cam-state" style="margin-top:.2rem;font-size:.72rem;color:#66788c;">Eventos de circulação.</div>
         </div>
         <div id="lv-helmet" style="margin:.25rem 0 .25rem;padding:.55rem .7rem;border:1px solid var(--border, #d7dde5);border-radius:6px;background:#fff;font-size:.78rem;color:#2c3e52;">
-          <strong style="font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:#5f6f82;">Capacete (motos)</strong>
-          <div id="lv-helmet-counts" style="margin-top:.3rem;font-weight:600;">—</div>
-          <div id="lv-helmet-note" style="margin-top:.2rem;font-size:.72rem;color:#66788c;">Cada moto é avaliada pelo modelo de capacete em vários frames; a decisão sai por votação.</div>
+          <strong style="font-size:.72rem;text-transform:uppercase;letter-spacing:.03em;color:#5f6f82;">Capacete e cinto</strong>
+          <div style="margin-top:.3rem;"><span style="color:#5f6f82;">Motos:</span> <span id="lv-helmet-counts" style="font-weight:600;">—</span></div>
+          <div style="margin-top:.2rem;"><span style="color:#5f6f82;">Carros:</span> <span id="lv-seatbelt-counts" style="font-weight:600;">—</span></div>
+          <div id="lv-helmet-note" style="margin-top:.2rem;font-size:.72rem;color:#66788c;">Cada moto/carro é avaliado pelo modelo em vários frames; a decisão sai por votação. Objetos pequenos demais não são avaliados. O cinto exige câmera elevada vendo o para-brisa.</div>
         </div>
         <div class="feed-title">Eventos recentes</div>
         <div class="feed-list" id="live-feed">
@@ -716,6 +717,7 @@
       <div style="display:flex;gap:.5rem;">
         <button class="btn academic" id="btn-upload-tab-image" onclick="switchUploadTab('image')">Imagem</button>
         <button class="btn academic" id="btn-upload-tab-video" onclick="switchUploadTab('video')">Vídeo</button>
+        <button class="btn academic" id="btn-upload-tab-batch" onclick="switchUploadTab('batch')">Lote (pasta / datasets)</button>
       </div>
     </div>
     
@@ -828,6 +830,74 @@
             <div style="text-align:center;color:var(--muted);padding:2rem;">Aguardando processamento...</div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Aba Lote -->
+    <div id="upload-tab-batch" class="card-body" style="padding:1.5rem;display:none;">
+      <div style="font-size:.75rem;color:var(--muted);margin-bottom:1rem;max-width:900px;">
+        Processa muitas imagens com o pipeline completo (veículos + capacete + cinto). As detecções entram na
+        <b>Validação rápida</b> com a câmera <code>lote:&lt;nome&gt;</code>; filtre por ela no topo da página para ver a precisão só deste lote.
+        A imagem original fica salva para você montar conjuntos de teste por contexto.
+      </div>
+      <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);margin-bottom:1rem;">
+        <input type="checkbox" id="batch-only-specialists" checked>
+        Gravar só capacete e cinto (fila de infrações). Desmarque para gravar também veículos, motos e pessoas.
+      </label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;">
+        <div style="background:var(--surface2);border-radius:8px;padding:1rem;">
+          <div style="font-weight:600;font-size:.82rem;margin-bottom:.5rem;">1. Pasta do seu computador</div>
+          <input type="file" id="batch-folder-input" webkitdirectory directory multiple style="font-size:.75rem;" onchange="onBatchFolderSelected(this.files)">
+          <div id="batch-folder-info" style="font-size:.72rem;color:var(--muted);margin-top:.4rem;">Selecione uma pasta; as imagens são enviadas uma a uma.</div>
+          <button class="btn primary" id="btn-batch-folder" style="margin-top:.6rem;" onclick="startBrowserBatch()" disabled>Processar pasta</button>
+        </div>
+        <div style="background:var(--surface2);border-radius:8px;padding:1rem;">
+          <div style="font-weight:600;font-size:.82rem;margin-bottom:.5rem;">2. Conjuntos de validação/teste dos datasets</div>
+          <select id="batch-preset" style="width:100%;padding:.4rem;border:1px solid #cfd8e3;border-radius:4px;font-size:.78rem;background:#fff;" onchange="onBatchPresetChange()"></select>
+          <div id="batch-preset-info" style="font-size:.72rem;color:var(--muted);margin-top:.4rem;overflow-wrap:anywhere;"></div>
+          <button class="btn primary" style="margin-top:.6rem;" onclick="startServerBatch('preset')">Processar conjunto</button>
+        </div>
+        <div style="background:var(--surface2);border-radius:8px;padding:1rem;">
+          <div style="font-weight:600;font-size:.82rem;margin-bottom:.5rem;">3. Caminho de pasta no servidor (mais rápido)</div>
+          <input type="text" id="batch-server-folder" placeholder="/home/usuario/Imagens/infracoes" style="width:100%;padding:.4rem;border:1px solid #cfd8e3;border-radius:4px;font-size:.78rem;">
+          <div style="font-size:.72rem;color:var(--muted);margin-top:.4rem;">Inclui subpastas. Rótulos YOLO (.txt) com o mesmo nome viram gabarito.</div>
+          <button class="btn primary" style="margin-top:.6rem;" onclick="startServerBatch('folder')">Processar caminho</button>
+        </div>
+      </div>
+      <div id="batch-progress" style="display:none;margin-top:1rem;">
+        <div style="height:8px;background:#e3e8ee;border-radius:4px;overflow:hidden;"><div id="batch-bar" style="height:100%;width:0;background:var(--primary);transition:width .3s;"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:.4rem;">
+          <div id="batch-status" style="font-size:.76rem;color:#2c3e52;"></div>
+          <button class="btn" id="btn-batch-cancel" onclick="cancelBatch()">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── DESEMPENHO DOS MODELOS (TCC) ── -->
+  <div class="card" style="padding:1.25rem 1.5rem;" id="model-metrics-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div class="card-title" style="margin:0;">Desempenho dos modelos (resultados do TCC)</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:860px;">
+          <b>Campo</b>: precisão segundo as suas validações (corretas ÷ validadas), com intervalo de confiança de 95% (Wilson).
+          <b>Teste offline</b>: métricas em imagens rotuladas que o modelo não viu no treino.
+          A validação em campo não mede o que o modelo deixou de detectar (recall): use o gabarito por vídeo (planilha).
+        </div>
+      </div>
+      <a class="btn" href="/api/validation/models?format=csv" style="text-decoration:none;font-size:.78rem;">Baixar tabela (CSV)</a>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(280px,1fr) minmax(420px,1.6fr);gap:1.25rem;margin-top:1rem;">
+      <div style="height:260px;"><canvas id="modelPrecisionChart"></canvas></div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:.78rem;" id="model-metrics-table">
+          <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
+            <th style="padding:.4rem;">Modelo / classe</th><th style="padding:.4rem;">Campo: precisão (IC 95%)</th>
+            <th style="padding:.4rem;">Validadas</th><th style="padding:.4rem;">Pendentes</th>
+            <th style="padding:.4rem;">Teste offline</th>
+          </tr></thead>
+          <tbody id="model-metrics-body"><tr><td colspan="5" style="padding:1rem;color:#8a99ab;">Carregando…</td></tr></tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -948,6 +1018,16 @@
           <button class="btn" onclick="reviewNext()">Pular</button>
         </div>
         <div id="rv-status" style="margin-top:.75rem;font-size:.73rem;color:#5f6f82;min-height:1.2em;"></div>
+        <div style="margin-top:.8rem;padding:.6rem .7rem;border:1px dashed #cfd8e3;border-radius:4px;">
+          <label style="display:block;font-size:.72rem;color:#5f6f82;margin-bottom:.25rem;">Conjunto de teste por contexto (ex.: noite, chuva, garupa sem capacete)</label>
+          <div style="display:flex;gap:.4rem;">
+            <input id="rv-context" list="rv-context-list" placeholder="nome do contexto" style="flex:1;padding:.4rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.78rem;"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();saveToTestSet();}">
+            <datalist id="rv-context-list"></datalist>
+            <button class="btn" onclick="saveToTestSet()" title="Atalho: tecla T">Salvar no conjunto</button>
+          </div>
+          <div style="font-size:.68rem;color:#8a99ab;margin-top:.3rem;">Valide antes (correto ou com caixa corrigida). Imagens de dataset usam o gabarito original. Atalho: <b>T</b>.</div>
+        </div>
         <div style="margin-top:.9rem;padding:.7rem;background:#f7f9fb;border:1px solid #e3e8ee;border-radius:4px;font-size:.7rem;color:#66788c;">
           Ao salvar, a imagem e metadados são exportados para <code>models_local/validation/&lt;categoria&gt;/correto|incorreto/</code> (imagem + .json + .txt YOLO quando houver caixa).
         </div>
@@ -1039,6 +1119,57 @@
     data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 0 }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right', labels: { color: '#9ca3af', padding: 12, font: { size: 11 } } } } }
   });
+
+  // Precisão por modelo (validação humana) com faixa do IC 95%
+  const modelPrecisionChart = new Chart(document.getElementById('modelPrecisionChart'), {
+    type: 'bar',
+    data: { labels: [], datasets: [
+      { label: 'IC 95%', data: [], backgroundColor: 'rgba(31,79,138,.18)', borderWidth: 0, barPercentage: .9, grouped: false, order: 2 },
+      { label: 'Precisão (campo)', data: [], backgroundColor: '#1f4f8a', borderWidth: 0, barPercentage: .45, grouped: false, order: 1 },
+    ] },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      scales: { x: { min: 0, max: 100, ticks: { callback: v => v + '%' } } },
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } },
+                 tooltip: { callbacks: { label: c => Array.isArray(c.raw) ? `IC 95%: ${c.raw[0]}% – ${c.raw[1]}%` : `Precisão: ${c.raw}%` } } }
+    }
+  });
+
+  async function fetchModelMetrics() {
+    try {
+      const cam = document.getElementById('global-cam-filter')?.value || '';
+      const d = await fetch('/api/validation/models' + (cam ? `?camera_id=${encodeURIComponent(cam)}` : '')).then(r => r.json());
+      const short = { coco: 'Veículos/motos/pessoas', helmet: 'Capacete', seatbelt: 'Cinto', wrong_way: 'Contramão' };
+      const withData = d.models.filter(m => m.validated > 0);
+      modelPrecisionChart.data.labels = withData.map(m => `${short[m.model]} (n=${m.validated})`);
+      modelPrecisionChart.data.datasets[0].data = withData.map(m => [m.ci95_low, m.ci95_high]);
+      modelPrecisionChart.data.datasets[1].data = withData.map(m => m.precision_pct);
+      modelPrecisionChart.update();
+
+      const fmtField = c => c.validated
+        ? `<b>${c.precision_pct}%</b> <span style="color:#8a99ab">(${c.ci95_low}–${c.ci95_high}%)</span>`
+          + (c.reliable ? '' : ` <span title="Menos de ${d.min_reliable_n} validações: intervalo largo" style="color:#b7791f">⚠ amostra pequena</span>`)
+        : '<span style="color:#8a99ab">sem validações</span>';
+      const fmtOff = o => !o ? '<span style="color:#8a99ab">— (só campo)</span>'
+        : (o.map50 != null ? `mAP50 <b>${(o.map50*100).toFixed(1)}%</b> · P ${(o.precision*100).toFixed(1)}% · R ${(o.recall*100).toFixed(1)}%`
+                           : `mAP50-95 <b>${(o.map50_95*100).toFixed(1)}%</b>`)
+          + `<div style="color:#8a99ab;font-size:.68rem">${o.conjunto} · ${o.imagens} imagens</div>`;
+      document.getElementById('model-metrics-body').innerHTML = d.models.map(m => `
+        <tr style="border-top:1px solid #eef1f5;">
+          <td style="padding:.45rem .4rem;font-weight:600;color:#24364a;">${m.name}</td>
+          <td style="padding:.45rem .4rem;">${fmtField(m)}</td>
+          <td style="padding:.45rem .4rem;">${m.validated} <span style="color:#8a99ab">(${m.correct}✓ ${m.incorrect}✗)</span></td>
+          <td style="padding:.45rem .4rem;">${m.pending}</td>
+          <td style="padding:.45rem .4rem;">${fmtOff(m.offline)}</td>
+        </tr>` + m.by_category.map(c => `
+        <tr>
+          <td style="padding:.25rem .4rem .25rem 1.3rem;color:#5f6f82;">↳ ${c.name}</td>
+          <td style="padding:.25rem .4rem;">${fmtField(c)}</td>
+          <td style="padding:.25rem .4rem;">${c.validated} <span style="color:#8a99ab">(${c.correct}✓ ${c.incorrect}✗)</span></td>
+          <td style="padding:.25rem .4rem;">${c.pending}</td><td></td>
+        </tr>`).join('')).join('');
+    } catch (e) { console.warn('[model-metrics]', e); }
+  }
 
   const speedTimelineChart = new Chart(document.getElementById('speedTimelineChart'), {
     type: 'line',
@@ -1327,7 +1458,7 @@
     try {
       const r = await fetch(`/api/detections/${id}/feedback`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct: isCorrect, ...extra}) });
       const d = await r.json();
-      if (r.ok) { toast((isCorrect ? 'Marcado como correto.' : 'Marcado como incorreto.') + (d.exported ? ' Amostra exportada.' : ''), isCorrect ? 'ok' : 'warn'); fetchDetections(); fetchStats(); }
+      if (r.ok) { toast((isCorrect ? 'Marcado como correto.' : 'Marcado como incorreto.') + (d.exported ? ' Amostra exportada.' : ''), isCorrect ? 'ok' : 'warn'); fetchDetections(); fetchStats(); fetchModelMetrics(); }
       else { toast('Erro ao salvar validação.', 'err'); }
     } catch(e) { toast('Erro de rede ao salvar validação.', 'err'); }
   }
@@ -1375,12 +1506,14 @@
   }
 
   async function openReviewById(id) {
+    loadTestSetContexts();
     reviewCategory = currentFilter || null;
     document.getElementById('review-modal').style.display = 'flex';
     try { await loadReviewQueue(id); } catch(e) { toast('Erro ao abrir validação.', 'err'); }
   }
 
   async function openReview() {
+    loadTestSetContexts();
     reviewCategory = currentFilter || null;
     document.getElementById('review-modal').style.display = 'flex';
     try { await loadReviewQueue(); } catch(e) { toast('Erro ao carregar fila de validação.', 'err'); }
@@ -1413,7 +1546,7 @@
     if (e.target.closest && e.target.closest('input, textarea, select')) return;
     const act = {ArrowRight: reviewNext, ArrowLeft: reviewPrev,
                  ArrowUp: () => submitReview(true), ArrowDown: () => submitReview(false),
-                 Escape: closeReview}[e.key];
+                 Escape: closeReview, t: saveToTestSet, T: saveToTestSet}[e.key];
     if (!act) return;
     e.preventDefault(); act();
   });
@@ -1479,6 +1612,23 @@
   })();
   document.addEventListener('input', (e)=>{ if(e.target && e.target.id==='rv-correct-label') drawReview(); });
 
+  async function loadTestSetContexts() {
+    try {
+      const d = await fetch('/api/testsets').then(r => r.json());
+      document.getElementById('rv-context-list').innerHTML = d.test_sets.map(t => `<option value="${t.context}">${t.images} imagem(ns)</option>`).join('');
+    } catch (e) {}
+  }
+  async function saveToTestSet() {
+    const it = reviewItems[reviewIdx]; if (!it) return;
+    const context = document.getElementById('rv-context').value.trim();
+    if (!context) { toast('Digite o nome do contexto.', 'warn'); document.getElementById('rv-context').focus(); return; }
+    const r = await fetch(`/api/detections/${it.id}/testset`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({context})});
+    const d = await r.json();
+    if (!r.ok) { toast('Não salvo: ' + d.detail, 'warn'); return; }
+    toast(`Salvo em "${d.context}/${d.family}" (${d.images} imagem(ns); rótulo: ${d.label_source})` + (d.com_anotacoes ? ' — sem imagem original, usado o snapshot' : ''), 'ok');
+    loadTestSetContexts();
+  }
+
   async function submitReview(isCorrect) {
     const it = reviewItems[reviewIdx]; if (!it || reviewSaving) return;
     const corrected_bbox = reviewBox ? [reviewBox.x1,reviewBox.y1,reviewBox.x2,reviewBox.y2] : null;
@@ -1496,7 +1646,7 @@
         reviewItems.splice(reviewIdx, 1);
         if (reviewIdx >= reviewItems.length) reviewIdx = Math.max(0, reviewItems.length - 1);
         loadReviewItem();
-        fetchDetections(); fetchStats();
+        fetchDetections(); fetchStats(); fetchModelMetrics();
       } else {
         document.getElementById('rv-status').textContent = 'Erro ao salvar.';
       }
@@ -1621,12 +1771,17 @@
   }
 
   function updateHelmetUI(data) {
-    const el = document.getElementById('lv-helmet-counts');
-    if (data.helmet_enabled === false) { el.textContent = 'modelo de capacete indisponível (models_local/helmet.onnx)'; return; }
-    const hc = data.helmet_counts || {};
-    const ok = hc.com_capacete || 0, bad = hc.sem_capacete || 0;
-    el.innerHTML = (ok + bad) === 0 ? 'nenhuma moto avaliada ainda'
-      : `com capacete: ${ok} · <span style="color:var(--danger, #c0392b)">sem capacete (infração): ${bad}</span>`;
+    const show = (id, enabled, counts, okKey, badKey, okTxt, badTxt, missing, none) => {
+      const el = document.getElementById(id);
+      if (enabled === false) { el.textContent = missing; return; }
+      const ok = (counts || {})[okKey] || 0, bad = (counts || {})[badKey] || 0;
+      el.innerHTML = (ok + bad) === 0 ? none
+        : `${okTxt}: ${ok} · <span style="color:var(--danger, #c0392b)">${badTxt} (infração): ${bad}</span>`;
+    };
+    show('lv-helmet-counts', data.helmet_enabled, data.helmet_counts, 'com_capacete', 'sem_capacete',
+         'com capacete', 'sem capacete', 'modelo indisponível (models_local/helmet.onnx)', 'nenhuma moto avaliada ainda');
+    show('lv-seatbelt-counts', data.seatbelt_enabled, data.seatbelt_counts, 'com_cinto', 'sem_cinto',
+         'com cinto', 'sem cinto', 'modelo indisponível (models_local/seatbelt.onnx)', 'nenhum carro avaliado ainda');
   }
 
   function updateDirectionUI(data) {
@@ -1725,6 +1880,10 @@
             if (d.helmet_enabled) {
               const hc = d.helmet_counts || {};
               msg += ` Capacete: ${hc.com_capacete || 0} com, ${hc.sem_capacete || 0} sem (infração).`;
+            }
+            if (d.seatbelt_enabled) {
+              const sc = d.seatbelt_counts || {};
+              msg += ` Cinto: ${sc.com_cinto || 0} com, ${sc.sem_cinto || 0} sem (infração).`;
             }
             updateHelmetUI(d);
             updateDirectionUI({line_direction_counts: dc, finished: true, camera_unstable_ratio: d.camera_unstable_ratio,
@@ -1964,10 +2123,91 @@
   let videoProgressInterval = null;
 
   function switchUploadTab(tab) {
-    document.getElementById('upload-tab-image').style.display = tab === 'image' ? 'block' : 'none';
-    document.getElementById('upload-tab-video').style.display = tab === 'video' ? 'block' : 'none';
-    document.getElementById('btn-upload-tab-image').classList.toggle('active', tab === 'image');
-    document.getElementById('btn-upload-tab-video').classList.toggle('active', tab === 'video');
+    ['image', 'video', 'batch'].forEach(t => {
+      document.getElementById('upload-tab-' + t).style.display = tab === t ? 'block' : 'none';
+      document.getElementById('btn-upload-tab-' + t).classList.toggle('active', tab === t);
+    });
+    if (tab === 'batch') loadBatchPresets();
+  }
+
+  // ── Lote de imagens ─────────────────────────────────────────────────
+  let batchPresets = [], batchFiles = [], batchCancel = false, batchPoll = null;
+  const IMG_RE = /\.(jpe?g|png|bmp|webp|tiff?)$/i;
+
+  async function loadBatchPresets() {
+    try {
+      batchPresets = (await fetch('/api/batch/presets').then(r => r.json())).presets || [];
+      document.getElementById('batch-preset').innerHTML = batchPresets.map(p =>
+        `<option value="${p.key}" ${p.disponivel ? '' : 'disabled'}>${p.nome} — ${p.imagens} imagens${p.disponivel ? '' : ' (não encontrado)'}</option>`).join('');
+      onBatchPresetChange();
+    } catch (e) { document.getElementById('batch-preset-info').textContent = 'Erro ao listar conjuntos.'; }
+  }
+  function onBatchPresetChange() {
+    const p = batchPresets.find(x => x.key === document.getElementById('batch-preset').value);
+    document.getElementById('batch-preset-info').innerHTML = !p ? '' :
+      `<code>${p.pasta}</code>` + (p.aviso ? `<div style="color:#b7791f;margin-top:.3rem">⚠ ${p.aviso}</div>` : '<div style="color:#2e7d5b;margin-top:.3rem">✓ imagens fora do treino do modelo em uso</div>');
+  }
+  function onBatchFolderSelected(files) {
+    batchFiles = [...files].filter(f => IMG_RE.test(f.name));
+    const dir = batchFiles[0]?.webkitRelativePath?.split('/')[0] || 'pasta';
+    document.getElementById('batch-folder-info').textContent = `${batchFiles.length} imagem(ns) em "${dir}"`;
+    document.getElementById('btn-batch-folder').disabled = batchFiles.length === 0;
+  }
+  function showBatchProgress(done, total, extra) {
+    document.getElementById('batch-progress').style.display = 'block';
+    document.getElementById('btn-batch-cancel').style.display = done < total ? '' : 'none';
+    document.getElementById('batch-bar').style.width = total ? `${Math.round(100 * done / total)}%` : '0';
+    document.getElementById('batch-status').textContent = `${done} / ${total} imagens` + (extra ? ` · ${extra}` : '');
+  }
+  async function startBrowserBatch() {
+    if (!batchFiles.length) return;
+    const dir = batchFiles[0].webkitRelativePath?.split('/')[0] || 'pasta';
+    const cam = `lote:${dir}`, only = document.getElementById('batch-only-specialists').checked;
+    batchCancel = false;
+    let saved = 0, withDet = 0, errors = 0;
+    for (let i = 0; i < batchFiles.length && !batchCancel; i++) {
+      const fd = new FormData();
+      fd.append('file', batchFiles[i]); fd.append('camera_id', cam);
+      fd.append('save_frames', 'true'); fd.append('full_pipeline', 'true'); fd.append('only_specialists', only ? 'true' : 'false');
+      try {
+        const r = await fetch('/api/upload/image', { method: 'POST', body: fd });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.detail);
+        saved += d.saved_count; withDet += d.saved_count ? 1 : 0;
+      } catch (e) { errors++; }
+      showBatchProgress(i + 1, batchFiles.length, `${withDet} com detecção · ${saved} detecções salvas` + (errors ? ` · ${errors} erro(s)` : ''));
+    }
+    toast(`${batchCancel ? 'Lote cancelado' : 'Lote concluído'}: ${saved} detecções na fila (${cam}).`, 'ok');
+    afterBatch(cam);
+  }
+  async function startServerBatch(kind) {
+    const body = { only_specialists: document.getElementById('batch-only-specialists').checked };
+    if (kind === 'preset') body.preset = document.getElementById('batch-preset').value;
+    else body.folder = document.getElementById('batch-server-folder').value.trim();
+    const r = await fetch('/api/batch/start', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) { toast(d.detail || 'Erro ao iniciar lote', 'err'); return; }
+    toast(`Lote iniciado: ${d.total} imagens (${d.camera_id})`, 'ok');
+    showBatchProgress(0, d.total);
+    clearInterval(batchPoll);
+    batchPoll = setInterval(async () => {
+      const st = await fetch('/api/batch/status').then(r => r.json());
+      showBatchProgress(st.done || 0, st.total || 0, `${st.with_detections || 0} com detecção · ${st.saved_detections || 0} detecções salvas` + (st.errors ? ` · ${st.errors} erro(s)` : ''));
+      if (!st.running) {
+        clearInterval(batchPoll);
+        toast(`Lote concluído: ${st.saved_detections || 0} detecções na fila (${st.camera_id}).`, 'ok');
+        afterBatch(st.camera_id);
+      }
+    }, 1500);
+  }
+  async function cancelBatch() {
+    batchCancel = true;
+    await fetch('/api/batch/cancel', { method: 'POST' });
+  }
+  async function afterBatch(cam) {
+    await refresh();
+    const sel = document.getElementById('global-cam-filter');
+    if (sel && ![...sel.options].some(o => o.value === cam)) sel.add(new Option(cam, cam));
   }
 
   function onDragOver(e) { e.preventDefault(); e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.background = 'rgba(79,110,247,.05)'; }
@@ -2057,6 +2297,8 @@
     formData.append('file', selectedImageFile);
     formData.append('camera_id', document.getElementById('image-camera-id').value || 'upload_image');
     formData.append('save_frames', document.getElementById('image-save-frames').checked);
+    const fullPipeline = document.getElementById('image-full-pipeline')?.checked;
+    formData.append('full_pipeline', fullPipeline ? 'true' : 'false');
 
     try {
       const res = await fetch('/api/upload/image', { method: 'POST', body: formData });
@@ -2090,7 +2332,12 @@
         document.getElementById('image-detections-list').style.display = 'block';
       }
 
-      toast(`Imagem processada: ${data.detections_count} detecção(ões)`, 'ok');
+      const missing = data.full_pipeline ? ['helmet', 'seatbelt'].filter(m => data.models && data.models[m] === false) : [];
+      if (missing.length) {
+        toast(`Modelo não carregado: ${missing.map(m => m === 'helmet' ? 'capacete (models_local/helmet.onnx)' : 'cinto (models_local/seatbelt.onnx)').join(', ')}`, 'err');
+      }
+      const spec = data.detections.filter(d => ['helmet_violation','seatbelt_violation','seatbelt_ok'].includes(d.category) || d.label === 'BikesHelmets').length;
+      toast(`Imagem processada: ${data.detections_count} detecção(ões)` + (data.full_pipeline ? ` · capacete/cinto: ${spec}` : ' · só COCO (marque "Pipeline completo" para capacete e cinto)'), 'ok');
       refresh(); // Atualiza estatísticas
     } catch (e) {
       document.getElementById('image-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">Erro: ${e.message}</div>`;
@@ -2226,7 +2473,7 @@
   }
 
   /* ── Polling ────────────────────────────────────────────── */
-  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); }
+  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); }
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());

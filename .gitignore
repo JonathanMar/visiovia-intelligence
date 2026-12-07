@@ -76,3 +76,4 @@ validacao/fotos/frames/
 validacao/fotos/capacete_recortes/
 # Exportações da "Validação rápida": imagens reais com pessoas — não publicar
 models_local/validation/
+models_local/test_sets/

@@ -58,12 +58,25 @@ class Settings(BaseSettings):
     VIDEOS_DIR: str = str(Path(_REPO_ROOT) / "videos_local")
     # true → reproduz no ritmo do vídeo (apresentação); false → processa o mais rápido possível
     VIDEO_REALTIME: bool = True
+    # Datasets rotulados (lotes de validação no dashboard)
+    HELMET_DATASET_DIR: str = str(Path.home() / "Downloads" / "all_datasets_helmet_detect_merged")
+    SEATBELT_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset")
+    SEATBELT_CLEAN_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset_clean")
+    # Conjuntos de teste por contexto, montados a partir da validação
+    TEST_SETS_DIR: str = str(Path(_REPO_ROOT) / "models_local" / "test_sets")
+
+    # Especialistas (capacete/cinto) em upload de imagem: confiança mínima das caixas
+    SPECIALIST_CONF: float = 0.40
     # Capacete no Live: o modelo helmet.onnx roda em recortes das motos rastreadas
     LIVE_HELMET: bool = True
     LIVE_HELMET_CONF: float = 0.40        # confiança mínima da caixa do modelo de capacete
     LIVE_HELMET_EVERY_N: int = 4          # roda a cada N frames por moto (custo de CPU)
     LIVE_HELMET_MIN_VOTES: int = 3        # votos para decidir com/sem capacete
     LIVE_HELMET_MIN_BOX_PX: int = 48      # motos menores que isso (altura) não são avaliadas
+    # Cinto no Live: seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados.
+    # O modelo foi treinado com câmeras de trânsito elevadas (vista pelo para-brisa).
+    LIVE_SEATBELT: bool = True
+    LIVE_SEATBELT_MIN_BOX_PX: int = 96    # veículos menores que isso (altura) não são avaliados
 
     # --- Linha de Contagem ---
     COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)
