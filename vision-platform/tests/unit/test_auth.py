@@ -233,3 +233,33 @@ def test_senha_nao_aparece_no_banco(admin, db_factory):
     u = db.query(UserModel).first()
     db.close()
     assert ADMIN_PW not in u.password_hash
+
+
+class TestAtrasDeTunel:
+    """Backend exposto por Tailscale Funnel / Vercel: o túnel conecta a partir de 127.0.0.1."""
+
+    @pytest.mark.parametrize("hdr", [{"x-forwarded-for": "203.0.113.9"},
+                                     {"tailscale-funnel-request": "?1"},
+                                     {"x-vercel-id": "gru1::abc"}])
+    def test_setup_recusado_pelo_tunel(self, db_factory, hdr):
+        r = new_client().post("/api/auth/setup", headers=hdr,
+                              json={"username": "intruso", "password": "outra frase longa 99"})
+        assert r.status_code == 403 and r.json()["code"] == "setup_remote"
+
+    def test_origem_do_frontend_na_vercel(self, admin, monkeypatch):
+        origin = {"origin": "https://visiovia.vercel.app"}
+        assert admin.post("/api/live/stop", headers=origin).status_code == 403
+        monkeypatch.setattr(settings, "AUTH_ALLOWED_ORIGINS", "https://visiovia.vercel.app/")
+        assert admin.post("/api/live/stop", headers=origin).status_code != 403
+        # proxy que repassa o host original também é aceito
+        monkeypatch.setattr(settings, "AUTH_ALLOWED_ORIGINS", "")
+        r = admin.post("/api/live/stop", headers={**origin, "x-forwarded-host": "visiovia.vercel.app"})
+        assert r.status_code != 403
+
+    def test_limite_por_ip_usa_ip_real_da_vercel(self, admin):
+        import api.auth as auth_api
+        for _ in range(auth_api._IP_MAX_FAILS):
+            admin.post("/api/auth/login", headers={"x-vercel-forwarded-for": "198.51.100.7"},
+                       json={"username": "ninguem", "password": "errada errada"})
+        assert auth_api._ip_blocked("198.51.100.7")
+        assert not auth_api._ip_blocked("testclient")

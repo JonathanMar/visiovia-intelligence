@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     # fluida). Desligado por padrão: processar todos os quadros mantém os resultados idênticos
     # entre execuções e máquinas, o que a validação do TCC exige.
     VIDEO_DROP_FRAMES: bool = False
+    # Dispositivo do ONNX Runtime: auto (CUDA se houver, senão CPU), cuda ou cpu
+    # Origens extras aceitas em requisições que alteram dados (ex.: o domínio do frontend na
+    # Vercel que faz proxy para este backend), separadas por vírgula
+    AUTH_ALLOWED_ORIGINS: str = ""
+    INFERENCE_DEVICE: str = "auto"
+    CUDA_DEVICE_ID: int = 0
     # Datasets rotulados (lotes de validação no dashboard)
     HELMET_DATASET_DIR: str = str(Path.home() / "Downloads" / "all_datasets_helmet_detect_merged")
     SEATBELT_DATASET_DIR: str = str(Path.home() / "Documents" / "codes" / "seatbelt-training" / "dataset")

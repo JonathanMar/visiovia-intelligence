@@ -63,6 +63,19 @@ def _resolve_user(token: str) -> Optional[dict]:
         db.close()
 
 
+def _origin_allowed(origin: str, headers: dict) -> bool:
+    """Mesmo host (direto ou pelo proxy) ou origem listada em AUTH_ALLOWED_ORIGINS.
+
+    O navegador não deixa outra página forjar o cabeçalho X-Forwarded-Host numa
+    requisição entre origens, então compará-lo não abre brecha de CSRF.
+    """
+    netloc = urlsplit(origin).netloc
+    if netloc and netloc in (headers.get("host", ""), headers.get("x-forwarded-host", "")):
+        return True
+    allowed = {o.strip().rstrip("/") for o in settings.AUTH_ALLOWED_ORIGINS.split(",") if o.strip()}
+    return origin.rstrip("/") in allowed
+
+
 class AuthMiddleware:
     def __init__(self, app):
         self.app = app
@@ -91,7 +104,7 @@ class AuthMiddleware:
         # CSRF: requisição que altera dados vinda de outra origem
         if method not in SAFE_METHODS:
             origin = headers.get("origin")
-            if origin and origin != "null" and urlsplit(origin).netloc != headers.get("host", ""):
+            if origin and origin != "null" and not _origin_allowed(origin, headers):
                 return await self._send_json(send, 403, {"detail": "Origem da requisição não permitida.",
                                                          "code": "bad_origin"})
 

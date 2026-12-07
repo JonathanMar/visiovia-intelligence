@@ -2,6 +2,8 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 
+from infrastructure.detectors.ort_providers import create_session
+
 from core.settings import settings
 
 # ── Classes COCO relevantes para monitoramento de tráfego ─────────────────────
@@ -101,10 +103,7 @@ class COCODetector:
 
     def __init__(self):
         try:
-            self.session = ort.InferenceSession(
-                settings.COCO_MODEL_PATH,
-                providers=["CPUExecutionProvider"],
-            )
+            self.session = create_session(settings.COCO_MODEL_PATH)
             self.input_name = self.session.get_inputs()[0].name
         except Exception as e:
             import logging

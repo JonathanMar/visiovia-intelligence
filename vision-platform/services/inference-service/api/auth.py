@@ -41,7 +41,25 @@ def get_db():
         db.close()
 
 
+_PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "forwarded", "x-real-ip",
+                  "tailscale-funnel-request", "x-vercel-id", "cf-connecting-ip")
+
+
+def _via_proxy(request: Request) -> bool:
+    """Requisição que chegou por túnel/proxy (Tailscale Funnel, Vercel, Cloudflare...).
+
+    O túnel entrega a conexão a partir de 127.0.0.1; sem esta checagem, qualquer pessoa
+    na internet pareceria "local".
+    """
+    return any(h in request.headers for h in _PROXY_HEADERS)
+
+
 def _ip(request: Request) -> Optional[str]:
+    # Atrás da Vercel o IP do cliente vem neste cabeçalho; falsificá-lo só serviria para
+    # escapar do limite por IP, e o bloqueio por conta continua valendo.
+    vercel_ip = request.headers.get("x-vercel-forwarded-for")
+    if vercel_ip:
+        return vercel_ip.split(",")[0].strip()
     return request.client.host if request.client else None
 
 
@@ -116,7 +134,7 @@ def setup_first_admin(req: SetupRequest, request: Request, db: Session = Depends
     if svc.count_users(db) > 0:
         return JSONResponse(status_code=409, content={"detail": "O sistema já tem usuários. Faça login.",
                                                       "code": "already_setup"})
-    if _ip(request) not in ("127.0.0.1", "::1", "localhost", "testclient"):
+    if _via_proxy(request) or _ip(request) not in ("127.0.0.1", "::1", "localhost", "testclient"):
         return JSONResponse(status_code=403, content={
             "detail": "O primeiro administrador só pode ser criado na própria máquina do servidor "
                       "(ou com scripts/gerenciar_usuarios.py).", "code": "setup_remote"})
