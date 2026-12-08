@@ -16,9 +16,9 @@ Pelo terminal, para recuperar o acesso ou criar o administrador num servidor rem
 
 ```bash
 python scripts/gerenciar_usuarios.py listar
-python scripts/gerenciar_usuarios.py criar jonathan --papel admin --nome "Jonathan Marcon"
-python scripts/gerenciar_usuarios.py redefinir-senha jonathan     # senha provisória + troca obrigatória
-python scripts/gerenciar_usuarios.py desbloquear jonathan
+python scripts/gerenciar_usuarios.py criar <usuário> --papel admin --nome "<Nome completo>"
+python scripts/gerenciar_usuarios.py redefinir-senha <usuário>    # senha provisória + troca obrigatória
+python scripts/gerenciar_usuarios.py desbloquear <usuário>   # o bloqueio por endereço também some ao reiniciar o serviço
 ```
 
 O script usa o mesmo banco do `./start.sh` (`~/.local/share/visiovia-dev/visiovia.db`); outro banco se passa por
@@ -40,7 +40,11 @@ A regra é aplicada no servidor (`core/auth_middleware.py`), e não só esconden
 |---|---|
 | Senha | scrypt (RFC 7914, n=2¹⁴, r=8, p=1) com sal aleatório por senha, somente biblioteca padrão. Mínimo de 10 caracteres, sem conter o usuário (NIST SP 800-63B: comprimento acima de regras de complexidade) |
 | Sessão | token aleatório de 256 bits em cookie `HttpOnly`, `SameSite=Lax` e `Secure` quando a conexão é HTTPS. O banco guarda só o SHA-256 do token. Validade de 12 h e encerramento após 2 h sem uso (`AUTH_SESSION_HOURS`, `AUTH_IDLE_MINUTES`) |
-| Força bruta | a conta é bloqueada por 15 min após 5 erros seguidos (`AUTH_MAX_FAILED`, `AUTH_LOCK_MINUTES`), com limite de 20 falhas por IP a cada 10 min. A mensagem é a mesma para usuário inexistente e senha errada, e o tempo de resposta também |
+| Força bruta | após 5 erros seguidos (`AUTH_MAX_FAILED`) o par **usuário + endereço** fica bloqueado por 15 min (`AUTH_LOCK_MINUTES`): quem erra de fora não tranca o dono, que entra de outro endereço. Limite extra de 20 falhas por IP a cada 10 min, que também conta erros da senha atual na troca de senha. No máximo 4 verificações scrypt simultâneas. A resposta é idêntica (401, mesma mensagem e mesmo tempo) para usuário inexistente, senha errada e bloqueio, sem revelar quem existe |
+| IP do visitante | vale o IP da conexão. O IP em `X-Vercel-Forwarded-For`/`X-Real-IP` só é aceito com o segredo do proxy (`PROXY_SECRET` no cabeçalho `X-Proxy-Secret`); sem ele, quem chama o túnel direto não consegue forjar o IP |
+| Cabeçalhos | todas as respostas: CSP (com `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, HSTS sob HTTPS; API, painel e login com `Cache-Control: no-store`. Scripts do CDN com SRI |
+| Entrada | `camera_id`, classes corrigidas e observações recusam marcação HTML (422) e o painel escapa tudo o que vem do banco (XSS armazenado). A exportação da validação fica presa a `models_local/validation`. O lote por pasta aceita só o projeto, os datasets e `BATCH_ALLOWED_DIRS`. Vídeo enviado gravado em blocos, com teto `UPLOAD_VIDEO_MAX_MB`, e apagado ao fim |
+| Conexões longas | o stream do Ao Vivo revalida a sessão a cada 30 s (logout ou desativação encerram o vídeo) |
 | CSRF | `SameSite=Lax`, e requisições que alteram dados com `Origin` de outro host são recusadas |
 | Revogação | trocar a senha encerra as outras sessões. Redefinir a senha, mudar o papel ou desativar a conta encerram todas as sessões do usuário |
 | Último administrador | não pode ser rebaixado nem desativado |

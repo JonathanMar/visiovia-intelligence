@@ -85,14 +85,31 @@
   </main>
 
 <script>
+  // Atrás da Vercel o proxy às vezes não resolve o endereço do túnel (502 DNS_*).
+  // A requisição não chegou ao servidor, então repetir é seguro (inclusive POST).
+  async function _fetchViaProxy(rawFetch, args) {
+    let r;
+    for (let i = 0; i < 4; i++) {
+      r = await rawFetch(...args);
+      if (r.status !== 502 || !(r.headers.get('x-vercel-error') || '').startsWith('DNS_')) return r;
+      await new Promise(ok => setTimeout(ok, 250 * (i + 1)));
+    }
+    return r;
+  }
+  { const _raw = window.fetch.bind(window); window.fetch = (...args) => _fetchViaProxy(_raw, args); }
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   let minLen = 10;
 
   function nextUrl() {
-    const n = params.get('next') || '/';
-    return (n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/login')) ? n : '/';
+    // Só caminhos deste mesmo site: o navegador interpreta "/\\evil.com" e "/\t/evil.com" como outro domínio
+    try {
+      const u = new URL(params.get('next') || '/', location.origin);
+      if (u.origin !== location.origin || u.pathname.startsWith('/login')) return '/';
+      return u.pathname + u.search + u.hash;
+    } catch (e) { return '/'; }
   }
+
   function show(id) { ['f-login', 'f-setup', 'f-change'].forEach(f => $(f).hidden = (f !== id)); const el = $(id).querySelector('input'); if (el) el.focus(); }
   function msg(text, kind = 'err') { const m = $('msg'); m.textContent = text || ''; m.className = 'msg ' + kind; }
 

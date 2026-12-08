@@ -1,0 +1,7 @@
+# A Vercel só precisa do proxy em deploy/vercel (modelos, vídeos e o backend ficam no PC).
+/*
+!/deploy
+/deploy/*
+!/deploy/vercel
+/deploy/vercel/.env*
+/deploy/vercel/.vercel

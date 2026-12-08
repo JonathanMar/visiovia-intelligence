@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -107,36 +108,72 @@ def set_password(db: Session, user: UserModel, new_password: str, must_change: b
 
 # ── Login e sessões ──────────────────────────────────────────────────────────
 
-def authenticate(db: Session, username: str, password: str, ip: Optional[str] = None) -> UserModel:
-    """Confere usuário e senha, com bloqueio após AUTH_MAX_FAILED erros seguidos.
+# Bloqueio por (usuário, endereço): erros vindos de um endereço não trancam o dono da conta
+# que entra de outro. Em memória: reiniciar o serviço também desbloqueia.
+_lock_mutex = threading.Lock()
+_fail_counts: dict[tuple[str, str], int] = {}
+_locked: dict[tuple[str, str], datetime] = {}
 
-    A mensagem de erro é a mesma para usuário inexistente e senha errada.
+
+def _lock_key(uname: str, ip: Optional[str]) -> tuple[str, str]:
+    return (uname, ip or "?")
+
+
+def unlock_user(uname: str) -> None:
+    with _lock_mutex:
+        for store in (_fail_counts, _locked):
+            for k in [k for k in store if k[0] == uname]:
+                del store[k]
+
+
+def bad_credentials() -> AuthError:
+    # Mesma resposta para usuário inexistente, senha errada e bloqueio: não revela quem existe.
+    return AuthError("invalid_credentials", "Usuário ou senha incorretos. Após "
+                     f"{settings.AUTH_MAX_FAILED} erros seguidos, aguarde {settings.AUTH_LOCK_MINUTES:g} min.", 401)
+
+
+def authenticate(db: Session, username: str, password: str, ip: Optional[str] = None) -> UserModel:
+    """Confere usuário e senha, com bloqueio por (usuário, endereço) após AUTH_MAX_FAILED erros.
+
+    A resposta de erro é idêntica para usuário inexistente, senha errada e bloqueio.
     """
     uname = normalize_username(username)
     user = db.query(UserModel).filter(UserModel.username == uname).first()
     now = utcnow()
+    key = _lock_key(uname, ip)
     if user is None:
         verify_dummy(password or "")
         audit(db, uname or None, "login_failed", {"motivo": "usuario_inexistente"}, ip)
-        raise AuthError("invalid_credentials", "Usuário ou senha incorretos.", 401)
-    if user.locked_until and user.locked_until > now:
+        raise bad_credentials()
+    with _lock_mutex:
+        until = _locked.get(key)
+        if until and until <= now:
+            _locked.pop(key, None)
+            until = None
+    if until:
         verify_dummy(password or "")
-        mins = max(1, int((user.locked_until - now).total_seconds() // 60) + 1)
-        audit(db, uname, "login_blocked", {"bloqueado_ate": user.locked_until.isoformat()}, ip)
-        raise AuthError("locked", f"Conta bloqueada por excesso de tentativas. Tente em {mins} min.", 423)
+        audit(db, uname, "login_blocked", {"bloqueado_ate": until.isoformat()}, ip)
+        raise bad_credentials()
     if not verify_password(password or "", user.password_hash):
-        user.failed_attempts = (user.failed_attempts or 0) + 1
-        detail = {"tentativas": user.failed_attempts}
-        if user.failed_attempts >= settings.AUTH_MAX_FAILED:
-            user.locked_until = now + timedelta(minutes=settings.AUTH_LOCK_MINUTES)
-            user.failed_attempts = 0
+        with _lock_mutex:
+            fails = _fail_counts.get(key, 0) + 1
+            _fail_counts[key] = fails
+            if fails >= settings.AUTH_MAX_FAILED:
+                _locked[key] = now + timedelta(minutes=settings.AUTH_LOCK_MINUTES)
+                _fail_counts.pop(key, None)
+        user.failed_attempts = (user.failed_attempts or 0) + 1   # informativo (painel de usuários)
+        detail = {"tentativas": fails}
+        if key in _locked:
+            user.locked_until = _locked[key]   # mostrado no painel; o bloqueio vale só para este endereço
             detail["bloqueado_ate"] = user.locked_until.isoformat()
         audit(db, uname, "login_failed", detail, ip, commit=False)
         db.commit()
-        raise AuthError("invalid_credentials", "Usuário ou senha incorretos.", 401)
+        raise bad_credentials()
     if not user.is_active:
         audit(db, uname, "login_failed", {"motivo": "inativo"}, ip)
         raise AuthError("inactive", "Usuário desativado. Fale com um administrador.", 403)
+    with _lock_mutex:
+        _fail_counts.pop(key, None)
     user.failed_attempts = 0
     user.locked_until = None
     user.last_login_at = now

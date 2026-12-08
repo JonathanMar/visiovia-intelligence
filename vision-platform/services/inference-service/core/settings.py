@@ -67,7 +67,13 @@ class Settings(BaseSettings):
     # Origens extras aceitas em requisições que alteram dados (ex.: o domínio do frontend na
     # Vercel que faz proxy para este backend), separadas por vírgula
     AUTH_ALLOWED_ORIGINS: str = ""
+    # Segredo que um proxy confiável envia em X-Proxy-Secret para o backend aceitar o IP do
+    # visitante em X-Vercel-Forwarded-For/X-Real-IP (vazio: usa só o IP da conexão)
+    PROXY_SECRET: str = ""
     INFERENCE_DEVICE: str = "auto"
+    # Lote por pasta: só dentro do projeto, dos datasets ou destas pastas extras (vírgula)
+    BATCH_ALLOWED_DIRS: str = ""
+    UPLOAD_VIDEO_MAX_MB: int = 2048
     CUDA_DEVICE_ID: int = 0
     # Datasets rotulados (lotes de validação no dashboard)
     HELMET_DATASET_DIR: str = str(Path.home() / "Downloads" / "all_datasets_helmet_detect_merged")

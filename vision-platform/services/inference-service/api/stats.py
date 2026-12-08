@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 
 from fastapi import APIRouter, Depends, Query, Request, UploadFile, File, HTTPException
+from core.input_safety import clean_label, clean_text
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, text
@@ -357,9 +358,13 @@ def _export_validation_sample(detection, req: FeedbackRequest):
     # base em <repo>/models_local/validation (mesmo nível dos modelos)
     repo_root = getattr(settings, "_REPO_ROOT", None) or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     base = os.path.join(repo_root, "models_local", "validation")
-    cat = (req.corrected_category or detection.category or detection.label or "uncategorized").strip().replace(" ", "_")
+    from api.test_sets import slugify
+    cat = slugify(req.corrected_category or detection.category or detection.label or "") or "uncategorized"
     status = "correto" if req.is_correct else "incorreto"
     out_dir = os.path.join(base, cat, status)
+    base_real = os.path.realpath(base)
+    if os.path.commonpath([base_real, os.path.realpath(out_dir)]) != base_real:
+        raise ValueError("pasta de exportação fora da base")
     img_dir = os.path.join(out_dir, "images")
     lbl_dir = os.path.join(out_dir, "labels")
     os.makedirs(img_dir, exist_ok=True)
@@ -423,6 +428,9 @@ def submit_feedback(
     db: Session = Depends(get_db),
 ):
     """Registra validação humana. Se bbox corrigido for informado, exporta amostra para retreino."""
+    req.corrected_label = clean_label(req.corrected_label, "corrected_label")
+    req.corrected_category = clean_label(req.corrected_category, "corrected_category")
+    req.notes = clean_text(req.notes, "notes", 500)
     detection = db.query(DetectionModel).filter(DetectionModel.id == detection_id).first()
     if not detection:
         return JSONResponse(status_code=404, content={"detail": "Detecção não encontrada."})
@@ -463,7 +471,8 @@ def submit_feedback(
         "validated_by": detection.validated_by,
         "validated_at": detection.validated_at.isoformat() if detection.validated_at else None,
         "exported": export_info is not None,
-        "export_dir": (export_info or {}).get("dir"),
+        "export_dir": (os.path.relpath(export_info["dir"], settings._REPO_ROOT)
+                       if export_info and export_info.get("dir") else None),
     }
 
 

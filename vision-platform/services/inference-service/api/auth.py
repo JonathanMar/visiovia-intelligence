@@ -6,6 +6,7 @@ Ver core/auth_middleware.py para a política de acesso e docs/AUTENTICACAO.md.
 
 from __future__ import annotations
 
+import hmac
 import secrets
 import threading
 import time
@@ -55,12 +56,18 @@ def _via_proxy(request: Request) -> bool:
 
 
 def _ip(request: Request) -> Optional[str]:
-    # Atrás da Vercel o IP do cliente vem neste cabeçalho; falsificá-lo só serviria para
-    # escapar do limite por IP, e o bloqueio por conta continua valendo.
-    vercel_ip = request.headers.get("x-vercel-forwarded-for")
-    if vercel_ip:
-        return vercel_ip.split(",")[0].strip()
+    # O IP vindo em cabeçalho só é aceito com o segredo do proxy (PROXY_SECRET): quem chama
+    # o túnel direto poderia inventar qualquer valor. Sem segredo vale o IP da conexão,
+    # que o uvicorn já toma do X-Forwarded-For do túnel local.
+    secret = settings.PROXY_SECRET
+    if secret and hmac.compare_digest(request.headers.get("x-proxy-secret", ""), secret):
+        forwarded = request.headers.get("x-vercel-forwarded-for") or request.headers.get("x-real-ip")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
     return request.client.host if request.client else None
+
+
+_scrypt_slots = threading.BoundedSemaphore(4)
 
 
 def _ip_blocked(ip: Optional[str]) -> bool:
@@ -152,12 +159,17 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     if _ip_blocked(ip):
         return JSONResponse(status_code=429, content={
             "detail": "Muitas tentativas a partir deste endereço. Aguarde alguns minutos.", "code": "rate_limited"})
+    if not _scrypt_slots.acquire(timeout=10):   # scrypt usa ~16 MB e ~50 ms: limita o paralelismo
+        return JSONResponse(status_code=429, content={"detail": "Servidor ocupado. Tente de novo.",
+                                                      "code": "busy"})
     try:
         user = svc.authenticate(db, req.username, req.password, ip)
     except svc.AuthError as e:
         if e.code in ("invalid_credentials", "locked"):
             _ip_fail(ip)
         return _err(e)
+    finally:
+        _scrypt_slots.release()
     return _login_response(db, request, user)
 
 
@@ -193,7 +205,11 @@ def change_password(req: PasswordChangeRequest, request: Request, db: Session = 
         return JSONResponse(status_code=400, content={"detail": "Login desativado (AUTH_ENABLED=false)."})
     user = db.get(UserModel, u["id"])
     from core.security import verify_password
+    if _ip_blocked(_ip(request)):
+        return JSONResponse(status_code=429, content={
+            "detail": "Muitas tentativas a partir deste endereço. Aguarde alguns minutos.", "code": "rate_limited"})
     if not verify_password(req.current_password, user.password_hash):
+        _ip_fail(_ip(request))   # adivinhar a senha atual com uma sessão roubada também conta
         svc.audit(db, user.username, "password_change_failed", {}, _ip(request))
         return JSONResponse(status_code=400, content={"detail": "Senha atual incorreta.", "code": "wrong_password"})
     if req.new_password == req.current_password:
@@ -278,6 +294,7 @@ def update_user(user_id: str, req: UserUpdateRequest, request: Request, db: Sess
         user.full_name = req.full_name.strip() or None
         changes["nome"] = user.full_name
     if req.unlock:
+        svc.unlock_user(user.username)
         user.locked_until = None
         user.failed_attempts = 0
         changes["desbloqueado"] = True
