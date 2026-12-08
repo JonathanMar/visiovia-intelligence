@@ -1,0 +1,9 @@
+[Unit]
+Description=VisioVia — deploy contínuo (main do GitHub com esteira verde)
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/visiovia/visiovia.env
+ExecStart=%h/.local/bin/visiovia-deploy
+TimeoutStartSec=15min
