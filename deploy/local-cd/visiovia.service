@@ -1,0 +1,16 @@
+[Unit]
+Description=VisioVia — painel e API (porta 8000, exposto pela Vercel via Tailscale)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/visiovia-deploy/app
+EnvironmentFile=-%h/.config/visiovia/visiovia.env
+ExecStart=%h/.local/share/visiovia-deploy/app/start.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
