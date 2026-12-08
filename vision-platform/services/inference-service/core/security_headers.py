@@ -5,14 +5,19 @@ ASGI puro para não atrapalhar o stream SSE.
 
 from __future__ import annotations
 
+_MAP_TILES = "https://server.arcgisonline.com https://s3.amazonaws.com"
+
 CSP = "; ".join([
     "default-src 'self'",
     # O painel usa scripts e handlers inline (onclick); os scripts do CDN têm SRI
     "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    # MapLibre (mapa 3D do campus) roda o processamento de tiles num worker criado de blob:
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
-    "connect-src 'self'",
+    # Tiles do mapa do campus: satélite (Esri World Imagery) e relevo (AWS Terrain Tiles)
+    "img-src 'self' data: blob: " + _MAP_TILES,
+    "connect-src 'self' " + _MAP_TILES,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
