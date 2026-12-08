@@ -1,4 +1,4 @@
-"""Regras de animais: cachorro sem tutor por perto e animal deixado sozinho no veículo."""
+"""Regras de animal em vídeo: abandono ao sair do veículo e animal solto em veículo andando."""
 
 import os
 import sys
@@ -6,13 +6,14 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "services", "inference-service"))
 
 from domain.zone_rules import (  # noqa: E402
-    ANIMAL_IN_VEHICLE, ANIMAL_LOOSE, ZoneRuleEngine, ZoneRuleParams, still_image_rules,
+    ANIMAL_ABANDONED, ANIMAL_TRANSPORT, ZoneRuleEngine, ZoneRuleParams, still_image_rules,
 )
 from infrastructure.detectors.coco_detector import CATEGORY_MAP, COCO_CLASSES  # noqa: E402
 
-CARRO = [0.30, 0.40, 0.70, 0.80]
-CAO_NO_CARRO = [0.45, 0.50, 0.55, 0.62]
-CAO_NA_RUA = [0.10, 0.80, 0.16, 0.86]
+CARRO = [0.30, 0.40, 0.60, 0.70]           # carro parado no meio-fio
+NA_JANELA = [0.42, 0.45, 0.50, 0.55]       # animal visto pela janela
+NA_CALCADA = [0.64, 0.62, 0.70, 0.70]      # animal na calçada, ao lado do carro
+MOTORISTA = [0.60, 0.40, 0.66, 0.70]
 
 
 def d(label, bbox, tid=None):
@@ -22,12 +23,26 @@ def d(label, bbox, tid=None):
     return x
 
 
-def rodar(frames, params=None, segundos=1.0):
-    eng = ZoneRuleEngine(params=params or ZoneRuleParams(animal_alone_s=10, animal_vehicle_s=20))
-    eventos = []
+def carro(dx=0.0):
+    return d("car", [CARRO[0] + dx, CARRO[1], CARRO[2] + dx, CARRO[3]], 5)
+
+
+def rodar(frames, params=None):
+    eng = ZoneRuleEngine(params=params or ZoneRuleParams())
+    ev = []
     for i, dets in enumerate(frames):
-        eventos += eng.update(dets, i, i * segundos)
-    return eventos
+        ev += eng.update(dets, i, i * 0.5)          # 2 quadros por segundo
+    return [e.category for e in ev]
+
+
+def chegada():
+    """Carro chega e para."""
+    return [[carro(-0.3 + 0.1 * i)] for i in range(3)] + [[carro()]] * 4
+
+
+def saida(extra):
+    """Carro vai embora (andando para a direita até sair da imagem) e depois só sobra `extra`."""
+    return [[carro(0.12 * i)] + extra for i in range(1, 6)] + [list(extra)] * 50
 
 
 def test_coco_inclui_cachorro_e_gato():
@@ -35,83 +50,113 @@ def test_coco_inclui_cachorro_e_gato():
     assert CATEGORY_MAP["dog"] == CATEGORY_MAP["cat"] == "animal"
 
 
-def test_cachorro_sozinho_por_tempo_gera_alerta_uma_vez():
-    ev = rodar([[d("dog", CAO_NA_RUA, 1)]] * 15)
-    assert [e.category for e in ev] == [ANIMAL_LOOSE]
+def test_desce_o_animal_e_o_carro_vai_embora_gera_abandono():
+    cao = d("dog", NA_CALCADA, 1)
+    frames = (chegada() + [[carro(), d("dog", NA_JANELA, 1)]] * 3      # cachorro dentro
+              + [[carro(), cao, d("person", MOTORISTA, 2)]] * 4           # motorista desce com ele
+              + [[carro(), cao]] * 3                                       # motorista volta ao carro
+              + saida([cao]))
+    assert rodar(frames) == [ANIMAL_ABANDONED]
 
 
-def test_cachorro_com_pessoa_por_perto_nao_gera():
-    pessoa = d("person", [0.12, 0.60, 0.18, 0.86], 2)
-    assert rodar([[d("dog", CAO_NA_RUA, 1), pessoa]] * 15) == []
+def test_gato_que_surge_colado_no_carro_tambem_conta():
+    gato, motorista = d("cat", NA_CALCADA, 1), d("person", MOTORISTA, 2)
+    frames = chegada() + [[carro(), motorista]] * 3 + [[carro(), motorista, gato]] * 2 + [[carro(), gato]] * 3 \
+        + saida([gato])
+    assert rodar(frames) == [ANIMAL_ABANDONED]
 
 
-def test_pessoa_que_aparece_zera_o_tempo():
-    pessoa = d("person", [0.12, 0.60, 0.18, 0.86], 2)
-    so = [d("dog", CAO_NA_RUA, 1)]
-    frames = [so] * 8 + [so + [pessoa]] + [so] * 8         # nunca 10 s seguidos sem ninguém
+def test_tutor_que_fica_com_o_animal_nao_gera():
+    cao, dono = d("dog", NA_CALCADA, 1), d("person", MOTORISTA, 2)
+    frames = chegada() + [[carro(), d("dog", NA_JANELA, 1)]] * 3 + [[carro(), cao, dono]] * 3 + saida([cao, dono])
     assert rodar(frames) == []
 
 
-def test_gato_solto_nao_e_abandono():
-    assert rodar([[d("cat", CAO_NA_RUA, 1)]] * 15) == []
+def test_animal_que_volta_para_o_carro_nao_gera():
+    frames = (chegada() + [[carro(), d("dog", NA_CALCADA, 1)]] * 4 + [[carro(), d("dog", NA_JANELA, 1)]] * 3
+              + [[carro(0.12 * i), d("dog", [NA_JANELA[0] + 0.12 * i, NA_JANELA[1], NA_JANELA[2] + 0.12 * i,
+                                              NA_JANELA[3]], 1)] for i in range(1, 6)])
+    assert ANIMAL_ABANDONED not in rodar(frames)
 
 
-def test_animal_sozinho_no_carro_parado():
-    ev = rodar([[d("car", CARRO, 5), d("dog", CAO_NO_CARRO, 1)]] * 25)
-    assert [e.category for e in ev] == [ANIMAL_IN_VEHICLE] and ev[0].detail["veiculo"] == "car"
+def test_cachorro_de_rua_que_passa_por_carro_estacionado_nao_gera():
+    passando = [[carro(), d("dog", [0.95 - 0.04 * i, 0.62, 1.0 - 0.04 * i, 0.70], 1)] for i in range(8)]
+    frames = chegada() + passando + saida([d("dog", NA_CALCADA, 1)])
+    assert rodar(frames) == []
 
 
-def test_animal_no_carro_com_pessoa_ou_andando_nao_gera():
-    motorista = d("person", [0.35, 0.45, 0.45, 0.75], 3)
-    assert rodar([[d("car", CARRO, 5), d("dog", CAO_NO_CARRO, 1), motorista]] * 25) == []
-    andando = [[d("car", [0.30 + 0.03 * i, 0.40, 0.70 + 0.03 * i, 0.80], 5),
-                d("dog", [0.45 + 0.03 * i, 0.50, 0.55 + 0.03 * i, 0.62], 1)] for i in range(10)] * 3
-    assert rodar(andando) == []
+def test_carro_estacionado_ha_muito_tempo_nao_e_descida_recente():
+    cao = d("dog", NA_CALCADA, 1)
+    frames = chegada() + [[carro(), d("dog", NA_JANELA, 1)]] * 3 + [[carro(), cao]] * 20 + saida([cao])
+    assert rodar(frames, ZoneRuleParams(animal_origin_s=5)) == []
+    # carro já estacionado desde o início do vídeo (não chegou): cachorro dormindo que some e volta
+    estacionado = [[carro()]] * 6 + [[carro(), d("dog", NA_CALCADA, 7)]] * 4 + saida([d("dog", NA_CALCADA, 7)])
+    assert rodar(estacionado) == []
 
 
-def test_camera_mexendo_zera_os_tempos():
-    eng = ZoneRuleEngine(params=ZoneRuleParams(animal_alone_s=10))
-    for i in range(8):
-        eng.update([d("dog", CAO_NA_RUA, 1)], i, float(i))
-    eng.update([d("dog", CAO_NA_RUA, 1)], 8, 8.0, camera_stable=False)
-    assert all(not eng.update([d("dog", CAO_NA_RUA, 1)], i, float(i)) for i in range(9, 15))
+def test_cachorro_que_sai_de_tras_da_van_sem_ninguem_descer_nao_gera():
+    frames = chegada() + [[carro()]] * 4 + [[carro(), d("dog", NA_CALCADA, 1)]] * 3 + saida([d("dog", NA_CALCADA, 1)])
+    assert rodar(frames) == []
 
 
-def test_foto_animal_no_carro_e_cachorro_sozinho():
-    out = still_image_rules([d("car", CARRO), d("dog", CAO_NO_CARRO)])
-    assert [o["category"] for o in out] == [ANIMAL_IN_VEHICLE]
-    out = still_image_rules([d("dog", CAO_NA_RUA)])
-    assert [o["category"] for o in out] == [ANIMAL_LOOSE]
-    assert still_image_rules([d("dog", CAO_NA_RUA), d("person", [0.12, 0.60, 0.18, 0.86])]) == []
-    assert still_image_rules([d("car", CARRO), d("dog", CAO_NO_CARRO), d("person", [0.35, 0.45, 0.45, 0.75])]) == []
+def test_troca_de_id_do_carro_parado_nao_e_ir_embora():
+    cao = d("dog", NA_CALCADA, 1)
+    outro_id = d("car", CARRO, 9)                      # mesmo carro, id novo depois de ficar encoberto
+    frames = chegada() + [[carro(), d("dog", NA_JANELA, 1)]] * 3 + [[carro(), cao]] * 2 + [[outro_id, cao]] * 60
+    assert rodar(frames) == []
 
 
-def test_cachorro_deitado_ao_lado_do_carro_nao_esta_no_carro():
-    carro = [0.30, 0.40, 0.60, 0.70]
-    no_chao = [0.40, 0.55, 0.50, 0.70]                  # base colada na base do carro (rodas/chão)
-    assert [o["category"] for o in still_image_rules([d("car", carro), d("dog", no_chao)])] == [ANIMAL_LOOSE]
-    ev = rodar([[d("car", carro, 5), d("dog", no_chao, 1)]] * 25)
-    assert ANIMAL_IN_VEHICLE not in [e.category for e in ev]
+def test_pessoa_que_fica_no_ponto_da_descida_nao_gera():
+    cao, dono = d("dog", NA_CALCADA, 1), d("person", [0.50, 0.40, 0.56, 0.70], 2)
+    frames = chegada() + [[carro(), d("dog", NA_JANELA, 1)]] * 3 + [[carro(), cao, dono]] * 3 \
+        + [[carro(0.12 * i), cao, dono] for i in range(1, 6)] + [[cao]] * 50
+    assert rodar(frames) == []
 
 
-def test_falha_de_deteccao_num_quadro_nao_zera_o_tempo():
+def test_pedestre_que_passa_rapido_nao_cancela_o_abandono():
+    cao = d("dog", NA_CALCADA, 1)
+    frames = chegada() + [[carro(), d("dog", NA_JANELA, 1)]] * 3 + [[carro(), cao]] * 2 + saida([cao])
+    frames[25] = frames[25] + [d("person", [0.62, 0.45, 0.68, 0.70], 3)]   # 0,5 s perto
+    assert rodar(frames) == [ANIMAL_ABANDONED]
+
+
+def test_animal_na_janela_de_carro_andando_gera_transporte():
+    frames = [[carro(-0.3 + 0.05 * i), d("dog", [NA_JANELA[0] - 0.3 + 0.05 * i, NA_JANELA[1],
+                                               NA_JANELA[2] - 0.3 + 0.05 * i, NA_JANELA[3]], 1)] for i in range(10)]
+    assert rodar(frames) == [ANIMAL_TRANSPORT]
+
+
+def test_cachorro_parado_atras_de_carro_que_passa_nao_e_transporte():
+    frames = [[carro(-0.3 + 0.05 * i), d("dog", NA_JANELA, 1)] for i in range(12)]
+    assert rodar(frames) == []
+
+
+def test_cachorro_no_colo_do_piloto_da_moto():
     frames = []
-    for i in range(25):
-        f = [d("car", CARRO, 5)]
-        if i % 5 != 4:                                   # cachorro some 1 quadro a cada 5
-            f.append(d("dog", CAO_NO_CARRO, 1))
-        if i % 7 == 6:
-            f = [x for x in f if x["label"] != "car"]    # e o carro, de vez em quando
-        frames.append(f)
-    assert [e.category for e in rodar(frames)] == [ANIMAL_IN_VEHICLE]
+    for i in range(10):
+        dx = 0.05 * i
+        frames.append([d("motorcycle", [0.10 + dx, 0.55, 0.22 + dx, 0.80], 4),
+                       d("person", [0.12 + dx, 0.30, 0.20 + dx, 0.70], 6),
+                       d("dog", [0.13 + dx, 0.42, 0.19 + dx, 0.52], 1)])
+    assert rodar(frames) == [ANIMAL_TRANSPORT]
 
 
-def test_tempos_esquecidos_depois_da_tolerancia():
-    eng = ZoneRuleEngine(params=ZoneRuleParams(animal_alone_s=10, animal_grace_s=3))
-    for i in range(5):
-        eng.update([d("dog", CAO_NA_RUA, 1)], i, float(i))
-    eng.update([], 20, 20.0)
-    assert eng._alone_since == {} and eng._seen_at == {}
+def test_animal_em_carro_parado_ou_andando_ao_lado_nao_e_transporte():
+    assert rodar([[carro(), d("dog", NA_JANELA, 1)]] * 12) == []
+    ao_lado = [[carro(-0.3 + 0.05 * i), d("dog", [0.62 - 0.3 + 0.05 * i, 0.62, 0.68 - 0.3 + 0.05 * i, 0.70], 1)]
+               for i in range(10)]
+    assert ANIMAL_TRANSPORT not in rodar(ao_lado)
+
+
+def test_camera_mexendo_zera_e_foto_nao_tem_regra_de_animal():
+    eng = ZoneRuleEngine()
+    cao = d("dog", NA_CALCADA, 1)
+    for i, f in enumerate(chegada() + [[carro(), cao]] * 4):
+        eng.update(f, i, i * 0.5)
+    eng.update([carro(), cao], 50, 25.0, camera_stable=False)
+    assert eng._origin == {}
+    assert still_image_rules([d("car", CARRO), d("dog", NA_JANELA)]) == []
+    assert still_image_rules([d("dog", NA_CALCADA)]) == []
 
 
 def test_rastreador_nao_troca_id_entre_cachorro_e_carro():
