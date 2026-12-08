@@ -64,6 +64,13 @@
     .auth-dlg { border: 1px solid var(--border); border-radius: 8px; padding: 1.1rem 1.25rem; width: min(420px, calc(100vw - 32px));
                 color: var(--text); background: var(--surface); }
     .auth-dlg.wide { width: min(900px, calc(100vw - 32px)); }
+    .auth-dlg { margin: auto; }   /* o reset global (* { margin:0 }) tirava a centralização nativa do <dialog> */
+    .pw-reqs { list-style: none; margin: .6rem 0 0; padding: 0; font-size: .75rem; color: var(--muted); }
+    .pw-reqs li { display: flex; align-items: center; gap: .4rem; margin: .15rem 0; }
+    .pw-reqs li::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #cfd8e3; flex: none; }
+    .pw-reqs li.ok { color: #2e7d5b; }
+    .pw-reqs li.ok::before { background: #2e7d5b; border-color: #2e7d5b; box-shadow: inset 0 0 0 2px #fff; }
+    .pw-reqs li.bad { color: #b54a4a; }
     .auth-dlg::backdrop { background: rgba(20, 30, 45, .45); }
     .auth-dlg h3 { margin: 0 0 .6rem; font-size: 1rem; }
     .auth-dlg h4 { margin: 1rem 0 .4rem; font-size: .85rem; }
@@ -544,9 +551,10 @@
   <form method="dialog" onsubmit="submitPasswordChange(event)">
     <h3>Alterar senha</h3>
     <label>Senha atual <input type="password" id="pw-cur" autocomplete="current-password" required></label>
-    <label>Nova senha <input type="password" id="pw-new" autocomplete="new-password" required></label>
+    <label>Nova senha <input type="password" id="pw-new" autocomplete="new-password" aria-describedby="pw-reqs" required></label>
     <label>Repita a nova senha <input type="password" id="pw-new2" autocomplete="new-password" required></label>
-    <p class="dlg-hint">Mínimo de 10 caracteres, sem conter o nome de usuário. As outras sessões abertas serão encerradas.</p>
+    <ul class="pw-reqs" id="pw-reqs" aria-live="polite"></ul>
+    <p class="dlg-hint">As outras sessões abertas serão encerradas.</p>
     <p class="dlg-msg" id="pw-msg"></p>
     <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
   </form>
@@ -1458,12 +1466,37 @@
   function openPasswordDialog() {
     document.getElementById('user-menu').hidden = true;
     ['pw-cur', 'pw-new', 'pw-new2'].forEach(id => document.getElementById(id).value = '');
-    dlgMsg('pw-msg', ''); document.getElementById('dlg-password').showModal();
+    dlgMsg('pw-msg', ''); updPwReqs(); document.getElementById('dlg-password').showModal();
   }
+  // mesma regra do servidor (core/security.py): 8+ caracteres, maiúscula, minúscula, número e símbolo
+  // mesma lista de core/security.py (_COMMON_BASES); test_painel_estatico.py garante
+  const COMMON_PW = new Set(["abc", "abcd", "abcdef", "acesso", "admin", "administrador", "asdf", "asdfgh", "atletico", "bemvindo", "brasil", "corinthians", "cruzeiro", "deus", "flamengo", "gremio", "ifsuldeminas", "iloveyou", "jesus", "mudar", "mudarsenha", "muzambinho", "palmeiras", "passw", "password", "qwerty", "qwertyuiop", "santos", "senha", "teamo", "test", "teste", "trocar", "usuario", "visiovia", "welcome"]);
+  const isCommonPw = p => COMMON_PW.has([...p.toLowerCase()].filter(ch => /\p{L}/u.test(ch)).join('')) || new Set(p).size < 4;
+  const PW_REQS = [
+    ['Pelo menos 8 caracteres', p => p.length >= 8],
+    ['Uma letra maiúscula', p => /\p{Lu}/u.test(p)],
+    ['Uma letra minúscula', p => /\p{Ll}/u.test(p)],
+    ['Um número', p => /\d/.test(p)],
+    ['Um símbolo (ex.: ! @ # $ %)', p => /[^\p{L}\p{N}\s]/u.test(p)],
+    ['Não contém o nome de usuário', (p, c, u) => !!p && !(u && p.toLowerCase().includes(u.toLowerCase())), 'p'],
+    ['Não é uma senha comum (ex.: Senha@123)', p => !!p && !isCommonPw(p), 'p'],
+    ['As duas senhas são iguais', (p, c) => !!c && p === c, 'c'],
+  ];
+  function updPwReqs() {
+    const p = document.getElementById('pw-new').value, c = document.getElementById('pw-new2').value;
+    const u = (currentUser && currentUser.username) || '';
+    document.getElementById('pw-reqs').innerHTML = PW_REQS.map(([t, test, warn]) => {
+      const ok = test(p, c, u), trig = warn === 'c' ? c : warn === 'p' ? p : '';
+      return `<li class="${ok ? 'ok' : (trig ? 'bad' : '')}">${t}</li>`;
+    }).join('');
+    return PW_REQS.every(([, test]) => test(p, c, u));
+  }
+  ['pw-new', 'pw-new2'].forEach(id => document.getElementById(id).addEventListener('input', updPwReqs));
   async function submitPasswordChange(ev) {
     ev.preventDefault();
     const cur = document.getElementById('pw-cur').value, nw = document.getElementById('pw-new').value;
     if (nw !== document.getElementById('pw-new2').value) { dlgMsg('pw-msg', 'As senhas não conferem.'); return; }
+    if (!updPwReqs()) { dlgMsg('pw-msg', 'A nova senha ainda não atende a todos os requisitos.'); return; }
     const r = await fetch('/api/auth/password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                                    body: JSON.stringify({ current_password: cur, new_password: nw }) });
     const d = await r.json().catch(() => ({}));

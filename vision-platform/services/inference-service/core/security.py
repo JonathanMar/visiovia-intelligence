@@ -22,7 +22,7 @@ SCRYPT_R = 8
 SCRYPT_P = 1
 SCRYPT_DKLEN = 32
 
-PASSWORD_MIN_LEN = 10
+PASSWORD_MIN_LEN = 8
 ROLES = ("admin", "operador", "leitor")
 ROLE_LABELS = {"admin": "administrador", "operador": "operador", "leitor": "leitor"}
 
@@ -60,17 +60,40 @@ def verify_dummy(password: str) -> None:
     verify_password(password, _DUMMY_HASH)
 
 
+# Palavras-base das senhas mais usadas: "Senha@123" e "Password1!" cumprem a composição mas
+# estão no topo das listas de vazamentos (NIST SP 800-63B pede bloquear senhas comuns).
+_COMMON_BASES = {   # mesma lista em static/login.html e static/index.html (teste garante)
+    "senha", "password", "passw", "admin", "administrador", "qwerty", "qwertyuiop", "asdf", "asdfgh",
+    "abc", "abcd", "abcdef", "brasil", "mudar", "mudarsenha", "trocar", "acesso", "usuario", "teste",
+    "test", "welcome", "bemvindo", "iloveyou", "teamo", "visiovia", "muzambinho", "ifsuldeminas",
+    "flamengo", "corinthians", "palmeiras", "gremio", "cruzeiro", "atletico", "santos", "jesus", "deus",
+}
+
+
+def _common_base(password: str) -> bool:
+    letters = "".join(c for c in password.lower() if c.isalpha())
+    return letters in _COMMON_BASES or len(set(password)) < 4
+
+
 def password_problems(password: str, username: str = "") -> list[str]:
-    """Regras mínimas (NIST SP 800-63B: comprimento acima de complexidade)."""
+    """Política usual: 8+ caracteres com maiúscula, minúscula, número e símbolo."""
     problems = []
     if len(password) < PASSWORD_MIN_LEN:
         problems.append(f"use pelo menos {PASSWORD_MIN_LEN} caracteres")
     if len(password) > 128:
         problems.append("use no máximo 128 caracteres")
+    if not any(c.isupper() for c in password):
+        problems.append("inclua uma letra maiúscula")
+    if not any(c.islower() for c in password):
+        problems.append("inclua uma letra minúscula")
+    if not any(c.isdigit() for c in password):
+        problems.append("inclua um número")
+    if not any(not c.isalnum() and not c.isspace() for c in password):
+        problems.append("inclua um símbolo (ex.: ! @ # $ %)")
+    if _common_base(password):
+        problems.append("evite senhas comuns (como Senha@123 ou Password1!)")
     if username and username.lower() in password.lower():
         problems.append("não use o nome de usuário dentro da senha")
-    if len(set(password)) < 4:
-        problems.append("use caracteres variados")
     return problems
 
 
