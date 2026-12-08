@@ -77,7 +77,8 @@ def validate_new_password(password: str, username: str) -> None:
 
 
 def create_user(db: Session, username: str, password: str, role: str, full_name: Optional[str] = None,
-                must_change_password: bool = False) -> UserModel:
+                must_change_password: bool = False, temporary: bool = False) -> UserModel:
+    """temporary=True: senha provisória gerada pelo sistema (aleatória, curta, de uso único)."""
     username = normalize_username(username)
     if not USERNAME_RE.match(username):
         raise AuthError("invalid_username",
@@ -86,7 +87,8 @@ def create_user(db: Session, username: str, password: str, role: str, full_name:
         raise AuthError("invalid_role", f"Papel inválido. Use um de {list(ROLES)}.")
     if db.query(UserModel).filter(UserModel.username == username).first():
         raise AuthError("username_taken", "Já existe um usuário com esse nome.", 409)
-    validate_new_password(password, username)
+    if not temporary:
+        validate_new_password(password, username)
     u = UserModel(username=username, full_name=(full_name or "").strip() or None, role=role,
                   password_hash=hash_password(password), must_change_password=must_change_password,
                   password_changed_at=utcnow())
@@ -96,8 +98,10 @@ def create_user(db: Session, username: str, password: str, role: str, full_name:
     return u
 
 
-def set_password(db: Session, user: UserModel, new_password: str, must_change: bool = False) -> None:
-    validate_new_password(new_password, user.username)
+def set_password(db: Session, user: UserModel, new_password: str, must_change: bool = False,
+                 temporary: bool = False) -> None:
+    if not temporary:
+        validate_new_password(new_password, user.username)
     user.password_hash = hash_password(new_password)
     user.must_change_password = must_change
     user.password_changed_at = utcnow()
@@ -172,6 +176,11 @@ def authenticate(db: Session, username: str, password: str, ip: Optional[str] = 
     if not user.is_active:
         audit(db, uname, "login_failed", {"motivo": "inativo"}, ip)
         raise AuthError("inactive", "Usuário desativado. Fale com um administrador.", 403)
+    changed = user.password_changed_at
+    if (user.must_change_password and changed is not None
+            and now - changed > timedelta(hours=settings.AUTH_TEMP_PASSWORD_HOURS)):
+        audit(db, uname, "login_failed", {"motivo": "senha_provisoria_vencida"}, ip)
+        raise AuthError("temp_expired", "Senha provisória vencida. Peça uma nova a um administrador.", 401)
     with _lock_mutex:
         _fail_counts.pop(key, None)
     user.failed_attempts = 0

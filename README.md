@@ -28,6 +28,11 @@ Todos os eventos são **suspeitas para validação humana** (fila de validação
 não autuações. As regras de zona, linhas e lotação não usam modelo novo. A justificativa de cada escolha e as
 infrações descartadas estão em [docs/NOVAS_INFRACOES_TCC.md](docs/NOVAS_INFRACOES_TCC.md).
 
+O painel tem dois modos, escolhidos no cabeçalho e lembrados pelo navegador: **Operação** (padrão, para o uso
+diário: câmera ao vivo primeiro, indicadores, ocorrências para conferir e gráficos, sem jargão) e **Banca (validação)**,
+com tudo da avaliação do TCC (acurácia, P95, radar, médias nacionais, desempenho dos modelos, relatório científico,
+gabarito, lote de datasets e parâmetros do modelo cinemático). `?modo=banca` na URL abre direto no modo da banca.
+
 O painel exige **login** com papéis (administrador, operador, leitor), sessões seguras, bloqueio por tentativas e
 auditoria. Cada validação guarda o avaliador ([docs/AUTENTICACAO.md](docs/AUTENTICACAO.md)).
 

@@ -421,9 +421,86 @@
       text-align: center; padding: 1.25rem;
       border-top: 1px solid var(--border); color: var(--muted); font-size: .75rem;
     }
+
+    /* ─── TELEFONE E TABLET ─────────────────────────────────────────────
+       O layout foi feito para tela larga; aqui as grades viram uma coluna,
+       tabelas rolam na horizontal e o cabeçalho quebra em linhas. */
+    @media (max-width: 760px) {
+      html, body { overflow-x: hidden; }
+      header { position: static; flex-direction: column; align-items: stretch; padding: .6rem .75rem; gap: .5rem; }
+      .brand-title { font-size: .92rem; }
+      .brand-sub { display: none; }
+      .brand-mark { width: 32px; height: 32px; }
+      .h-right { justify-content: flex-start; gap: .4rem; }
+      .h-right > * { flex: 1 1 auto; }
+      #clock, .badge-live { display: none; }
+      #global-cam-filter { min-width: 0; flex-basis: 100%; }
+      .btn { padding: .5rem .7rem; white-space: normal; text-align: center; justify-content: center; }
+      main { padding: .6rem .5rem 1.25rem; gap: .75rem; }
+      .card-body { padding: .8rem; overflow-x: auto; }
+      .section-head { flex-direction: column; align-items: flex-start; }
+
+      /* grades: as definidas na folha de estilo e as inline (style="grid-template-columns:...") */
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .analytics-grid, .live-grid { grid-template-columns: minmax(0, 1fr) !important; }
+      [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+      .live-metrics, .stats-grid[style] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+      .stat-value { font-size: 1.35rem; }
+      [style*="min-width:200px"], [style*="min-width: 200px"], [style*="minmax(420px"],
+      [style*="minmax(320px"], [style*="minmax(300px"] { min-width: 0 !important; }
+
+      /* controles: quebram linha e não estouram a largura */
+      .controls-bar { flex-wrap: wrap; }
+      .line-sliders { flex-wrap: wrap; margin-left: 0 !important; width: 100%; }
+      .line-sliders input[type=range] { width: auto !important; flex: 1 1 35%; min-width: 0; }
+      .line-sliders .preset-lbl { flex: 0 0 100%; }
+      .controls-bar > * { min-width: 0; }
+      input, select, textarea { max-width: 100%; font-size: 16px; } /* 16px evita o zoom automático do iOS */
+      table { display: block; overflow-x: auto; white-space: nowrap; max-width: 100%; }
+      .chart-wrap { height: 200px; }
+      img, canvas, video { max-width: 100%; }
+
+      /* diálogos e janelas em tela cheia */
+      .auth-dlg, .auth-dlg.wide { width: 100vw; max-width: 100vw; max-height: 100dvh; margin: 0; border-radius: 0; }
+      #review-modal { padding: 0 !important; }
+      #review-modal > div { max-height: 100dvh !important; border-radius: 0 !important; }
+      .modal-box { width: 100vw !important; max-width: 100vw !important; border-radius: 0; }
+      .toast { min-width: 0; }
+      #toasts { left: .5rem; right: .5rem; bottom: .75rem; }
+      .user-menu { right: 0; left: auto; }
+    }
+    /* áreas de arrastar (zoom, caixa da validação): o dedo arrasta em vez de rolar a página */
+    #review-viewer, #review-canvas, #modal-img { touch-action: none; }
+    /* telas de toque: alvos maiores e sem atraso de toque duplo */
+    @media (pointer: coarse) {
+      .btn, button, select { min-height: 40px; }
+      button, .btn, a, input, select { touch-action: manipulation; }
+    }
+
+    /* ─── MODOS: Operação (usuário) × Banca (validação do TCC) ─────────── */
+    .mode-switch { display: inline-flex; border: 1px solid #c9d4e2; border-radius: 6px; overflow: hidden; background: #fff; }
+    .mode-switch button { border: 0; background: transparent; padding: .45rem .8rem; font: inherit; font-size: .78rem;
+                          font-weight: 600; color: #4f6278; cursor: pointer; }
+    .mode-switch button + button { border-left: 1px solid #c9d4e2; }
+    .mode-switch button.active { background: #1f4f8a; color: #fff; }
+    body.mode-op .banca-only, body.mode-banca .op-only { display: none !important; }
+    body.mode-op:not(.show-line-adjust) .preset-bar { display: none; }
+    /* Operação: o que se usa primeiro vem primeiro */
+    body.mode-op #live-card { order: 1; }
+    body.mode-op #stats-head { order: 2; }
+    body.mode-op #stats-grid { order: 3; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+    body.mode-op #records-card { order: 4; }
+    body.mode-op #analytics-grid { order: 5; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    body.mode-op #upload-card { order: 6; }
+    @media (max-width: 760px) {
+      .mode-switch { flex: 1 1 100%; }
+      .mode-switch button { flex: 1; padding: .55rem .4rem; }
+      body.mode-op #stats-grid, body.mode-op #analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      body.mode-op #analytics-grid { grid-template-columns: minmax(0, 1fr); }
+    }
   </style>
 </head>
-<body>
+<body class="mode-op">
 
 <div id="toasts"></div>
 
@@ -432,8 +509,9 @@
   <div class="brand">
     <div class="brand-mark">VV</div>
     <div class="brand-text">
-      <div class="brand-title">VisioVia — Painel de Monitoramento e Validação</div>
-      <div class="brand-sub">Trabalho de Conclusão de Curso · Ciência da Computação · IFSULDEMINAS Campus Muzambinho</div>
+      <div class="brand-title">VisioVia <span class="op-only">— Monitoramento do trânsito</span><span class="banca-only">— Painel de Monitoramento e Validação</span></div>
+      <div class="brand-sub op-only">Câmeras, infrações e revisão das ocorrências</div>
+      <div class="brand-sub banca-only">Trabalho de Conclusão de Curso · Ciência da Computação · IFSULDEMINAS Campus Muzambinho</div>
     </div>
   </div>
   <div class="h-right">
@@ -442,7 +520,10 @@
       <option value="">Todas as câmeras</option>
     </select>
     <div class="badge-live"><div class="live-dot"></div>Monitoramento ativo</div>
-    <button class="btn academic" id="btn-academic" onclick="toggleAcademic()">Modo de validação (banca)</button>
+    <div class="mode-switch" role="radiogroup" aria-label="Modo do painel">
+      <button type="button" role="radio" id="mode-op" onclick="setMode('op')" title="Painel do dia a dia: câmeras, infrações e revisão">Operação</button>
+      <button type="button" role="radio" id="mode-banca" onclick="setMode('banca')" title="Tudo da avaliação do TCC: métricas, relatório científico, gabarito e parâmetros">Banca (validação)</button>
+    </div>
     <button class="btn danger" id="btn-reset-db" onclick="resetDatabase()">Limpar registros</button>
     <div class="user-chip" id="user-chip" hidden>
       <button class="btn" id="user-btn" onclick="toggleUserMenu(event)" aria-haspopup="menu" aria-expanded="false">
@@ -502,14 +583,14 @@
 
 <main>
 
-  <div class="section-head">
+  <div class="section-head" id="stats-head">
     <div>
       <h2>Indicadores operacionais</h2>
       <p>Resumo consolidado das detecções, validações e métricas de tráfego registradas pelo sistema.</p>
     </div>
   </div>
   <!-- ── STAT CARDS ── -->
-  <div class="stats-grid">
+  <div class="stats-grid" id="stats-grid">
     <div class="card stat-card">
       <div class="stat-icon" style="background:rgba(79,110,247,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--primary)" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
@@ -526,7 +607,7 @@
       <div class="stat-value" id="s-vehicles">—</div>
       <div class="stat-sub">Volume total consolidado</div>
     </div>
-    <div class="card stat-card">
+    <div class="banca-only card stat-card">
       <div class="stat-icon" style="background:rgba(16,185,129,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--success)" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
       </div>
@@ -566,7 +647,7 @@
       <div class="stat-value c-success" id="s-avg-speed">—</div>
       <div class="stat-sub" id="s-avg-speed-sub">km/h</div>
     </div>
-    <div class="card stat-card">
+    <div class="banca-only card stat-card">
       <div class="stat-icon" style="background:rgba(79,110,247,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--primary)" stroke-width="2" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="9" cy="18" r="2"/><circle cx="15" cy="18" r="2"/><path d="M8 6h8M6 6l3 12M18 6l-3 12M9 18h6"/></svg>
       </div>
@@ -574,7 +655,7 @@
       <div class="stat-value c-primary" id="s-unique-vehicles">—</div>
       <div class="stat-sub">Rastreados por track_id</div>
     </div>
-    <div class="card stat-card">
+    <div class="banca-only card stat-card">
       <div class="stat-icon" style="background:rgba(245,158,11,.15)">
         <svg width="18" height="18" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M12 8v4M12 16h.01"/></svg>
       </div>
@@ -593,7 +674,7 @@
   </div>
 
   <!-- ── ANALYTICS + CHARTS ── -->
-  <div class="analytics-grid">
+  <div class="analytics-grid" id="analytics-grid">
     <!-- LOS -->
     <div class="card analytics-infer">
       <div class="card-title">Nível de Serviço (LOS)</div>
@@ -602,14 +683,14 @@
       <div style="margin-top:.75rem; font-size:.72rem; color:var(--muted);">Baseado em volume/min estimado</div>
     </div>
     <!-- CO2 -->
-    <div class="card analytics-infer">
+    <div class="banca-only card analytics-infer">
       <div class="card-title">Emissão CO₂ Estimada</div>
       <div class="stat-value c-success" id="a-co2">0 kg</div>
       <div class="stat-sub">~150 g/km por veículo leve</div>
       <div style="margin-top:.75rem; font-size:.72rem; color:var(--muted);">Dado: CETESB (referência)</div>
     </div>
     <!-- Radar Speed -->
-    <div class="card analytics-infer">
+    <div class="banca-only card analytics-infer">
       <div class="card-title">Radar virtual — velocidade estimada (proxy)</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem;">
         <div>
@@ -668,7 +749,7 @@
   </div>
 
   <!-- ── BENCHMARK NACIONAL & ENGENHARIA DE TRÁFEGO ── -->
-  <div class="card" style="padding: 1.5rem;">
+  <div class="card banca-only" style="padding: 1.5rem;">
     <div class="card-title">Comparativo com Médias Nacionais (SENATRAN / DNIT / CETESB)</div>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem;">
       <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
@@ -702,7 +783,7 @@
   </div>
 
   <!-- ── LIVE CAMERA ── -->
-  <div class="card">
+  <div class="card" id="live-card">
     <!-- Controls -->
     <div class="controls-bar">
       <svg width="16" height="16" fill="none" stroke="var(--danger)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
@@ -721,7 +802,8 @@
       <input type="number" id="inp-dist-meters" value="20" min="5" max="100" style="width:60px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
-    <!-- Presets -->
+    <!-- Presets (em Operação ficam recolhidos: mudam raramente) -->
+    <button type="button" class="btn op-only line-adjust-toggle" onclick="document.body.classList.toggle('show-line-adjust'); this.setAttribute('aria-expanded', document.body.classList.contains('show-line-adjust'))" aria-expanded="false" style="margin:.5rem 1.25rem 0">Ajustar linha de contagem ▾</button>
     <div class="preset-bar">
       <span class="preset-lbl">Linha de contagem:</span>
       <button class="btn-preset" onclick="setPreset(0.0,0.50,1.0,0.50)">— Horizontal Centro</button>
@@ -729,7 +811,7 @@
       <button class="btn-preset" onclick="setPreset(0.1,0.85,0.9,0.25)">⟋ Inclinada 1</button>
       <button class="btn-preset" onclick="setPreset(0.1,0.25,0.9,0.85)">⟋ Inclinada 2</button>
       <button class="btn-preset" onclick="setPreset(0.5,0.0,0.5,1.0)">| Vertical Centro</button>
-      <div style="display:flex;align-items:center;gap:.4rem;margin-left:auto">
+      <div class="line-sliders" style="display:flex;align-items:center;gap:.4rem;margin-left:auto">
         <span class="preset-lbl">A(X1,Y1):</span>
         <input type="range" id="sl-x1" min="0" max="100" value="0" style="width:55px;accent-color:var(--primary)" oninput="onSliderChange()">
         <input type="range" id="sl-y1" min="0" max="100" value="50" style="width:55px;accent-color:var(--primary)" oninput="onSliderChange()">
@@ -822,7 +904,7 @@
   </div>
 
   <!-- ── UPLOAD DE MÍDIA ── -->
-  <div class="card">
+  <div class="card" id="upload-card">
     <div class="controls-bar" style="justify-content:space-between;">
       <div style="display:flex;align-items:center;gap:.75rem;">
         <svg width="16" height="16" fill="none" stroke="var(--purple)" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -831,7 +913,7 @@
       <div style="display:flex;gap:.5rem;">
         <button class="btn academic" id="btn-upload-tab-image" onclick="switchUploadTab('image')">Imagem</button>
         <button class="btn academic" id="btn-upload-tab-video" onclick="switchUploadTab('video')">Vídeo</button>
-        <button class="btn academic" id="btn-upload-tab-batch" onclick="switchUploadTab('batch')">Lote (pasta / datasets)</button>
+        <button class="btn academic banca-only" id="btn-upload-tab-batch" onclick="switchUploadTab('batch')">Lote (pasta / datasets)</button>
       </div>
     </div>
     
@@ -864,7 +946,7 @@
             <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-save-frames" checked> Salvar no banco</label>
             <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-full-pipeline" checked> Pipeline completo (capacete + cinto)</label>
           </div>
-          <div style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
+          <div class="banca-only" style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
             <label style="font-size:.75rem;color:var(--muted);">Pasta para salvar:</label>
             <input type="text" id="image-save-dir" placeholder="/home/user/Imagens/VisioVia" value="" style="flex:1;min-width:200px;padding:.5rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.8rem;">
             <button class="btn academic" onclick="pickSaveDir('image')" style="padding:.5rem .75rem;font-size:.75rem;">Escolher pasta</button>
@@ -989,7 +1071,7 @@
   </div>
 
   <!-- ── DESEMPENHO DOS MODELOS (TCC) ── -->
-  <div class="card" style="padding:1.25rem 1.5rem;" id="model-metrics-card">
+  <div class="card banca-only" style="padding:1.25rem 1.5rem;" id="model-metrics-card">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
       <div>
         <div class="card-title" style="margin:0;">Desempenho dos modelos (resultados do TCC)</div>
@@ -1018,7 +1100,7 @@
 
 
   <!-- ── RELATÓRIO CIENTÍFICO / VALIDAÇÃO (TCC) ── -->
-  <div class="card" style="padding:1.25rem 1.5rem;" id="sci-report-card">
+  <div class="card banca-only" style="padding:1.25rem 1.5rem;" id="sci-report-card">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
       <div>
         <div class="card-title" style="margin:0;">Relatório científico / validação (TCC)</div>
@@ -1095,11 +1177,11 @@
   </div>
 
   <!-- ── DETECTIONS TABLE ── -->
-  <div class="card">
+  <div class="card" id="records-card">
     <div class="table-header">
       <div>
         <div style="font-weight:700;font-size:.92rem;color:#24364a;">Registros de detecções e validação</div>
-        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.2rem;">Conferência manual para apuração de acurácia (TCC).</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.2rem;"><span class="banca-only">Conferência manual para apuração de acurácia (TCC).</span><span class="op-only">Confira cada ocorrência: marque se o sistema acertou ou errou.</span></div>
       </div>
       <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;">
         <div class="pills">
@@ -1133,7 +1215,7 @@
             <th>Confiança</th>
             <th>Câmera</th>
             <th>Snapshot</th>
-            <th>Validação (TCC)</th>
+            <th><span class="banca-only">Validação (TCC)</span><span class="op-only">Conferência</span></th>
           </tr>
         </thead>
         <tbody id="table-body">
@@ -1423,7 +1505,14 @@
     }
   }
   function showTempPassword(username, pass) {
-    dlgMsg('users-msg', `Senha provisória de <strong>${escA(username)}</strong>: <span class="temp-pass">${escA(pass)}</span> — copie agora; ela não será mostrada de novo.`, 'ok');
+    const text = `Acesso ao VisioVia: ${location.origin}\nUsuário: ${username}\nSenha provisória: ${pass}\n(válida por 72 h; no primeiro acesso você escolhe a sua senha)`;
+    dlgMsg('users-msg', `Senha provisória de <strong>${escA(username)}</strong>: <span class="temp-pass">${escA(pass)}</span>
+      <button type="button" class="btn" id="btn-copy-temp" style="margin-left:.4rem;padding:.2rem .55rem">Copiar mensagem de acesso</button>
+      <div style="margin-top:.35rem;font-size:.75rem">Vale por 72 h e só uma vez: no primeiro acesso a pessoa escolhe a própria senha. Copie agora; ela não será mostrada de novo.</div>`, 'ok');
+    document.getElementById('btn-copy-temp').onclick = async (ev) => {
+      try { await navigator.clipboard.writeText(text); ev.target.textContent = 'Copiado ✓'; }
+      catch (e) { ev.target.textContent = 'Selecione e copie manualmente'; }
+    };
   }
   async function updateUser(id, patch, selectEl) {
     if (patch.is_active === false && !confirm('Desativar este usuário? As sessões dele serão encerradas.')) { return; }
@@ -1501,11 +1590,27 @@
 
   /* ── Academic Mode ─────────────────────────────────────── */
   let academicMode = false;
-  function toggleAcademic() {
-    academicMode = !academicMode;
-    document.getElementById('btn-academic').classList.toggle('active', academicMode);
+  // Dois modos: "Operação" (padrão, voltado a quem usa no dia a dia) e "Banca (validação)",
+  // com todas as métricas e ferramentas da avaliação do TCC. A escolha fica salva no navegador.
+  function setMode(mode) {
+    mode = mode === 'banca' ? 'banca' : 'op';
+    academicMode = mode === 'banca';
+    document.body.classList.toggle('mode-op', !academicMode);
+    document.body.classList.toggle('mode-banca', academicMode);
     document.getElementById('academic-panel').classList.toggle('active', academicMode);
+    for (const m of ['op', 'banca']) {
+      const b = document.getElementById('mode-' + m);
+      b.classList.toggle('active', m === mode); b.setAttribute('aria-checked', String(m === mode));
+    }
+    const batchTab = document.getElementById('upload-tab-batch');
+    if (!academicMode && batchTab && batchTab.style.display === 'block') switchUploadTab('image');
+    try { localStorage.setItem('visiovia.mode', mode); } catch (e) {}
+    // gráficos recalculam a largura depois que cartões aparecem/somem
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
   }
+  function toggleAcademic() { setMode(academicMode ? 'op' : 'banca'); }
+  { let saved = 'op'; try { saved = localStorage.getItem('visiovia.mode') || 'op'; } catch (e) {}
+    const q = new URLSearchParams(location.search).get('modo'); setMode(q || saved); }   // ?modo=banca abre direto na banca
 
   /* ── Charts ─────────────────────────────────────────────── */
   Chart.defaults.color = '#5f6f82';
@@ -2140,12 +2245,12 @@
   (function bindViewer() {
     const v = document.getElementById('review-viewer'), st = document.getElementById('rvw-stage');
     v.addEventListener('wheel', e => { e.preventDefault(); viewerZoom(e.deltaY < 0 ? 1.2 : 1/1.2, e.clientX, e.clientY); }, {passive: false});
-    v.addEventListener('mousedown', e => {
+    v.addEventListener('pointerdown', e => {
       if (e.target.closest('button')) return;
       viewer.drag = {x: e.clientX - viewer.tx, y: e.clientY - viewer.ty}; st.style.cursor = 'grabbing'; e.preventDefault();
     });
-    window.addEventListener('mousemove', e => { if (!viewer.drag) return; viewer.tx = e.clientX - viewer.drag.x; viewer.ty = e.clientY - viewer.drag.y; viewerApply(); });
-    window.addEventListener('mouseup', () => { if (viewer.drag) { viewer.drag = null; st.style.cursor = 'grab'; } });
+    window.addEventListener('pointermove', e => { if (!viewer.drag) return; viewer.tx = e.clientX - viewer.drag.x; viewer.ty = e.clientY - viewer.drag.y; viewerApply(); });
+    window.addEventListener('pointerup', () => { if (viewer.drag) { viewer.drag = null; st.style.cursor = 'grab'; } });
     v.addEventListener('dblclick', e => {
       if (e.target.closest('button')) return;
       const img = document.getElementById('rvw-img');
@@ -2245,9 +2350,9 @@
   function reviewPos(e){ const r=document.getElementById('review-canvas').getBoundingClientRect(); return {x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)), y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}; }
   (function bindReviewCanvas(){
     const c=document.getElementById('review-canvas');
-    c.addEventListener('mousedown', e=>{ reviewDrawing=true; const p=reviewPos(e); reviewDrag={x1:p.x,y1:p.y,x2:p.x,y2:p.y}; reviewBox={...reviewDrag}; drawReview(); e.preventDefault(); });
-    window.addEventListener('mousemove', e=>{ if(!reviewDrawing||!reviewDrag) return; const p=reviewPos(e); reviewDrag.x2=p.x; reviewDrag.y2=p.y; reviewBox={x1:Math.min(reviewDrag.x1,reviewDrag.x2), y1:Math.min(reviewDrag.y1,reviewDrag.y2), x2:Math.max(reviewDrag.x1,reviewDrag.x2), y2:Math.max(reviewDrag.y1,reviewDrag.y2)}; drawReview(); });
-    window.addEventListener('mouseup', ()=>{ if(!reviewDrawing) return; reviewDrawing=false; drawReview(); });
+    c.addEventListener('pointerdown', e=>{ reviewDrawing=true; const p=reviewPos(e); reviewDrag={x1:p.x,y1:p.y,x2:p.x,y2:p.y}; reviewBox={...reviewDrag}; drawReview(); e.preventDefault(); });
+    window.addEventListener('pointermove', e=>{ if(!reviewDrawing||!reviewDrag) return; const p=reviewPos(e); reviewDrag.x2=p.x; reviewDrag.y2=p.y; reviewBox={x1:Math.min(reviewDrag.x1,reviewDrag.x2), y1:Math.min(reviewDrag.y1,reviewDrag.y2), x2:Math.max(reviewDrag.x1,reviewDrag.x2), y2:Math.max(reviewDrag.y1,reviewDrag.y2)}; drawReview(); });
+    window.addEventListener('pointerup', ()=>{ if(!reviewDrawing) return; reviewDrawing=false; drawReview(); });
   })();
   document.addEventListener('input', (e)=>{ if(e.target && e.target.id==='rv-correct-label') drawReview(); });
 
@@ -2774,7 +2879,7 @@
 
   // Pan with mouse drag
   const modalImg = document.getElementById('modal-img');
-  modalImg.addEventListener('mousedown', e => {
+  modalImg.addEventListener('pointerdown', e => {
     if (modalZoom <= 1) return;
     isPanning = true;
     panStartX = e.clientX - modalPanX;
@@ -2782,13 +2887,13 @@
     modalImg.classList.add('grabbing');
     e.preventDefault();
   });
-  document.addEventListener('mousemove', e => {
+  document.addEventListener('pointermove', e => {
     if (!isPanning) return;
     modalPanX = e.clientX - panStartX;
     modalPanY = e.clientY - panStartY;
     updateModalTransform();
   });
-  document.addEventListener('mouseup', () => { isPanning = false; modalImg.classList.remove('grabbing'); });
+  document.addEventListener('pointerup', () => { isPanning = false; modalImg.classList.remove('grabbing'); });
   document.addEventListener('mouseleave', () => { isPanning = false; modalImg.classList.remove('grabbing'); });
 
   // Wheel zoom
