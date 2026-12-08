@@ -85,6 +85,18 @@
   </main>
 
 <script>
+  // Atrás da Vercel o proxy às vezes não resolve o endereço do túnel (502 DNS_*).
+  // A requisição não chegou ao servidor, então repetir é seguro (inclusive POST).
+  async function _fetchViaProxy(rawFetch, args) {
+    let r;
+    for (let i = 0; i < 4; i++) {
+      r = await rawFetch(...args);
+      if (r.status !== 502 || !(r.headers.get('x-vercel-error') || '').startsWith('DNS_')) return r;
+      await new Promise(ok => setTimeout(ok, 250 * (i + 1)));
+    }
+    return r;
+  }
+  { const _raw = window.fetch.bind(window); window.fetch = (...args) => _fetchViaProxy(_raw, args); }
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   let minLen = 10;
