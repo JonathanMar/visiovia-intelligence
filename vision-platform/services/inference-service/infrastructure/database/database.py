@@ -21,12 +21,14 @@ def enable_sqlite_wal():
     @event.listens_for(engine, "connect")
     def _set_wal_mode(dbapi_connection, _):
         cursor = dbapi_connection.cursor()
+        # Primeiro o timeout: com ele depois, conexões abertas ao mesmo tempo (painel carregando
+        # várias imagens logo após o início) falhavam em "journal_mode" com "database is locked".
+        cursor.execute("PRAGMA busy_timeout=5000")
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA synchronous=NORMAL")
         cursor.execute("PRAGMA cache_size=-64000")   # 64MB RAM cache
         cursor.execute("PRAGMA temp_store=MEMORY")    # Temp tables na memória
         cursor.execute("PRAGMA mmap_size=268435456")  # 256MB MMAP I/O
-        cursor.execute("PRAGMA busy_timeout=5000")    # Timeout de 5s para lock contention
         cursor.close()
 
 

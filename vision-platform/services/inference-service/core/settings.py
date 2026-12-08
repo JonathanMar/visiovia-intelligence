@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     AUTH_TEMP_PASSWORD_HOURS: int = 72   # validade da senha provisória
     AUTH_COOKIE_NAME: str = "visiovia_session"
     AUTH_COOKIE_SECURE: Optional[bool] = None   # None = automático (Secure quando a requisição é HTTPS)
+    # Acesso de teste (papel "visitante": câmeras públicas + teste de imagens, sem os vídeos gravados)
+    AUTH_SIGNUP_ENABLED: bool = True      # tela de login mostra "Criar conta"
+    DEMO_ENABLED: bool = True             # /demo entra direto na conta de demonstração
+    DEMO_USERNAME: str = "visitante"
+    DEMO_SESSION_HOURS: float = 4.0
+    DEMO_LIVE_MAX_MINUTES: float = 10.0   # câmera aberta por visitante para sozinha depois disso
+    SURVEY_URL: str = ""                  # link do questionário (aparece na página de teste)
 
     # --- Linha de Contagem ---
     COUNTING_LINE_Y: float = 0.7      # posição Y normalizada (0=topo, 1=base)

@@ -13,6 +13,7 @@ from api.health import router as health_router
 from api.auth import router as auth_router
 from core.security_headers import SecurityHeadersMiddleware
 from core.auth_middleware import AuthMiddleware
+from core.body_limit import BodyLimitMiddleware
 from api.stats import router as stats_router
 from api.model_metrics import router as model_metrics_router
 from api.reporting import router as reporting_router
@@ -21,6 +22,7 @@ from api.test_sets import router as test_sets_router
 from api.live import router as live_router
 from api.upload import router as upload_router
 from api.campus import router as campus_router
+from api.demo import router as demo_router
 from workers.capture_worker import capture_worker
 from workers.primary_worker import primary_worker
 from workers.helmet_worker import helmet_worker
@@ -97,6 +99,7 @@ app = FastAPI(
 )
 
 app.add_middleware(AuthMiddleware)
+app.add_middleware(BodyLimitMiddleware)       # antes do login: corpo grande é recusado sem ler
 app.add_middleware(SecurityHeadersMiddleware)   # externo: vale também para as respostas do login   # login obrigatório (AUTH_ENABLED); ver docs/AUTENTICACAO.md
 
 app.include_router(health_router)
@@ -109,6 +112,7 @@ app.include_router(test_sets_router)
 app.include_router(live_router)
 app.include_router(upload_router)
 app.include_router(campus_router)
+app.include_router(demo_router)
 
 # Serve arquivos estáticos (CSS, JS, imagens futuras)
 if os.path.isdir(STATIC_DIR):
@@ -125,3 +129,9 @@ async def dashboard():
 async def login_page():
     """Tela de login, primeiro acesso (criar administrador) e troca de senha provisória."""
     return FileResponse(os.path.join(STATIC_DIR, "login.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/teste", include_in_schema=False)
+async def test_page():
+    """Página de teste: câmeras públicas e envio de imagens (visitantes e equipe)."""
+    return FileResponse(os.path.join(STATIC_DIR, "teste.html"), headers={"Cache-Control": "no-store"})

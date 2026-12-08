@@ -190,11 +190,12 @@ def authenticate(db: Session, username: str, password: str, ip: Optional[str] = 
     return user
 
 
-def create_session(db: Session, user: UserModel, ip: Optional[str] = None, user_agent: Optional[str] = None) -> str:
+def create_session(db: Session, user: UserModel, ip: Optional[str] = None, user_agent: Optional[str] = None,
+                   hours: Optional[float] = None) -> str:
     token = new_session_token()
     now = utcnow()
     db.add(AuthSessionModel(token_hash=token_hash(token), user_id=user.id, created_at=now, last_seen_at=now,
-                            expires_at=now + timedelta(hours=settings.AUTH_SESSION_HOURS),
+                            expires_at=now + timedelta(hours=hours or settings.AUTH_SESSION_HOURS),
                             ip=ip, user_agent=(user_agent or "")[:300]))
     # Limpeza oportunista de sessões vencidas
     db.query(AuthSessionModel).filter(AuthSessionModel.expires_at < now).delete(synchronize_session=False)
@@ -240,3 +241,34 @@ def revoke_user_sessions(db: Session, user_id: str, keep_token: Optional[str] = 
     n = q.delete(synchronize_session=False)
     db.commit()
     return n
+
+
+# ── Conta de demonstração (/demo) ────────────────────────────────────────────
+
+MAX_DEMO_SESSIONS = 300   # quem abre o link várias vezes não enche o banco de sessões
+
+
+def demo_user(db: Session) -> Optional[UserModel]:
+    """A conta compartilhada do link /demo (papel visitante), criada no primeiro uso.
+
+    Senha aleatória descartada: ninguém entra nela pelo formulário de login. Devolve None
+    se o administrador desativou a conta (o link para de funcionar sem mudar a configuração).
+    """
+    import secrets
+    uname = normalize_username(settings.DEMO_USERNAME)
+    u = db.query(UserModel).filter(UserModel.username == uname).first()
+    if u is None:
+        u = create_user(db, uname, secrets.token_urlsafe(32), "visitante", "Visitante (demonstração)",
+                        temporary=True)
+    if not u.is_active or u.role != "visitante":
+        return None   # desativada, ou o nome foi usado por uma conta de verdade
+    return u
+
+
+def trim_sessions(db: Session, user_id: str, keep: int = MAX_DEMO_SESSIONS) -> None:
+    old = (db.query(AuthSessionModel.token_hash).filter(AuthSessionModel.user_id == user_id)
+           .order_by(AuthSessionModel.created_at.desc()).offset(keep).all())
+    if old:
+        db.query(AuthSessionModel).filter(AuthSessionModel.token_hash.in_([h for (h,) in old])).delete(
+            synchronize_session=False)
+        db.commit()

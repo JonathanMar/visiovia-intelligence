@@ -79,7 +79,10 @@ def _get_coco_detector():
 
 # Rótulos dos especialistas no desenho (verde = ok, vermelho = infração)
 _DISPLAY_LABELS = {"BikesHelmets": "com capacete", "BikesNoHelmets": "SEM CAPACETE",
-                   "person_with_seatbelt": "com cinto", "person_without_seatbelt": "SEM CINTO"}
+                   "person_with_seatbelt": "com cinto", "person_without_seatbelt": "SEM CINTO",
+                   # classes do COCO em português (a fonte do OpenCV não desenha acentos)
+                   "car": "carro", "motorcycle": "moto", "person": "pessoa", "truck": "caminhao",
+                   "bus": "onibus", "bicycle": "bicicleta"}
 _LABEL_COLORS = {"BikesHelmets": (0, 190, 0), "person_with_seatbelt": (0, 190, 0),
                  "BikesNoHelmets": (0, 0, 255), "person_without_seatbelt": (0, 0, 255)}
 
@@ -114,7 +117,7 @@ SPECIALIST_SOURCES = {"helmet", "seatbelt"}
 COLOR_MAP = {
     "vehicle": (255, 140, 0),
     "motorcycle": (0, 165, 255),
-    "person": (0, 200, 80),
+    "person": (200, 200, 200),   # cinza: verde fica só para "com capacete/cinto"
     "speed_violation": (0, 0, 255),
     "helmet_violation": (0, 0, 230),
     "seatbelt_violation": (0, 0, 200),
@@ -131,13 +134,15 @@ COLOR_MAP = {
 
 def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool = True,
                         full_pipeline: bool = False, only_specialists: bool = False,
-                        gt_label_src: Optional[str] = None, with_preview: bool = True) -> dict:
+                        gt_label_src: Optional[str] = None, with_preview: bool = True,
+                        persist: bool = True) -> dict:
     """
     Detecta, desenha, salva snapshot + original (+ gabarito) e grava no banco.
     Usado pelo upload de uma imagem e pelo processamento em lote.
 
     only_specialists: grava só as detecções de capacete/cinto (o COCO entra só no desenho),
     útil para montar a fila de validação de infrações a partir de datasets.
+    persist=False: só detecta e desenha (teste de visitante): nada vai para o disco nem para o banco.
     """
     h, w = frame.shape[:2]
     if w > 1920:
@@ -155,6 +160,8 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
         models.update(spec_models)
 
     to_store = [d for d in detections if d.get("source_model") in SPECIALIST_SOURCES] if only_specialists else detections
+    if not persist:
+        save_frames, to_store = False, []
     annotated = _draw_detections_on_frame(frame, detections, COLOR_MAP)
 
     saved_path = None

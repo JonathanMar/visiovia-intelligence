@@ -132,7 +132,8 @@ class SetupRequest(BaseModel):
 def auth_status(db: Session = Depends(get_db)):
     """Se o login está ativo e se falta criar o primeiro administrador."""
     return {"auth_enabled": settings.AUTH_ENABLED, "needs_setup": svc.count_users(db) == 0,
-            "password_min_length": PASSWORD_MIN_LEN}
+            "password_min_length": PASSWORD_MIN_LEN, "signup_enabled": settings.AUTH_SIGNUP_ENABLED,
+            "demo_enabled": settings.DEMO_ENABLED}
 
 
 @router.post("/setup")
@@ -150,6 +151,56 @@ def setup_first_admin(req: SetupRequest, request: Request, db: Session = Depends
     except svc.AuthError as e:
         return _err(e)
     svc.audit(db, user.username, "setup_admin", {}, _ip(request))
+    return _login_response(db, request, user)
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(max_length=64)
+    full_name: Optional[str] = Field(default=None, max_length=120)
+    password: str = Field(max_length=256)
+
+
+# Cadastro aberto: 5 contas por endereço e 60 no total por hora (robôs não enchem o banco)
+_SIGNUP_WINDOW_S, _SIGNUP_PER_IP, _SIGNUP_TOTAL = 3600, 5, 60
+_signups: deque = deque()   # (instante, ip)
+
+
+def _signup_allowed(ip: Optional[str]) -> bool:
+    with _ip_lock:
+        while _signups and _signups[0][0] < time.time() - _SIGNUP_WINDOW_S:
+            _signups.popleft()
+        return len(_signups) < _SIGNUP_TOTAL and sum(1 for _, i in _signups if i == ip) < _SIGNUP_PER_IP
+
+
+@router.post("/register")
+def register(req: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+    """Conta criada pela própria pessoa: papel visitante (câmeras públicas e teste de imagens).
+
+    Um administrador pode promover a conta depois, em Usuários.
+    """
+    if not settings.AUTH_SIGNUP_ENABLED:
+        return JSONResponse(status_code=403, content={"detail": "O cadastro está desativado.", "code": "signup_off"})
+    if svc.count_users(db) == 0:
+        return JSONResponse(status_code=409, content={"detail": "Crie primeiro o administrador.",
+                                                      "code": "needs_setup"})
+    ip = _ip(request)
+    if not _signup_allowed(ip):
+        return JSONResponse(status_code=429, content={
+            "detail": "Muitas contas criadas agora há pouco. Tente de novo mais tarde.", "code": "rate_limited"})
+    if svc.normalize_username(req.username) == svc.normalize_username(settings.DEMO_USERNAME):
+        return JSONResponse(status_code=409, content={"detail": "Já existe um usuário com esse nome.",
+                                                      "code": "username_taken"})
+    if not _scrypt_slots.acquire(timeout=10):
+        return JSONResponse(status_code=429, content={"detail": "Servidor ocupado. Tente de novo.", "code": "busy"})
+    try:
+        user = svc.create_user(db, req.username, req.password, "visitante", req.full_name)
+    except svc.AuthError as e:
+        return _err(e)
+    finally:
+        _scrypt_slots.release()
+    with _ip_lock:
+        _signups.append((time.time(), ip))
+    svc.audit(db, user.username, "user_registered", {"papel": user.role}, ip)
     return _login_response(db, request, user)
 
 
@@ -203,6 +254,9 @@ def change_password(req: PasswordChangeRequest, request: Request, db: Session = 
     u = current_user(request)
     if u is None:
         return JSONResponse(status_code=400, content={"detail": "Login desativado (AUTH_ENABLED=false)."})
+    if u["username"] == svc.normalize_username(settings.DEMO_USERNAME) and u["role"] == "visitante":
+        return JSONResponse(status_code=403, content={"detail": "A conta de demonstração é compartilhada e não tem senha.",
+                                                      "code": "forbidden"})
     user = db.get(UserModel, u["id"])
     from core.security import verify_password
     if _ip_blocked(_ip(request)):
