@@ -42,7 +42,7 @@ manual). Percepção e medição são comparadas na discussão, mas não se subs
 | 14 | Limite de escolhas | 20: até 3; 21: até 2 (validação do Forms), o que força priorizar | v1 sem limite |
 | 15 | Carga baixa | 23 perguntas (2 abertas opcionais), 4 a 5 minutos, barra de progresso | — |
 | 16 | Versão do instrumento | "v3 (2026-12-08)" no rodapé da descrição; o arquivo `.gs` fica versionado no Git | — |
-| 17 | Teste opcional da plataforma (v3) | Link de demonstração **só na Parte 3**, depois das perguntas de percepção (5–13), para não induzi-las; marcado como opcional. A conta de demonstração vê só câmeras públicas e imagens de exemplo de datasets abertos; fotos enviadas não são guardadas e os vídeos do campus não aparecem. O item 23 registra quem testou | v2 só descrevia a plataforma |
+| 17 | Teste opcional da plataforma (v3) | Link de demonstração **só na Parte 3**, depois das perguntas de percepção (5–13), para não induzi-las; marcado como opcional. A conta de demonstração vê só câmeras públicas e imagens de exemplo de datasets abertos; fotos enviadas não são guardadas e os vídeos do campus não aparecem. O item 23 registra quem testou. A Parte 3 mostra prints das telas do acesso de teste para quem não abrir o link | v2 só descrevia a plataforma |
 
 ## 3. Instrumento (texto para o Apêndice A da monografia)
 
@@ -80,7 +80,7 @@ Concordância (Discordo totalmente … Concordo totalmente; Não se aplica a mim
 12. Sinto-me seguro(a) ao circular de veículo (carro, moto ou bicicleta) pelas vias internas do campus.
 13. Qual local das vias internas você considera mais perigoso? (aberta, opcional)
 
-**Parte 3 — Sobre a plataforma** (descrição neutra; imagem do painel com rostos e placas borrados)
+**Parte 3 — Sobre a plataforma** (descrição neutra; lista do que há de novo — link de teste, criação de conta de visitante, teste com imagens ou foto, câmeras públicas ao vivo, mapa 3D do campus para a equipe; 5 prints das telas do acesso de teste em `docs/questionario/telas/`, com placas borradas)
 
 Concordância (Discordo totalmente … Concordo totalmente):
 
