@@ -79,13 +79,13 @@ class TestPostprocessHelmet:
         dets = postprocess_helmet(outputs, conf_threshold=0.5)
 
         assert len(dets) == 1
-        assert dets[0]["label"] == "helmet"
+        assert dets[0]["label"] == "BikesHelmets"     # classes do modelo helmet-detect
         assert dets[0]["category"] == "motorcycle"
         assert dets[0]["confidence"] == pytest.approx(0.85, abs=1e-4)
-        assert dets[0]["is_motorcycle"] is False
+        assert dets[0]["is_motorcycle"] is True   # toda caixa do helmet-detect é uma moto
 
     def test_detecta_sem_capacete(self):
-        """Deve mapear 'no_helmet' para categoria 'helmet_violation'."""
+        """Deve mapear BikesNoHelmets para a categoria helmet_violation."""
         outputs = _make_helmet_output(
             cx=208, cy=208, w=96, h=96,
             helmet_score=0.10, no_helmet_score=0.90,
@@ -93,7 +93,7 @@ class TestPostprocessHelmet:
         dets = postprocess_helmet(outputs, conf_threshold=0.5)
 
         assert len(dets) == 1
-        assert dets[0]["label"] == "no_helmet"
+        assert dets[0]["label"] == "BikesNoHelmets"
         assert dets[0]["category"] == "helmet_violation"
 
     def test_ignora_deteccao_abaixo_do_threshold(self):
