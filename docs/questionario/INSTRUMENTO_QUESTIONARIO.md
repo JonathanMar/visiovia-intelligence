@@ -80,7 +80,7 @@ Concordância (Discordo totalmente … Concordo totalmente; Não se aplica a mim
 12. Sinto-me seguro(a) ao circular de veículo (carro, moto ou bicicleta) pelas vias internas do campus.
 13. Qual local das vias internas você considera mais perigoso? (aberta, opcional)
 
-**Parte 3 — Sobre a plataforma** (descrição neutra; lista do que há de novo — link de teste, criação de conta de visitante, teste com imagens ou foto, câmeras públicas ao vivo, mapa 3D do campus para a equipe; 5 prints das telas do acesso de teste em `docs/questionario/telas/`, com placas borradas)
+**Parte 3 — Sobre a plataforma** (descrição neutra; lista do que há de novo — link de teste, criação de conta de visitante, teste com imagens ou foto, câmeras públicas ao vivo, mapa 3D do campus para a equipe; 6 prints das telas do acesso de teste em `docs/questionario/telas/`, com placas borradas)
 
 Concordância (Discordo totalmente … Concordo totalmente):
 

@@ -423,3 +423,25 @@ class ZoneRuleEngine:
             for tid in [t for t in store if t not in seen]:
                 store[tid] = 0
         return new
+
+
+
+# ── Imagem parada (teste com foto) ───────────────────────────────────────────
+# Numa foto só não há movimento: não dá para saber se o veículo está andando, quanto tempo
+# ficou parado, o sentido ou se parou antes da linha. Por isso PARE, conversão proibida,
+# contramão, faixa de pedestres e estacionamento ficam só no vídeo/câmera ao vivo; na foto
+# vale apenas a lotação da moto, que aparece num quadro só.
+def still_image_rules(detections: list[dict], params: Optional[ZoneRuleParams] = None) -> list[dict]:
+    """Motos com 3 ou mais pessoas numa imagem (bbox normalizadas [0-1]); devolve detecções novas."""
+    p = params or ZoneRuleParams()
+    persons = [d["bbox"] for d in detections if d.get("label") == PERSON_LABEL and d.get("bbox")]
+    out = []
+    for d in detections:
+        bb = d.get("bbox")
+        if d.get("label") != "motorcycle" or not bb or bb[3] - bb[1] < p.overload_min_box_h:
+            continue
+        n = _occupants(bb, persons)
+        if n >= p.overload_min_occupants:
+            out.append({"label": "moto_overload", "category": MOTO_OVERLOAD, "bbox": list(bb),
+                        "confidence": d.get("confidence", 0.0), "source_model": "regras", "ocupantes": n})
+    return out

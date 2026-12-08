@@ -82,9 +82,12 @@ _DISPLAY_LABELS = {"BikesHelmets": "com capacete", "BikesNoHelmets": "SEM CAPACE
                    "person_with_seatbelt": "com cinto", "person_without_seatbelt": "SEM CINTO",
                    # classes do COCO em português (a fonte do OpenCV não desenha acentos)
                    "car": "carro", "motorcycle": "moto", "person": "pessoa", "truck": "caminhao",
-                   "bus": "onibus", "bicycle": "bicicleta"}
+                   "bus": "onibus", "bicycle": "bicicleta",
+                   # regras de imagem parada (domain.zone_rules.still_image_rules)
+                   "moto_overload": "MOTO COM 3+"}
 _LABEL_COLORS = {"BikesHelmets": (0, 190, 0), "person_with_seatbelt": (0, 190, 0),
-                 "BikesNoHelmets": (0, 0, 255), "person_without_seatbelt": (0, 0, 255)}
+                 "BikesNoHelmets": (0, 0, 255), "person_without_seatbelt": (0, 0, 255),
+                 "moto_overload": (0, 0, 255)}
 
 
 def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_map: dict) -> np.ndarray:
@@ -135,7 +138,7 @@ COLOR_MAP = {
 def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool = True,
                         full_pipeline: bool = False, only_specialists: bool = False,
                         gt_label_src: Optional[str] = None, with_preview: bool = True,
-                        persist: bool = True) -> dict:
+                        persist: bool = True, still_rules: bool = False) -> dict:
     """
     Detecta, desenha, salva snapshot + original (+ gabarito) e grava no banco.
     Usado pelo upload de uma imagem e pelo processamento em lote.
@@ -143,6 +146,7 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
     only_specialists: grava só as detecções de capacete/cinto (o COCO entra só no desenho),
     útil para montar a fila de validação de infrações a partir de datasets.
     persist=False: só detecta e desenha (teste de visitante): nada vai para o disco nem para o banco.
+    still_rules: aplica as regras que cabem numa imagem parada (moto com 3 ou mais pessoas).
     """
     h, w = frame.shape[:2]
     if w > 1920:
@@ -162,6 +166,9 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
     to_store = [d for d in detections if d.get("source_model") in SPECIALIST_SOURCES] if only_specialists else detections
     if not persist:
         save_frames, to_store = False, []
+    if still_rules:
+        from domain.zone_rules import still_image_rules
+        detections = detections + still_image_rules(detections)
     annotated = _draw_detections_on_frame(frame, detections, COLOR_MAP)
 
     saved_path = None

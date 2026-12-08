@@ -25,6 +25,7 @@
     h2 { font-size: 1.02rem; margin: 0 0 4px; }
     p { margin: 0; }
     .muted { color: var(--muted); font-size: .86rem; }
+    .cam-desc { margin: 10px 0; }
     .intro { display: grid; gap: 10px; }
     .intro ul { margin: 4px 0 0; padding-left: 18px; font-size: .9rem; }
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--primary);
@@ -106,7 +107,7 @@
       <h1 id="t-intro">Teste a plataforma</h1>
       <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
       <ul>
-        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete ou de motorista sem cinto, ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto ou de moto com 3 ou mais pessoas, ou envie uma foto sua (do celular ou do computador).</li>
         <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
       </ul>
       <p class="note">As fotos enviadas são analisadas e descartadas: nada é guardado. Os vídeos gravados no campus não ficam disponíveis neste acesso.</p>
@@ -121,6 +122,7 @@
         <div class="tabs" role="group" aria-label="Tipo de exemplo">
           <button type="button" data-kind="capacete" aria-pressed="true">Sem capacete</button>
           <button type="button" data-kind="cinto" aria-pressed="false">Sem cinto</button>
+          <button type="button" data-kind="outras" aria-pressed="false">3+ na moto</button>
         </div>
       </div>
       <div class="test">
@@ -151,10 +153,11 @@
       </div>
       <div class="live-ctl">
         <label for="cam" class="muted">Câmera</label>
-        <select id="cam"></select>
+        <select id="cam" aria-describedby="cam-desc"></select>
         <button class="btn" id="live-start" type="button">Abrir câmera</button>
         <button class="btn ghost" id="live-stop" type="button" hidden>Fechar</button>
       </div>
+      <p class="muted cam-desc" id="cam-desc"></p>
       <div class="screen" id="screen"><span>Escolha uma câmera e toque em “Abrir câmera”.</span></div>
       <div class="stats" id="stats" hidden>
         <span>Veículos que cruzaram a linha: <b id="s-veh">0</b></span>
@@ -197,8 +200,9 @@
 
   // ── Imagens ───────────────────────────────────────────────────────────────
   let samples = [], kind = 'capacete', busy = false;
-  const BAD = new Set(['sem capacete', 'sem cinto']), OK = new Set(['com cinto']);
-  const PLURAL = { 'moto': 'motos', 'veículo': 'veículos', 'pessoa': 'pessoas' };
+  const BAD = new Set(['sem capacete', 'sem cinto', 'moto com 3 ou mais pessoas']), OK = new Set(['com cinto']);
+  const PLURAL = { 'moto': 'motos', 'veículo': 'veículos', 'pessoa': 'pessoas',
+                   'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas' };
 
   function renderSamples() {
     $('samples').innerHTML = samples.filter(s => s.kind === kind).map(s =>
@@ -258,7 +262,8 @@
         `<img src="${esc(d.preview)}" alt="Imagem analisada com as caixas das detecções">
          <p><strong>${viol ? 'Infração encontrada' : entries.length ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
          <div class="chips">${chips}</div>
-         <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>`;
+         <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>
+         <p class="legend">PARE, conversão proibida, faixa de pedestres e contramão dependem do movimento: teste nas câmeras ao vivo abaixo.</p>`;
     } catch (e) {
       $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`;
     } finally { busy = false; }
@@ -340,14 +345,16 @@
       if (u.role && u.role !== 'visitante') $('to-panel').hidden = false;
       if (info.survey_url) { $('survey-link').href = info.survey_url; $('survey').hidden = false; }
       if (info.live_max_minutes) $('live-hint').textContent =
-        `Detecção em tempo real; um veículo é contado quando cruza a linha desenhada na imagem. A câmera fecha sozinha depois de ${Math.round(info.live_max_minutes)} minutos.`;
+        `Um veículo é contado ao cruzar a linha azul. Linhas vermelhas são regras (PARE, proibido seguir em frente) e contornos brancos, faixas de pedestres. A câmera fecha sozinha em ${Math.round(info.live_max_minutes)} minutos.`;
     } catch (e) { $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
     try {
       const { cameras } = await api('/api/live/cameras');
       $('cam').innerHTML = cameras.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('');
+      const desc = () => { const c = cameras.find(x => x.id === $('cam').value); $('cam-desc').textContent = c ? c.description : ''; };
+      $('cam').addEventListener('change', desc); desc();
       const st = await api('/api/live/status');
       if (st.running && st.camera_id) {
-        if ([...$('cam').options].some(o => o.value === st.camera_id)) $('cam').value = st.camera_id;
+        if ([...$('cam').options].some(o => o.value === st.camera_id)) { $('cam').value = st.camera_id; desc(); }
         setLive(true, !!st.opened_by_me); screenText('Carregando…'); watch();
       } else if (st.busy) {
         screenText('A equipe está usando o processamento agora. Tente daqui a pouco.');

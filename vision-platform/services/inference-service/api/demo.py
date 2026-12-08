@@ -45,6 +45,9 @@ SAMPLES = [
     ("carro-sem-cinto-2", "Motorista sem cinto", "cinto"),
     ("carro-sem-cinto-3", "Motorista sem cinto", "cinto"),
     ("carro-sem-cinto-4", "Motorista sem cinto", "cinto"),
+    ("moto-3-pessoas-1", "Moto com 3 pessoas", "outras"),
+    ("moto-3-pessoas-2", "Scooter com 3 pessoas (avenida)", "outras"),
+    ("moto-3-pessoas-3", "Scooter com 3 pessoas (curva)", "outras"),
 ]
 _SAMPLE_IDS = {s[0] for s in SAMPLES}
 
@@ -56,6 +59,7 @@ SUMMARY = {
     "motorcycle": "moto",
     "vehicle": "veículo",
     "person": "pessoa",
+    "moto_overload_violation": "moto com 3 ou mais pessoas",
 }
 
 # A inferência usa CPU: no máximo 2 ao mesmo tempo, e 20 por minuto por pessoa
@@ -181,7 +185,8 @@ def _detect(content: bytes) -> Optional[dict]:
     frame = cv2.imdecode(np.frombuffer(content, np.uint8), cv2.IMREAD_COLOR)
     if frame is None:
         return None
-    return process_image_frame(frame, "teste_visitante", save_frames=False, full_pipeline=True, persist=False)
+    return process_image_frame(frame, "teste_visitante", save_frames=False, full_pipeline=True, persist=False,
+                               still_rules=True)
 
 
 @router.post("/api/demo/detect")

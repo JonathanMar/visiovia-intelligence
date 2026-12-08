@@ -105,7 +105,7 @@ def test_link_demo_entra_direto(admin, db_factory):
     c = demo()
     info = c.get("/api/demo/info").json()
     assert info["user"]["shared"] is True and info["user"]["role"] == "visitante"
-    assert len(info["samples"]) == 8 and {s["kind"] for s in info["samples"]} == {"capacete", "cinto"}
+    assert len(info["samples"]) == 11 and {s["kind"] for s in info["samples"]} == {"capacete", "cinto", "outras"}
     for s in info["samples"]:
         assert c.get(s["url"]).status_code == 200
     db = db_factory()

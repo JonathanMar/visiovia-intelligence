@@ -6,7 +6,7 @@ Não são imagens do Campus Muzambinho nem dos vídeos gravados no TCC.
 
 | Arquivo | Dataset | Autor (Roboflow Universe) |
 |---|---|---|
-| moto-sem-capacete-1 a 4 | Helmet Detector 3 (v3) — https://universe.roboflow.com/hayroo/helmet-detector-3 | hayroo |
+| moto-sem-capacete-1 a 4, moto-3-pessoas-1 a 3 | Helmet Detector 3 (v3) — https://universe.roboflow.com/hayroo/helmet-detector-3 | hayroo |
 | carro-sem-cinto-2 | seatbelt (v1) — https://universe.roboflow.com/tech-monitoring/seatbelt-1gp0l | tech-monitoring |
 | carro-sem-cinto-1, 3, 4 | SeatBelt (v3) — https://universe.roboflow.com/graduation-project-jdetc/seatbelt-eamrb | graduation-project-jdetc |
 
