@@ -32,8 +32,11 @@ const TELAS = [
    'Ao escolher uma imagem, o sistema marca em vermelho a infração encontrada e resume o que detectou.'],
   ['3-teste-cinto.jpg', 'Teste com imagem: motorista sem cinto',
    'A mesma análise para cinto de segurança, vista pelo para-brisa. A placa do veículo está borrada.'],
+  ['6-moto-3-pessoas.jpg', 'Teste com imagem: moto com 3 ou mais pessoas',
+   'Numa foto, o sistema também aponta motos levando mais de um passageiro.'],
   ['4-camera-ao-vivo.jpg', 'Câmera pública de trânsito ao vivo',
-   'Detecção em tempo real em uma câmera pública: os veículos são contados quando cruzam a linha azul.'],
+   'Detecção em tempo real: os veículos são contados ao cruzar a linha azul; as faixas de pedestres aparecem ' +
+   'em branco e a regra de "proibido seguir em frente", em vermelho.'],
   ['5-celular.jpg', 'A área de teste no celular',
    'Funciona no celular: dá para enviar uma foto da galeria ou tirar uma na hora.'],
 ];
@@ -250,10 +253,13 @@ function criarFormulario() {
     .setHelpText(
       '• Link de teste sem cadastro: ' + LINK_TESTE + '\n' +
       '• Criação de conta de visitante na tela de entrada.\n' +
-      '• Teste com imagens de exemplo (sem capacete, sem cinto) ou com uma foto do celular ou do computador.\n' +
-      '• Câmeras públicas de trânsito ao vivo, com contagem de veículos.\n' +
-      '• Para a equipe do projeto: câmeras do campus ao vivo e um mapa 3D do campus com os locais das ' +
-      'gravações e os pontos com mais ocorrências (não disponíveis no acesso de teste).\n\n' +
+      '• Teste com imagens de exemplo (sem capacete, sem cinto, moto com 3 pessoas) ou com uma foto do celular ou do computador.\n' +
+      '• Câmeras públicas de trânsito ao vivo, com contagem de veículos e regras desenhadas na imagem: ' +
+      'PARE, proibido seguir em frente e faixa de pedestres.\n' +
+      '• Alerta de animal possivelmente desacompanhado: cachorro sem nenhuma pessoa por perto e cachorro ou gato ' +
+      'deixado sozinho em veículo parado (é um alerta para conferir, não uma prova de abandono).\n' +
+      '• Para a equipe do projeto: um mapa 3D do campus com os locais das gravações e os pontos com mais ' +
+      'ocorrências (não disponível no acesso de teste).\n\n' +
       'As imagens abaixo mostram as telas do acesso de teste.');
   adicionarTelas(form);
 

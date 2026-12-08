@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
 import logging
 import time
 import queue
@@ -48,43 +49,81 @@ router = APIRouter(prefix="/api/live")
 # Nota: streams RTSP de câmeras públicas reais precisam de ffmpeg instalado.
 # Aqui usamos fontes abertas que funcionam via OpenCV VideoCapture diretamente.
 PUBLIC_CAMERAS = {
+    # "line": linha de contagem padrão da câmera [x1, y1, x2, y2] normalizados.
+    # "rules": zonas e linhas de regra padrão (mesmo formato de validacao/zonas.json); valem
+    # quando zonas.json não tem nada salvo para a câmera. Conferidas nos quadros da transmissão
+    # em 2026-12-08; se o canal mexer no enquadramento, ajuste pelo painel (Zonas).
     "br101_itajai": {
-        "label": "BR-101 SUL - Itajaí (Real)",
+        "label": "Itajaí (SC) - BR-101 (Real)",
         "url": "youtube:NwbOe1Mb__M",
         "description": "Câmera ao vivo da rodovia BR-101 (Viaduto Reinaldo Schmithausen)",
+        "line": [0.5, 0.42, 0.5, 0.95],      # vertical: o fluxo da pista da frente é horizontal
     },
-    "br101_saojose": {
-        "label": "BR-101 KM 210 - São José (Real)",
-        "url": "youtube:5T4VVezfafo",
-        "description": "Câmera ao vivo BR-101 Km 210 Sentido Sul",
+    "tubarao_cruzamento": {
+        "label": "Tubarão (SC) - cruzamento (Real)",
+        "url": "youtube:aL0NXRp-dcY",
+        "speed": False,                       # sem calibração: não estima km/h
+        "description": "Cruzamento das ruas Expedicionário e Padre Nóbrega: semáforo, duas faixas de pedestres, "
+                       "placa de proibido seguir em frente e muitas motos",
+        "line": [0.5, 0.45, 0.5, 0.95],
+        "rules": {
+            "zones": [
+                {"name": "faixa esquerda", "kind": "crosswalk",
+                 "points": [[0.06, 0.55], [0.27, 0.465], [0.355, 0.50], [0.09, 0.61]]},
+                {"name": "faixa direita", "kind": "crosswalk",
+                 "points": [[0.585, 0.49], [0.70, 0.455], [0.875, 0.535], [0.82, 0.59]]},
+            ],
+            "lines": [
+                # placa "proibido seguir em frente" na esquina da direita: entrar na rua da
+                # direita a partir do cruzamento (subindo na imagem) é proibido
+                {"name": "proibido seguir em frente", "kind": "forbidden",
+                 "points": [[0.71, 0.445], [0.92, 0.515]], "direction": "subindo"},
+            ],
+            "params": {},
+        },
+    },
+    "itaocara_rotatoria": {
+        "label": "Itaocara (RJ) - rotatória com PARE (Real)",
+        "url": "youtube:Xun9vhN7LVU",
+        "speed": False,                       # sem calibração: não estima km/h
+        "description": "Rotatória; PARE pintado na pista da direita, antes da rua de cima. Motos passam perto da câmera",
+        "line": [0.5, 0.62, 0.5, 1.0],
+        "rules": {
+            "zones": [],
+            "lines": [
+                # "PARE" pintado na pista da direita, para quem SOBE em direção à rua de cima
+                # (o texto fica de pé para quem sobe; trajetórias de 4 min conferidas em 2026-12-08)
+                {"name": "PARE", "kind": "stop", "points": [[0.90, 0.585], [0.995, 0.595]],
+                 "direction": "subindo"},
+            ],
+            "params": {},
+        },
+    },
+    "natal_prudente": {
+        "label": "Natal (RN) - faixa de pedestres (Real)",
+        "url": "youtube:b2TVbZ4jZBc",
+        "speed": False,                       # sem calibração: não estima km/h
+        "description": "Av. Prudente de Morais: cruzamento com semáforo e faixa de pedestres larga em primeiro plano",
+        "line": [0.2, 0.55, 0.95, 0.55],
+        "rules": {
+            "zones": [
+                {"name": "faixa", "kind": "crosswalk",
+                 "points": [[0.33, 0.68], [0.65, 0.56], [0.86, 0.64], [0.56, 0.97]]},
+            ],
+            "lines": [],
+            "params": {},
+        },
+    },
+    "santafe_rotatoria": {
+        "label": "Santa Fé do Sul (SP) - rotatória (Real)",
+        "url": "youtube:DG5krIK5cR0",
+        "speed": False,                       # sem calibração: não estima km/h
+        "description": "Rotatória principal, perto do Campus II da UNIFUNEC",
     },
     "tamoios_sp": {
-        "label": "Chegada Rod. Tamoios (Real)",
+        "label": "Caraguatatuba (SP) - Rod. dos Tamoios (Real)",
         "url": "youtube:KxHrK0fnXdo",
-        "description": "Trevo do Indaiá - Chegada da Rodovia dos Tamoios, SP",
-    },
-    # Câmeras de campus universitários transmitidas ao vivo pelos canais oficiais no YouTube.
-    # Fuso: Oxford = Brasília + 3 h; costa leste dos EUA = Brasília − 2 h; Seattle = Brasília − 5 h.
-    # Úteis para testar o sistema em vias de campus; o ID muda se o canal reiniciar a transmissão.
-    "campus_oxford_broad_st": {
-        "label": "Campus — Oxford, Broad Street (Real)",
-        "url": "youtube:h8glPXsnezU",
-        "description": "Universidade de Oxford (Oxford Martin School): rua com carros, bicicletas e pedestres",
-    },
-    "campus_ohio": {
-        "label": "Campus — Ohio, EUA (Real)",
-        "url": "youtube:gIw1wBIfQJ8",
-        "description": "Campus em Ohio com via de veículos ao fundo (canal Ohio Campus Webcam)",
-    },
-    "campus_tampa_sykes": {
-        "label": "Campus — Univ. of Tampa, Sykes Plaza (Real)",
-        "url": "youtube:hwx_wAs_wcc",
-        "description": "Praça de pedestres e calçadas (só pessoas; sem veículos)",
-    },
-    "campus_uw_red_square": {
-        "label": "Campus — Univ. of Washington, Red Square (Real)",
-        "url": "youtube:xbx61YpBlgc",
-        "description": "Praça central com fluxo de pedestres (só pessoas; sem veículos)",
+        "description": "Trevo do Indaiá, chegada da Rodovia dos Tamoios",
     },
     "demo_synthetic": {
         "label": "Câmera Sintética (Demo TCC)",
@@ -92,6 +131,8 @@ PUBLIC_CAMERAS = {
         "description": "Gera frames de tráfego sintético",
     },
 }
+
+_TEAM_CFG_KEYS = ("line_coords", "zones", "rule_lines", "zone_params")
 
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}
 
@@ -342,10 +383,16 @@ class CentroidTracker:
         object_centroids = list(self.objects.values())
 
         # Matriz de Distâncias Euclidianas
+        # Só associa objetos do mesmo grupo (veículo, pessoa, animal): um cachorro dentro do
+        # carro ou na guia não pode herdar o id do carro/da pessoa (velocidade e contagem falsas).
+        def _grp(cat):
+            return "a" if cat == "animal" else "p" if cat == "person" else "v"
+        obj_grp = [_grp(self.categories.get(oid)) for oid in object_ids]
+        det_grp = [_grp(d.get("category")) for d in input_dets]
         D = np.zeros((len(object_centroids), len(input_centroids)), dtype=np.float32)
         for i, (ox, oy) in enumerate(object_centroids):
             for j, (cx, cy) in enumerate(input_centroids):
-                D[i, j] = np.hypot(ox - cx, oy - cy)
+                D[i, j] = np.hypot(ox - cx, oy - cy) + (1e6 if obj_grp[i] != det_grp[j] else 0.0)
 
         rows = D.min(axis=1).argsort()
         cols = D.argmin(axis=1)[rows]
@@ -481,6 +528,7 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
         "helmet_violation": (  0,   0, 230),   # vermelho-escuro
         "no_helmet":        (  0,   0, 230),
         "speed_violation":  (  0,   0, 255),   # vermelho puro
+        "animal":           (180, 105, 255),   # rosa
         "other":            (160, 160, 160),
     }
 
@@ -682,7 +730,8 @@ LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200)}
 ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
               "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
               "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
-              "moto_overload_violation": "MOTO +1 PASSAG."}
+              "moto_overload_violation": "MOTO +1 PASSAG.", "animal_loose_violation": "CACHORRO SEM TUTOR",
+              "animal_in_vehicle_violation": "ANIMAL NO VEICULO"}
 
 
 def _load_zones_file() -> dict:
@@ -753,9 +802,13 @@ def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: l
         p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
         color = LINE_COLORS.get(ln.kind, (0, 0, 255))
         cv2.line(img, p1, p2, color, 3, cv2.LINE_AA)
-        tag = ("PARE" if ln.kind == "stop" else "PROIBIDO") + (f" ({ln.direction})" if ln.direction else "")
-        cv2.putText(img, f"{ln.name}: {tag}", (p1[0] + 4, max(14, p1[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
-                    color, 2, cv2.LINE_AA)
+        tag = "PARE" if ln.kind == "stop" else "PROIBIDO"
+        text = tag if ln.name.upper() == tag else f"{ln.name}: {tag}"   # sem "PARE: PARE"
+        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        tx = max(2, min(min(p1[0], p2[0]) + 4, w - tw - 6))                # não corta na borda
+        ty = max(th + 4, min(p1[1], p2[1]) - 8)
+        cv2.rectangle(img, (tx - 3, ty - th - 4), (tx + tw + 3, ty + 4), (0, 0, 0), -1)
+        cv2.putText(img, text, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
     flagged = engine.flagged()
     for d in detections:
         cat = flagged.get(d.get("track_id"))
@@ -851,6 +904,7 @@ def _live_processing_loop(url: str, camera_id: str):
     tracker = CentroidTracker(max_disappeared=15, max_distance=90)
     is_synthetic = (url == "synthetic")
     is_file = url.startswith("file:")
+    no_speed = PUBLIC_CAMERAS.get(camera_id, {}).get("speed") is False   # sem calibração de distância
     video_fps = 0.0
     # Eventos de circulação com sentido. Com câmera em movimento (celular na mão) os
     # eventos ficam pausados: a linha estática não acompanha a cena.
@@ -1084,9 +1138,10 @@ def _live_processing_loop(url: str, camera_id: str):
                     detections, frame.shape[1], frame.shape[0], current_line_coords,
                     max_speed=max_spd, dist_meters=dst_m, now=frame_time
                 )
-                if is_file:
+                if is_file or no_speed:
                     # Vídeo gravado (celular): o movimento da câmera contamina a velocidade,
                     # então não exibimos km/h nem marcamos excesso. Contagem e detecção seguem.
+                    # Câmeras públicas sem calibração ("speed": False) também.
                     for d in detections:
                         d["speed_kmh"] = 0.0
                         d.pop("is_speed_violation", None)
@@ -1367,6 +1422,22 @@ def start_live(request: Request, camera_id: str = "demo_synthetic", realtime: Op
             "persist": not visitor,        # teste de visitante não entra nos dados do TCC
         })
         saved = _load_zones_file().get(camera_id)
+        if camera_id in PUBLIC_CAMERAS:
+            # Câmera pública: linha e regras padrão dela, nunca as da sessão anterior. Guarda antes
+            # a configuração da equipe (vídeos/RTSP) para devolvê-la quando voltarem a uma câmera
+            # própria: o que um visitante abre não pode mudar as regras dos dados do TCC.
+            if not _live_state.get("cfg_is_public"):
+                _live_state["team_cfg"] = copy.deepcopy({k: _live_state.get(k) for k in _TEAM_CFG_KEYS})
+            _live_state["cfg_is_public"] = True
+            if saved is None:
+                saved = copy.deepcopy(PUBLIC_CAMERAS[camera_id].get("rules") or {})
+            _live_state["line_coords"] = list(PUBLIC_CAMERAS[camera_id].get("line") or [0.0, 0.5, 1.0, 0.5])
+        elif _live_state.get("cfg_is_public"):
+            stash = _live_state.pop("team_cfg", None) or {}
+            _live_state.update({"line_coords": [0.0, 0.5, 1.0, 0.5], "zones": [], "rule_lines": [],
+                                "zone_params": {}})
+            _live_state.update({k: v for k, v in stash.items() if v is not None})
+            _live_state["cfg_is_public"] = False
         if saved is not None:            # zonas salvas para esta câmera; senão mantém as atuais
             _live_state["zones"] = list(saved.get("zones", []))
             _live_state["rule_lines"] = list(saved.get("lines", []))

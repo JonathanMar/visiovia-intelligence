@@ -17,6 +17,8 @@ COCO_CLASSES: dict[int, str] = {
     7: "truck",
     9: "traffic light",
     11: "stop sign",
+    15: "cat",     # animais: regras de cachorro sem tutor e animal deixado no veículo
+    16: "dog",
 }
 
 # Mapeamento label → categoria semântica
@@ -29,6 +31,8 @@ CATEGORY_MAP: dict[str, str] = {
     "truck":         "vehicle",
     "traffic light": "other",
     "stop sign":     "other",
+    "cat":           "animal",
+    "dog":           "animal",
 }
 
 # Threshold por classe — pessoas em rodovia exigem confiança maior
@@ -42,6 +46,8 @@ CLASS_THRESHOLDS: dict[int, float] = {
     7: 0.25,   # truck
     9: 0.40,   # traffic light
     11: 0.40,  # stop sign
+    15: 0.40,  # cat
+    16: 0.40,  # dog
 }
 
 # IDs que devem ser repassados para o detector de capacete
