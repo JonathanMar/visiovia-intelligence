@@ -33,6 +33,18 @@ def test_dialogos_centralizados_apesar_do_reset_global():
     assert re.search(r"\.auth-dlg \{ margin: auto; \}", INDEX)
 
 
+def test_maplibre_com_sri_e_versao_fixa():
+    js = re.search(r"maplibre-gl@([\d.]+)/dist/maplibre-gl\.js', '(sha384-[A-Za-z0-9+/=]+)'", INDEX)
+    css = re.search(r"maplibre-gl@([\d.]+)/dist/maplibre-gl\.css', '(sha384-[A-Za-z0-9+/=]+)'", INDEX)
+    assert js and css and js.group(1) == css.group(1)
+
+
+def test_mapa_campus_presente_e_leitor_sem_botoes_de_escrita():
+    for el in ('id="campus-card"', 'id="dlg-campus-pick"', 'id="cam-loc-bar"', 'id="video-loc"'):
+        assert el in INDEX
+    assert 'body[data-role="leitor"] .op-write { display: none !important; }' in INDEX
+
+
 def test_login_sem_regra_antiga():
     assert "cafe na praça" not in LOGIN and "Mínimo de 10" not in INDEX
 
@@ -43,3 +55,18 @@ def test_checklist_tem_a_mesma_lista_de_senhas_comuns_do_servidor():
         m = re.search(r"const COMMON_PW = new Set\((\[.*?\])\);", pagina)
         assert m and set(json.loads(m.group(1))) == security._COMMON_BASES
         assert "Não contém o nome de usuário" in pagina and "Não é uma senha comum" in pagina
+
+
+def test_mapa_resiste_a_falhas_de_rede():
+    # pontos/lista não esperam os tiles (evento 'load'); legenda acessada com checagem de null
+    assert "loadCampusHotspots();                       // lista e totais não dependem do mapa" in INDEX
+    assert "campusMap.once('style.load', ready)" in INDEX
+    assert "document.getElementById('campus-legend-title').textContent" not in INDEX
+    assert "maxzoom: 18" in INDEX        # z19 da Esri em Muzambinho é placeholder
+
+
+def test_dialogo_de_local_acessivel():
+    for campo in ('id="cp-cam"', 'id="cp-place"', 'id="cp-note"'):
+        tag = re.search(r"<(?:input|select)[^>]*" + campo + r"[^>]*>", INDEX).group(0)
+        assert "aria-label=" in tag
+    assert 'class="campus-item"' in INDEX      # ranking navegável por teclado (button)

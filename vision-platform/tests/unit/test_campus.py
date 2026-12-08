@@ -1,0 +1,237 @@
+"""Mapa do Campus Muzambinho: GeoJSON, local das gravações e pontos quentes."""
+
+import os
+import sys
+from datetime import datetime
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(__file__))
+from test_auth import admin, db_factory, make_user, new_client  # noqa: E402,F401
+
+import api.campus as campus_api  # noqa: E402
+from core.settings import settings  # noqa: E402
+from infrastructure.database.models import AuditLogModel, DetectionModel  # noqa: E402
+
+BIBLIOTECA = {"lat": -21.3500, "lon": -46.5250}
+
+
+@pytest.fixture
+def campus(db_factory, monkeypatch, tmp_path):
+    monkeypatch.setattr(campus_api, "SessionLocal", db_factory)
+    monkeypatch.setattr(settings, "CAMPUS_LOCATIONS_PATH", str(tmp_path / "locais_campus.json"))
+    return db_factory
+
+
+def _det(db, cam, cat, ok=None):
+    db.add(DetectionModel(label=cat, category=cat, confidence=0.9, bbox=[0, 0, 1, 1], camera_id=cam,
+                          is_correct=ok, timestamp=datetime.utcnow()))
+
+
+def test_mapa_e_referencias(admin, campus):
+    fc = admin.get("/api/campus/map").json()
+    assert fc["type"] == "FeatureCollection"
+    prédios = [f for f in fc["features"] if f["properties"]["kind"] == "building" and f["properties"].get("campus")]
+    assert len(prédios) >= 15 and all(f["properties"]["height"] > 0 for f in prédios)
+    nomes = {p["name"] for p in admin.get("/api/campus/places").json()["places"]}
+    assert "Biblioteca Monteiro Lobato" in nomes and "Restaurante Estudantil" in nomes
+
+
+def test_local_e_pontos_quentes(admin, campus):
+    r = admin.put("/api/campus/locations", json={"camera_id": "video:IMG_1.mov", **BIBLIOTECA,
+                                                 "place": "Biblioteca Monteiro Lobato"})
+    assert r.status_code == 200, r.text
+    admin.put("/api/campus/locations", json={"camera_id": "celular:portaria", "lat": -21.351, "lon": -46.527})
+    db = campus()
+    for _ in range(3):
+        _det(db, "video:IMG_1.mov", "helmet_violation")
+    _det(db, "video:IMG_1.mov", "helmet_violation", ok=False)      # validado como erro: não conta
+    _det(db, "video:IMG_1.mov", "vehicle")                          # objeto, não infração
+    _det(db, "celular:portaria", "seatbelt_violation")
+    _det(db, "sem_local", "helmet_violation")                       # câmera sem local: fora do mapa
+    db.commit()
+
+    d = admin.get("/api/campus/hotspots").json()
+    assert d["totals"] == {"locations": 2, "violations": 4, "hours": 0}
+    top = d["hotspots"][0]
+    assert top["camera_id"] == "video:IMG_1.mov" and top["violations"] == 3
+    assert top["violations_by_type"] == {"helmet_violation": 3} and top["objects"] == {"vehicle": 1}
+    assert set(d["categories"]) == {"helmet_violation", "seatbelt_violation"}
+
+    so_cinto = admin.get("/api/campus/hotspots?category=seatbelt_violation").json()["hotspots"]
+    assert {h["camera_id"]: h["violations"] for h in so_cinto} == {"video:IMG_1.mov": 0, "celular:portaria": 1}
+
+    assert admin.delete("/api/campus/locations?camera_id=celular:portaria").status_code == 200
+    assert admin.get("/api/campus/hotspots").json()["totals"]["locations"] == 1
+    acoes = {a.action for a in db.query(AuditLogModel).all()}
+    assert {"campus_location", "campus_location_removed"} <= acoes
+
+
+def test_fora_do_campus_e_leitor(admin, campus):
+    r = admin.put("/api/campus/locations", json={"camera_id": "x", "lat": -23.55, "lon": -46.63})   # São Paulo
+    assert r.status_code == 400
+    leitor = make_user(admin, "leitor1", "leitor")
+    assert leitor.get("/api/campus/hotspots").status_code == 200
+    assert leitor.put("/api/campus/locations", json={"camera_id": "x", **BIBLIOTECA}).status_code == 403
+
+
+def test_horas_gravadas_normalizam(admin, campus, monkeypatch):
+    monkeypatch.setattr(campus_api, "video_seconds", lambda path: 1800.0)   # vídeo de 30 min
+    admin.put("/api/campus/locations", json={"camera_id": "video:A.mov", **BIBLIOTECA})
+    db = campus()
+    for _ in range(5):
+        _det(db, "video:A.mov", "helmet_violation")
+    db.commit()
+    h = admin.get("/api/campus/hotspots").json()["hotspots"][0]
+    assert h["recorded_hours"] == 0.5 and h["rate_per_hour"] == 10.0
+
+
+# ── Upload de vídeo com o local da gravação ──────────────────────────────────
+
+@pytest.fixture
+def upload_sem_processar(monkeypatch, tmp_path):
+    """Grava o arquivo num diretório temporário e não roda a detecção (só o registro do local)."""
+    import api.upload as upload_api
+    pasta = tmp_path / "uploads"
+    pasta.mkdir()
+    monkeypatch.setattr(upload_api, "UPLOAD_DIR", str(pasta))
+    monkeypatch.setattr(upload_api, "_process_video_background",
+                        lambda *a, **k: upload_api._video_processing_state.update(running=False))
+    upload_api._video_processing_state["running"] = False
+    return pasta
+
+
+def _video_curto(path, segundos=2, fps=10):
+    import cv2
+    import numpy as np
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (64, 48))
+    for _ in range(segundos * fps):
+        w.write(np.zeros((48, 64, 3), np.uint8))
+    w.release()
+    return path.read_bytes()
+
+
+def test_upload_com_local_vai_para_o_mapa(admin, campus, upload_sem_processar, tmp_path):
+    dados = _video_curto(tmp_path / "v.mp4")
+    r = admin.post("/api/upload/video", files={"file": ("portaria.mp4", dados, "video/mp4")},
+                   data={"camera_id": "celular:portaria", "frame_skip": "5", **{k: str(v) for k, v in BIBLIOTECA.items()},
+                         "place": "Biblioteca Monteiro Lobato"})
+    assert r.status_code == 200, r.text
+    loc = admin.get("/api/campus/locations").json()["locations"]["celular:portaria"]
+    assert loc["place"] == "Biblioteca Monteiro Lobato"
+    assert loc["recordings"][0]["file"] == "portaria.mp4" and abs(loc["recordings"][0]["seconds"] - 2.0) < 0.2
+    h = admin.get("/api/campus/hotspots").json()["hotspots"][0]
+    assert abs(h["recorded_hours"] - 2 / 3600) < 0.01
+
+
+def test_upload_sem_local_continua_igual(admin, campus, upload_sem_processar, tmp_path):
+    dados = _video_curto(tmp_path / "v.mp4")
+    r = admin.post("/api/upload/video", files={"file": ("a.mp4", dados, "video/mp4")}, data={"camera_id": "x"})
+    assert r.status_code == 200 and r.json()["location"] is None
+    assert admin.get("/api/campus/locations").json()["locations"] == {}
+
+
+@pytest.mark.parametrize("extra", [{"lat": "-21.35"}, {"lat": "-23.55", "lon": "-46.63"}])
+def test_upload_local_invalido_recusa_antes_de_gravar(admin, campus, upload_sem_processar, tmp_path, extra):
+    r = admin.post("/api/upload/video", files={"file": ("a.mp4", b"0" * 100, "video/mp4")},
+                   data={"camera_id": "x", **extra})
+    assert r.status_code == 400
+    assert list(upload_sem_processar.iterdir()) == []      # recusado antes de gravar o arquivo
+
+
+def test_camera_id_com_tamanho_limite(admin, campus):
+    r = admin.put("/api/campus/locations", json={"camera_id": "x" * 101, **BIBLIOTECA})
+    assert r.status_code == 422
+
+
+def test_csp_libera_so_o_necessario_para_o_mapa(admin, campus):
+    csp = admin.get("/api/campus/places").headers["content-security-policy"]
+    d = {p.split()[0]: p.split()[1:] for p in csp.split("; ")}
+    assert "blob:" in d["worker-src"] and "https://cdn.jsdelivr.net" in d["style-src"]
+    for src in ("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/",
+                "https://s3.amazonaws.com/elevation-tiles-prod/"):
+        assert src in d["img-src"] and src in d["connect-src"]
+    # só os caminhos dos tiles, não o host inteiro (outro bucket S3 não serve para exfiltrar)
+    assert "https://s3.amazonaws.com" not in d["img-src"] and "https://s3.amazonaws.com" not in d["connect-src"]
+    assert "'unsafe-eval'" not in csp and "*" not in csp
+
+
+# ── Correções da revisão de segurança ────────────────────────────────────────
+
+@pytest.mark.parametrize("cam", ["video:../../etc/passwd", "video:/proc/self/fd/0", "a/b", "x\u202eevil", "video:..mov"])
+def test_camera_id_sem_caminho_nem_controle(admin, campus, cam):
+    assert admin.put("/api/campus/locations", json={"camera_id": cam, **BIBLIOTECA}).status_code == 422
+
+
+def test_duracao_ignora_fifo_e_fora_da_pasta(campus, tmp_path, monkeypatch):
+    fifo = tmp_path / "trava.mov"
+    os.mkfifo(fifo)
+    assert campus_api.video_seconds(str(fifo)) is None          # não abre: cv2 ficaria bloqueado
+    monkeypatch.setattr(settings, "VIDEOS_DIR", str(tmp_path / "videos"))
+    assert campus_api._recorded_seconds("video:trava.mov", {}) is None
+
+
+def test_limite_de_locais(admin, campus, monkeypatch):
+    monkeypatch.setattr(campus_api, "MAX_LOCATIONS", 2)
+    for i in range(2):
+        assert admin.put("/api/campus/locations", json={"camera_id": f"c{i}", **BIBLIOTECA}).status_code == 200
+    assert admin.put("/api/campus/locations", json={"camera_id": "c9", **BIBLIOTECA}).status_code == 400
+    assert admin.put("/api/campus/locations", json={"camera_id": "c0", **BIBLIOTECA}).status_code == 200   # atualizar pode
+
+
+def test_leitor_nao_ve_autor_nem_arquivos(admin, campus):
+    campus_api.set_location("celular:a", BIBLIOTECA["lat"], BIBLIOTECA["lon"], None, None, "admin",
+                            recording={"file": "IMG_0001.mov", "seconds": 10})
+    assert admin.get("/api/campus/locations").json()["locations"]["celular:a"]["updated_by"] == "admin"
+    leitor = make_user(admin, "leitor2", "leitor")
+    e = leitor.get("/api/campus/locations").json()["locations"]["celular:a"]
+    assert "updated_by" not in e and "recordings" not in e and e["lat"] == BIBLIOTECA["lat"]
+
+
+def test_upload_nome_com_apostrofo_funciona(admin, campus, upload_sem_processar, tmp_path):
+    dados = _video_curto(tmp_path / "v.mp4")
+    r = admin.post("/api/upload/video", files={"file": ("pátio d'água <1>.mp4", dados, "video/mp4")},
+                   data={"camera_id": "celular:patio", **{k: str(v) for k, v in BIBLIOTECA.items()}})
+    assert r.status_code == 200, r.text
+    nome = r.json()["location"]["recordings"][0]["file"]
+    assert "'" not in nome and "<" not in nome
+
+
+def test_upload_remove_arquivo_se_o_local_falhar(admin, campus, upload_sem_processar, tmp_path, monkeypatch):
+    monkeypatch.setattr(campus_api, "MAX_LOCATIONS", 0)
+    dados = _video_curto(tmp_path / "v.mp4")
+    r = admin.post("/api/upload/video", files={"file": ("a.mp4", dados, "video/mp4")},
+                   data={"camera_id": "celular:x", **{k: str(v) for k, v in BIBLIOTECA.items()}})
+    assert r.status_code == 400
+    assert list(upload_sem_processar.iterdir()) == []
+
+
+def test_camera_id_aceita_nomes_reais_de_video(admin, campus):
+    for cam in ("video:A001_1123339\u202fPM_C001.mov",          # nome padrão do iPhone/macOS (U+202F)
+                "video:vídeo_pátio (2).mp4", "video:IMG~1+a,b#2.MOV", "celular:restaurante-estudantil"):
+        assert admin.put("/api/campus/locations", json={"camera_id": cam, **BIBLIOTECA}).status_code == 200, cam
+
+
+
+def test_upload_preserva_e_envia_observacao(admin, campus, upload_sem_processar, tmp_path):
+    admin.put("/api/campus/locations", json={"camera_id": "celular:portaria", **BIBLIOTECA, "note": "portaria"})
+    dados = _video_curto(tmp_path / "v.mp4")
+    pos = {k: str(v) for k, v in BIBLIOTECA.items()}
+    admin.post("/api/upload/video", files={"file": ("b.mp4", dados, "video/mp4")}, data={"camera_id": "celular:portaria", **pos})
+    assert admin.get("/api/campus/locations").json()["locations"]["celular:portaria"]["note"] == "portaria"
+    admin.post("/api/upload/video", files={"file": ("c.mp4", dados, "video/mp4")},
+               data={"camera_id": "celular:portaria", "note": "lado do estacionamento", **pos})
+    assert admin.get("/api/campus/locations").json()["locations"]["celular:portaria"]["note"] == "lado do estacionamento"
+
+
+def test_taxa_por_hora_so_no_periodo_completo(admin, campus, monkeypatch):
+    monkeypatch.setattr(campus_api, "video_seconds", lambda path: 3600.0)
+    admin.put("/api/campus/locations", json={"camera_id": "video:A.mov", **BIBLIOTECA})
+    db = campus()
+    _det(db, "video:A.mov", "helmet_violation")
+    db.commit()
+    tudo = admin.get("/api/campus/hotspots").json()
+    assert tudo["rate_available"] is True and tudo["hotspots"][0]["rate_per_hour"] == 1.0
+    janela = admin.get("/api/campus/hotspots?hours=24").json()
+    assert janela["rate_available"] is False and janela["hotspots"][0]["rate_per_hour"] is None
+    assert janela["hotspots"][0]["violations"] == 1

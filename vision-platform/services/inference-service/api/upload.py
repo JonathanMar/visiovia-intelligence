@@ -11,6 +11,7 @@ Fluxo:
 from __future__ import annotations
 
 import os
+import re
 import uuid
 import logging
 import threading
@@ -20,7 +21,11 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, UploadFile, File, HTTPException, Form
+from datetime import datetime
+
+import anyio
+
+from fastapi import APIRouter, UploadFile, File, HTTPException, Form, Request
 from fastapi.responses import JSONResponse
 
 from infrastructure.database.database import SessionLocal
@@ -30,6 +35,8 @@ from infrastructure.detectors.coco_detector import COCODetector
 from infrastructure.detectors.specialists import analyze_image
 from core.settings import settings
 from core.input_safety import clean_text
+from core.auth_middleware import current_user
+from api import campus
 
 logger = logging.getLogger(__name__)
 
@@ -359,9 +366,14 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
 
 @router.post("/video")
 async def upload_video(
+    request: Request,
     file: UploadFile = File(...),
     camera_id: str = Form(default="upload_video"),
     frame_skip: int = Form(default=5, ge=1, le=30),
+    lat: Optional[float] = Form(default=None),
+    lon: Optional[float] = Form(default=None),
+    place: Optional[str] = Form(default=None),
+    note: Optional[str] = Form(default=None),
 ):
     """
     Inicia processamento assíncrono de um vídeo.
@@ -369,6 +381,7 @@ async def upload_video(
     - **file**: arquivo de vídeo (mp4, avi, mov, mkv)
     - **camera_id**: identificador da câmera/origem
     - **frame_skip**: processa 1 a cada N frames (padrão 5)
+    - **lat/lon/place**: onde o vídeo foi gravado no Campus Muzambinho (celular); vai para o mapa
     """
     camera_id = clean_text(camera_id, "camera_id", 100) or "upload_video"
     allowed_extensions = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv", ".wmv"}
@@ -376,6 +389,13 @@ async def upload_video(
     if file_ext not in allowed_extensions:
         raise HTTPException(status_code=400, detail=f"Formato não suportado. Use: {', '.join(allowed_extensions)}")
     
+    if (lat is None) != (lon is None):
+        raise HTTPException(status_code=400, detail="Informe latitude e longitude juntas.")
+    if lat is not None:
+        campus.check_point(lat, lon)
+        camera_id = campus.check_camera_id(camera_id)
+    place = clean_text(place, "place", 120) if place else None
+    note = clean_text(note, "note", 300) if note else None
     with _video_state_lock:
         if _video_processing_state["running"]:
             raise HTTPException(status_code=409, detail="Já existe um processamento de vídeo em andamento")
@@ -401,6 +421,23 @@ async def upload_video(
             pass
         raise
     
+    location = None
+    if lat is not None:
+        # cv2 e disco fora do event loop: um arquivo malformado não congela o servidor
+        user = (current_user(request) or {}).get("username")
+        shown = re.sub(r"[^\w .()\-]", "_", os.path.basename(file.filename or "video"))[:120]
+        try:
+            secs = await anyio.to_thread.run_sync(campus.video_seconds, filepath)
+            location = await anyio.to_thread.run_sync(lambda: campus.set_location(
+                camera_id, lat, lon, place, note, user, keep_note=True,
+                recording={"file": shown, "seconds": secs, "at": datetime.utcnow().isoformat(timespec="seconds") + "Z"}))
+        except BaseException:
+            try:
+                os.remove(filepath)
+            except OSError:
+                pass
+            raise
+
     # Inicia thread de processamento
     with _video_state_lock:
         _video_processing_state.update({
@@ -430,6 +467,7 @@ async def upload_video(
         "filename": file.filename,
         "camera_id": camera_id,
         "frame_skip": frame_skip,
+        "location": location,
         "message": "Processamento iniciado em background. Use GET /api/upload/status para acompanhar."
     }
 
