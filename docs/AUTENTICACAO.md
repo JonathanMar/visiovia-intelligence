@@ -10,7 +10,7 @@ O painel e toda a API exigem login (`AUTH_ENABLED=true`, padrão). Só ficam abe
    passo só funciona **na própria máquina do servidor**. Atrás de um proxy reverso, toda requisição parece local:
    nesse caso, crie o administrador pelo terminal **antes** de expor o serviço.
 3. Para criar outras contas, use o menu do usuário (canto superior direito) → **Usuários e acessos**. O sistema
-   gera uma **senha provisória** curta (8 letras minúsculas e números, fácil de digitar no celular), mostrada uma única vez com o botão "Copiar mensagem de acesso". Ela vale por 72 h (`AUTH_TEMP_PASSWORD_HOURS`) e para um único acesso: no primeiro login a pessoa define a própria senha, sem precisar digitar a provisória de novo. A senha curta é segura nesse uso porque é aleatória, de uso único, com prazo e protegida pelo bloqueio de tentativas; a senha definitiva continua exigindo 10 caracteres.
+   gera uma **senha provisória** curta (8 letras minúsculas e números, fácil de digitar no celular), mostrada uma única vez com o botão "Copiar mensagem de acesso". Ela vale por 72 h (`AUTH_TEMP_PASSWORD_HOURS`) e para um único acesso: no primeiro login a pessoa define a própria senha, sem precisar digitar a provisória de novo. A senha curta é segura nesse uso porque é aleatória, de uso único, com prazo e protegida pelo bloqueio de tentativas; a senha definitiva continua exigindo a política completa (abaixo).
 
 Pelo terminal, para recuperar o acesso ou criar o administrador num servidor remoto:
 
@@ -38,7 +38,7 @@ A regra é aplicada no servidor (`core/auth_middleware.py`), e não só esconden
 
 | Item | Como |
 |---|---|
-| Senha | scrypt (RFC 7914, n=2¹⁴, r=8, p=1) com sal aleatório por senha, somente biblioteca padrão. Mínimo de 10 caracteres, sem conter o usuário (NIST SP 800-63B: comprimento acima de regras de complexidade) |
+| Senha | scrypt (RFC 7914, n=2¹⁴, r=8, p=1) com sal aleatório por senha, somente biblioteca padrão. Mínimo de 8 caracteres, com letra maiúscula, minúscula, número e símbolo, sem conter o usuário e fora de uma lista de senhas comuns como "Senha@123" (NIST SP 800-63B); a tela mostra cada requisito marcado ao vivo, com a mesma lista do servidor |
 | Sessão | token aleatório de 256 bits em cookie `HttpOnly`, `SameSite=Lax` e `Secure` quando a conexão é HTTPS. O banco guarda só o SHA-256 do token. Validade de 12 h e encerramento após 2 h sem uso (`AUTH_SESSION_HOURS`, `AUTH_IDLE_MINUTES`) |
 | Força bruta | após 5 erros seguidos (`AUTH_MAX_FAILED`) o par **usuário + endereço** fica bloqueado por 15 min (`AUTH_LOCK_MINUTES`): quem erra de fora não tranca o dono, que entra de outro endereço. Limite extra de 20 falhas por IP a cada 10 min, que também conta erros da senha atual na troca de senha. No máximo 4 verificações scrypt simultâneas. A resposta é idêntica (401, mesma mensagem e mesmo tempo) para usuário inexistente, senha errada e bloqueio, sem revelar quem existe |
 | IP do visitante | vale o IP da conexão. O IP em `X-Vercel-Forwarded-For`/`X-Real-IP` só é aceito com o segredo do proxy (`PROXY_SECRET` no cabeçalho `X-Proxy-Secret`); sem ele, quem chama o túnel direto não consegue forjar o IP |
