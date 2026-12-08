@@ -107,6 +107,7 @@ class Settings(BaseSettings):
     AUTH_IDLE_MINUTES: float = 120.0      # encerra a sessão após esse tempo sem uso
     AUTH_MAX_FAILED: int = 5              # tentativas erradas seguidas antes do bloqueio
     AUTH_LOCK_MINUTES: float = 15.0       # duração do bloqueio da conta
+    AUTH_TEMP_PASSWORD_HOURS: int = 72   # validade da senha provisória
     AUTH_COOKIE_NAME: str = "visiovia_session"
     AUTH_COOKIE_SECURE: Optional[bool] = None   # None = automático (Secure quando a requisição é HTTPS)
 

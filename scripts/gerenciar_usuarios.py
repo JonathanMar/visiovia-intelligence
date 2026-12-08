@@ -32,6 +32,7 @@ from infrastructure.database.models import UserModel  # noqa: E402
 from infrastructure import auth_service as svc  # noqa: E402
 from api.auth import _temp_password  # noqa: E402
 from core.security import ROLES  # noqa: E402
+from core.settings import settings  # noqa: E402
 
 
 def _user(db, username: str) -> UserModel:
@@ -80,10 +81,10 @@ def main() -> None:
         elif a.cmd == "redefinir-senha":
             u = _user(db, a.usuario)
             temp = _temp_password()
-            svc.set_password(db, u, temp, must_change=True)
+            svc.set_password(db, u, temp, must_change=True, temporary=True)
             svc.revoke_user_sessions(db, u.id)
             svc.audit(db, actor, "user_updated", {"usuario": u.username, "senha_redefinida": True, "via": "terminal"})
-            print(f"Senha provisória de '{u.username}': {temp}\n(troca obrigatória no próximo login)")
+            print(f"Senha provisória de '{u.username}': {temp}\n(troca obrigatória no próximo login; vale por {settings.AUTH_TEMP_PASSWORD_HOURS} h)")
         elif a.cmd == "desbloquear":
             u = _user(db, a.usuario)
             u.locked_until, u.failed_attempts = None, 0

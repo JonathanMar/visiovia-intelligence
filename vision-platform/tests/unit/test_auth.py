@@ -350,3 +350,25 @@ class TestEndurecimento:
             admin.post("/api/auth/password", json={"current_password": "errada errada", "new_password": "nova frase bem longa 1"})
         r = admin.post("/api/auth/password", json={"current_password": ADMIN_PW, "new_password": "nova frase bem longa 1"})
         assert r.status_code == 429
+
+
+class TestSenhaProvisoria:
+    def test_curta_e_facil_de_digitar(self, admin):
+        import api.auth as auth_api
+        r = admin.post("/api/auth/users", json={"username": "op1", "role": "operador"})
+        temp = r.json()["temporary_password"]
+        assert len(temp) == 8 and set(temp) <= set(auth_api.TEMP_ALPHABET)
+        c = new_client()
+        assert c.post("/api/auth/login", json={"username": "op1", "password": temp}).status_code == 200
+        # a senha definitiva continua exigindo a política completa
+        r = c.post("/api/auth/password", json={"current_password": temp, "new_password": "curta1"})
+        assert r.status_code == 400
+
+    def test_vence_depois_do_prazo(self, admin, db_factory):
+        temp = admin.post("/api/auth/users", json={"username": "op2", "role": "leitor"}).json()["temporary_password"]
+        db = db_factory()
+        u = db.query(UserModel).filter_by(username="op2").one()
+        u.password_changed_at -= timedelta(hours=settings.AUTH_TEMP_PASSWORD_HOURS + 1)
+        db.commit(); db.close()
+        r = new_client().post("/api/auth/login", json={"username": "op2", "password": temp})
+        assert r.status_code == 401 and r.json()["code"] == "temp_expired"

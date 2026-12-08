@@ -10,7 +10,7 @@ O painel e toda a API exigem login (`AUTH_ENABLED=true`, padrão). Só ficam abe
    passo só funciona **na própria máquina do servidor**. Atrás de um proxy reverso, toda requisição parece local:
    nesse caso, crie o administrador pelo terminal **antes** de expor o serviço.
 3. Para criar outras contas, use o menu do usuário (canto superior direito) → **Usuários e acessos**. O sistema
-   gera uma **senha provisória**, mostrada uma única vez, e a pessoa define a própria senha no primeiro login.
+   gera uma **senha provisória** curta (8 letras minúsculas e números, fácil de digitar no celular), mostrada uma única vez com o botão "Copiar mensagem de acesso". Ela vale por 72 h (`AUTH_TEMP_PASSWORD_HOURS`) e para um único acesso: no primeiro login a pessoa define a própria senha, sem precisar digitar a provisória de novo. A senha curta é segura nesse uso porque é aleatória, de uso único, com prazo e protegida pelo bloqueio de tentativas; a senha definitiva continua exigindo 10 caracteres.
 
 Pelo terminal, para recuperar o acesso ou criar o administrador num servidor remoto:
 

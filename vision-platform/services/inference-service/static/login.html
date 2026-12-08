@@ -34,6 +34,8 @@
     .foot { margin-top: 18px; font-size: .72rem; color: var(--muted); text-align: center; }
     form[hidden] { display: none; }
       @media (max-width: 760px) { input { font-size: 16px; } }  /* evita o zoom automático do iOS */
+      .show-pass { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: .78rem; cursor: pointer; }
+    .show-pass input { width: auto; margin: 0; }
   </style>
 </head>
 <body>
@@ -50,6 +52,7 @@
       <input id="l-user" name="username" autocomplete="username" autocapitalize="none" required autofocus>
       <label for="l-pass">Senha</label>
       <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
+      <label class="show-pass"><input type="checkbox" data-show="l-pass"> Mostrar senha</label>
       <button type="submit">Entrar</button>
     </form>
 
@@ -64,6 +67,7 @@
       <input id="s-pass" type="password" autocomplete="new-password" required>
       <label for="s-pass2">Repita a senha</label>
       <input id="s-pass2" type="password" autocomplete="new-password" required>
+      <label class="show-pass"><input type="checkbox" data-show="s-pass,s-pass2"> Mostrar senhas</label>
       <p class="hint" id="s-rule"></p>
       <button type="submit">Criar administrador e entrar</button>
     </form>
@@ -71,12 +75,15 @@
     <form id="f-change" hidden autocomplete="off">
       <h2>Defina uma nova senha</h2>
       <p class="hint">Sua senha atual é provisória. Troque-a para continuar.</p>
-      <label for="c-cur">Senha provisória</label>
-      <input id="c-cur" type="password" autocomplete="current-password" required>
+      <div id="c-cur-wrap">
+        <label for="c-cur">Senha provisória</label>
+        <input id="c-cur" type="password" autocomplete="current-password" required>
+      </div>
       <label for="c-new">Nova senha</label>
       <input id="c-new" type="password" autocomplete="new-password" required>
       <label for="c-new2">Repita a nova senha</label>
       <input id="c-new2" type="password" autocomplete="new-password" required>
+      <label class="show-pass"><input type="checkbox" data-show="c-cur,c-new,c-new2"> Mostrar senhas</label>
       <p class="hint" id="c-rule"></p>
       <button type="submit">Salvar e continuar</button>
     </form>
@@ -128,9 +135,15 @@
   }
 
   $('f-login').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
-    const d = await post('/api/auth/login', { username: $('l-user').value, password: $('l-pass').value });
+    const typed = $('l-pass').value;
+    const d = await post('/api/auth/login', { username: $('l-user').value, password: typed });
     $('l-pass').value = '';
-    if (d.user && d.user.must_change_password) { show('f-change'); msg('Entrou com senha provisória: defina a sua.', 'ok'); return; }
+    if (d.user && d.user.must_change_password) {
+      // Não pede a provisória de novo: acabou de ser digitada
+      $('c-cur').value = typed; $('c-cur-wrap').hidden = true;
+      show('f-change'); $('c-new').focus();
+      msg('Bem-vindo! Agora escolha a sua senha.', 'ok'); return;
+    }
     location.replace(nextUrl());
   }); });
 
@@ -146,11 +159,25 @@
     location.replace(nextUrl());
   }); });
 
+  document.querySelectorAll('[data-show]').forEach(cb => cb.addEventListener('change', () => {
+    cb.dataset.show.split(',').forEach(id => { $(id).type = cb.checked ? 'text' : 'password'; });
+  }));
+  // contador ao vivo do tamanho e da confirmação
+  for (const [inp, conf, out] of [['s-pass', 's-pass2', 's-rule'], ['c-new', 'c-new2', 'c-rule']]) {
+    const base = () => $(out).dataset.base || ($(out).dataset.base = $(out).textContent);
+    const upd = () => {
+      const n = $(inp).value.length, ok = n >= minLen, same = !$(conf).value || $(conf).value === $(inp).value;
+      $(out).textContent = n ? `${n}/${minLen} caracteres ${ok ? '✓' : ''}${same ? '' : ' · as senhas não conferem'}` : base();
+      $(out).style.color = n && (!ok || !same) ? 'var(--danger, #b54a4a)' : '';
+    };
+    $(inp).addEventListener('input', () => { base(); upd(); }); $(conf).addEventListener('input', upd);
+  }
+
   (async () => {
     try {
       const st = await fetch('/api/auth/status', { credentials: 'same-origin' }).then(r => r.json());
       minLen = st.password_min_length || minLen;
-      const rule = `Mínimo de ${minLen} caracteres, sem conter o nome de usuário. Prefira uma frase.`;
+      const rule = `Mínimo de ${minLen} caracteres, sem o nome de usuário. Dica: uma frase curta é fácil de lembrar e difícil de adivinhar (ex.: "cafe na praça às 7").`;
       $('s-rule').textContent = rule; $('c-rule').textContent = rule;
       if (!st.auth_enabled) { location.replace('/'); return; }
       if (st.needs_setup) { show('f-setup'); return; }

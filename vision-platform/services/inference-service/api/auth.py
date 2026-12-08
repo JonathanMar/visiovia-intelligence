@@ -242,10 +242,16 @@ class UserUpdateRequest(BaseModel):
     unlock: bool = False
 
 
+TEMP_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # minúsculas e dígitos sem ambiguidade (0/o, 1/l/i)
+
+
 def _temp_password() -> str:
-    # 4 blocos de 4 caracteres sem ambiguidade (sem 0/O, 1/l/I)
-    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
-    return "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(4))
+    """8 caracteres fáceis de digitar no celular (~40 bits).
+
+    Basta porque a senha provisória serve para um único acesso: troca obrigatória,
+    validade de AUTH_TEMP_PASSWORD_HOURS e bloqueio/limite de tentativas.
+    """
+    return "".join(secrets.choice(TEMP_ALPHABET) for _ in range(8))
 
 
 @router.get("/users")
@@ -262,7 +268,8 @@ def create_user(req: UserCreateRequest, request: Request, db: Session = Depends(
     if not password:
         password = temp = _temp_password()
     try:
-        user = svc.create_user(db, req.username, password, req.role, req.full_name, must_change_password=True)
+        user = svc.create_user(db, req.username, password, req.role, req.full_name, must_change_password=True,
+                               temporary=temp is not None)
     except svc.AuthError as e:
         return _err(e)
     svc.audit(db, actor, "user_created", {"usuario": user.username, "papel": user.role}, _ip(request))
@@ -302,7 +309,7 @@ def update_user(user_id: str, req: UserUpdateRequest, request: Request, db: Sess
     temp = None
     if req.reset_password:
         temp = _temp_password()
-        svc.set_password(db, user, temp, must_change=True)
+        svc.set_password(db, user, temp, must_change=True, temporary=True)
         changes["senha_redefinida"] = True
     if "papel" in changes or changes.get("ativo") is False or req.reset_password:
         # Permissões ou credenciais mudaram: encerra as sessões do usuário
