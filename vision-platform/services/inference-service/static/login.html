@@ -102,9 +102,14 @@
   let minLen = 10;
 
   function nextUrl() {
-    const n = params.get('next') || '/';
-    return (n.startsWith('/') && !n.startsWith('//') && !n.startsWith('/login')) ? n : '/';
+    // Só caminhos deste mesmo site: o navegador interpreta "/\\evil.com" e "/\t/evil.com" como outro domínio
+    try {
+      const u = new URL(params.get('next') || '/', location.origin);
+      if (u.origin !== location.origin || u.pathname.startsWith('/login')) return '/';
+      return u.pathname + u.search + u.hash;
+    } catch (e) { return '/'; }
   }
+
   function show(id) { ['f-login', 'f-setup', 'f-change'].forEach(f => $(f).hidden = (f !== id)); const el = $(id).querySelector('input'); if (el) el.focus(); }
   function msg(text, kind = 'err') { const m = $('msg'); m.textContent = text || ''; m.className = 'msg ' + kind; }
 

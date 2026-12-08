@@ -26,6 +26,7 @@ from pydantic import BaseModel
 
 from api.upload import IMAGE_EXTS, process_image_frame
 from core.settings import settings
+from core.input_safety import clean_text
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/batch")
@@ -139,26 +140,43 @@ def list_presets():
         ok = p["images"].is_dir() and (p.get("lista") is None or p["lista"].is_file())
         n = len(_list_images(p["images"], False, p.get("lista"))) if ok else 0
         out.append({"key": key, "nome": p["nome"], "modelo": p["modelo"], "imagens": n,
-                    "disponivel": ok and n > 0, "aviso": p["aviso"], "pasta": str(p["images"])})
+                    "disponivel": ok and n > 0, "aviso": p["aviso"]})
     return {"presets": out}
+
+
+def _allowed_roots() -> list[Path]:
+    roots = [settings._REPO_ROOT, settings.HELMET_DATASET_DIR, settings.SEATBELT_DATASET_DIR,
+             settings.SEATBELT_CLEAN_DATASET_DIR, settings.VIDEOS_DIR]
+    roots += [r for r in settings.BATCH_ALLOWED_DIRS.split(",") if r.strip()]
+    return [Path(r.strip()).expanduser().resolve() for r in roots]
+
+
+def _folder_allowed(folder: Path) -> bool:
+    """Só pastas do projeto, dos datasets ou listadas em BATCH_ALLOWED_DIRS (o painel é público)."""
+    real = folder.resolve()
+    return any(real == root or real.is_relative_to(root) for root in _allowed_roots())
 
 
 @router.post("/start")
 def start_batch(req: BatchRequest):
+    req.camera_id = clean_text(req.camera_id, "camera_id", 100) or None
     if req.preset:
         p = _presets().get(req.preset)
         if p is None:
             return JSONResponse(status_code=404, content={"detail": f"Conjunto desconhecido: {req.preset}"})
         if not p["images"].is_dir():
-            return JSONResponse(status_code=404, content={"detail": f"Pasta não encontrada: {p['images']}"})
+            return JSONResponse(status_code=404, content={"detail": f"Pasta do conjunto não encontrada: {req.preset}"})
         files = _list_images(p["images"], False, p.get("lista"))
         labels_dir, camera_id = p["labels"], req.camera_id or f"lote:{req.preset}"
     elif req.folder:
         folder = Path(req.folder).expanduser()
-        if not folder.is_dir():
-            return JSONResponse(status_code=404, content={"detail": f"Pasta não encontrada: {folder}"})
+        if not _folder_allowed(folder) or not folder.is_dir():
+            return JSONResponse(status_code=404, content={
+                "detail": "Pasta não encontrada ou fora das pastas permitidas (projeto, datasets "
+                          "ou BATCH_ALLOWED_DIRS)."})
         files = _list_images(folder, req.recursive)
-        labels_dir, camera_id = None, req.camera_id or f"lote:{folder.name}"
+        safe_name = clean_text(folder.name.replace("&", "e"), "pasta", 100) if folder.name else "pasta"
+        labels_dir, camera_id = None, req.camera_id or f"lote:{safe_name}"
     else:
         return JSONResponse(status_code=422, content={"detail": "Informe 'preset' ou 'folder'."})
     if req.limit:

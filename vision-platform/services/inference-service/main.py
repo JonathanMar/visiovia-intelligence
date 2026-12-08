@@ -11,6 +11,7 @@ from infrastructure.database.database import (
 )
 from api.health import router as health_router
 from api.auth import router as auth_router
+from core.security_headers import SecurityHeadersMiddleware
 from core.auth_middleware import AuthMiddleware
 from api.stats import router as stats_router
 from api.model_metrics import router as model_metrics_router
@@ -94,7 +95,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(AuthMiddleware)   # login obrigatório (AUTH_ENABLED); ver docs/AUTENTICACAO.md
+app.add_middleware(AuthMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)   # externo: vale também para as respostas do login   # login obrigatório (AUTH_ENABLED); ver docs/AUTENTICACAO.md
 
 app.include_router(health_router)
 app.include_router(auth_router)

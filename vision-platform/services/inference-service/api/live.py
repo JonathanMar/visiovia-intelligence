@@ -19,9 +19,10 @@ import threading
 import uuid as _uuid
 from typing import AsyncGenerator, Optional
 
+import anyio
 import cv2
 import numpy as np
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from infrastructure.database.database import SessionLocal
@@ -1473,17 +1474,26 @@ def live_line_events(format: str = "json"):
 
 
 @router.get("/stream")
-async def live_stream():
+async def live_stream(request: Request):
     """
     SSE: envia a cada frame disponível um evento JSON com:
       - frame: JPEG em base64
       - detections: lista de {label, category, confidence}
       - fps, frames_processed, total_detections_live, vehicle_count_live, resolution
     """
+    from core.auth_middleware import session_still_valid
+    session_token = request.cookies.get(settings.AUTH_COOKIE_NAME)
+
     async def event_generator() -> AsyncGenerator[str, None]:
         last_frame_sent = None
+        next_session_check = time.monotonic() + 30
         while True:
             await asyncio.sleep(0.03)  # ~33 Hz: antes era 10 Hz, o que limitava a exibição a 10 fps
+            if time.monotonic() >= next_session_check:
+                # Logout/desativação encerram o stream (ele não passa de novo pelo middleware)
+                next_session_check = time.monotonic() + 30
+                if not await anyio.to_thread.run_sync(session_still_valid, session_token):
+                    return
 
             with _state_lock:
                 running = _live_state["running"]

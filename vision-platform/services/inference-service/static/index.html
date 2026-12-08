@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VisioVia | Painel de Monitoramento e Validação - TCC CCOMP IFSULDEMINAS</title>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" integrity="sha384-e6nUZLBkQ86NJ6TVVKAeSaK8jWa3NhkYWZFomE39AvDbQWeie9PlQqM3pmYW5d1g" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js" integrity="sha384-o5uz97et3bErHvpKfD4Jz4n0JfhJDWABFuF4NP+iEEDxE1VwMWJ19QGR0lqFZnr6" crossorigin="anonymous"></script>
   <style>
     :root {
       --bg:          #f4f6f8;
@@ -1467,7 +1467,7 @@
     const t = document.createElement('div');
     const icons = { ok: 'OK', err: 'ERRO', warn: 'AVISO' };
     t.className = `toast ${type}`;
-    t.innerHTML = `<strong style=\"font-size:.72rem;letter-spacing:.03em;color:#5f6f82;min-width:42px\">${icons[type]||'INFO'}</strong><span>${msg}</span>`;
+    t.innerHTML = `<strong style=\"font-size:.72rem;letter-spacing:.03em;color:#5f6f82;min-width:42px\">${icons[type]||'INFO'}</strong><span>${escA(msg)}</span>`;
     c.appendChild(t);
     requestAnimationFrame(() => t.classList.add('show'));
     setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3500);
@@ -1492,7 +1492,7 @@
                  speed_violation:['Excesso Vel.','tag-d'], helmet_violation:['S/ Capacete','tag-d'],
                  seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'], wrong_way_violation:['Contramão','tag-d'],
                  illegal_parking_violation:['Estac. proibido','tag-d'], sidewalk_violation:['Na calçada','tag-d'], pedestrian_priority_violation:['Pref. pedestre','tag-d'], crosswalk_stop_violation:['Parado na faixa','tag-d'], moto_overload_violation:['Moto +1 passag.','tag-d'], forbidden_crossing_violation:['Conversão proibida','tag-d'], stop_sign_violation:['Não parou no PARE','tag-d'] };
-    const [lbl, cls] = m[cat] || [cat||'Outro','tag-o'];
+    const [lbl, cls] = m[cat] || [escA(cat||'Outro'),'tag-o'];
     return `<span class="tag ${cls}">${lbl}</span>`;
   }
 
@@ -1679,14 +1679,14 @@
           + `<div style="color:#8a99ab;font-size:.68rem">${o.conjunto} · ${o.imagens} imagens</div>`;
       document.getElementById('model-metrics-body').innerHTML = d.models.map(m => `
         <tr style="border-top:1px solid #eef1f5;">
-          <td style="padding:.45rem .4rem;font-weight:600;color:#24364a;">${m.name}</td>
+          <td style="padding:.45rem .4rem;font-weight:600;color:#24364a;">${escA(m.name)}</td>
           <td style="padding:.45rem .4rem;">${fmtField(m)}</td>
           <td style="padding:.45rem .4rem;">${m.validated} <span style="color:#8a99ab">(${m.correct}✓ ${m.incorrect}✗)</span></td>
           <td style="padding:.45rem .4rem;">${m.pending}</td>
           <td style="padding:.45rem .4rem;">${fmtOff(m.offline)}</td>
         </tr>` + m.by_category.map(c => `
         <tr>
-          <td style="padding:.25rem .4rem .25rem 1.3rem;color:#5f6f82;">↳ ${c.name}</td>
+          <td style="padding:.25rem .4rem .25rem 1.3rem;color:#5f6f82;">↳ ${escA(c.name)}</td>
           <td style="padding:.25rem .4rem;">${fmtField(c)}</td>
           <td style="padding:.25rem .4rem;">${c.validated} <span style="color:#8a99ab">(${c.correct}✓ ${c.incorrect}✗)</span></td>
           <td style="padding:.25rem .4rem;">${c.pending}</td><td></td>
@@ -1915,7 +1915,7 @@
         const acc = c.accuracy != null ? c.accuracy.toFixed(1) + '%' : '—';
         const viol = (c.speed_violations || 0) + (c.helmet_violations || 0);
         return `<tr>
-          <td><strong>${c.camera_id}</strong></td>
+          <td><strong>${escA(c.camera_id)}</strong></td>
           <td>${c.total.toLocaleString()}</td>
           <td>${c.vehicles.toLocaleString()}</td>
           <td>${c.motorcycles.toLocaleString()}</td>
@@ -1953,7 +1953,7 @@
           : '';
         return `<tr class="${isViol?'row-viol':''}">
           <td class="ts">${ts}</td>
-          <td><strong>${i.label||'—'}</strong></td>
+          <td><strong>${escA(i.label||'—')}</strong></td>
           <td>${tagHTML(i.category)}</td>
           <td>
             <div class="conf-wrap">
@@ -1961,7 +1961,7 @@
               <span style="font-size:.72rem;color:var(--muted);min-width:32px">${conf}%</span>
             </div>
           </td>
-          <td style="color:var(--muted);font-size:.75rem">${i.camera_id||'—'}</td>
+          <td style="color:var(--muted);font-size:.75rem">${escA(i.camera_id||'—')}</td>
           <td>${frame}</td>
           <td>
             <div style="display:flex;flex-direction:column;gap:.25rem;align-items:flex-start;">
@@ -2254,7 +2254,7 @@
   async function loadTestSetContexts() {
     try {
       const d = await fetch('/api/testsets').then(r => r.json());
-      document.getElementById('rv-context-list').innerHTML = d.test_sets.map(t => `<option value="${t.context}">${t.images} imagem(ns)</option>`).join('');
+      document.getElementById('rv-context-list').innerHTML = d.test_sets.map(t => `<option value="${escA(t.context)}">${t.images} imagem(ns)</option>`).join('');
     } catch (e) {}
   }
   async function saveToTestSet() {
@@ -2326,7 +2326,7 @@
     try {
       const d = await fetch('/api/live/cameras').then(r => r.json());
       document.getElementById('cam-select').innerHTML = d.cameras.map(c =>
-        `<option value="${c.id}">${c.label}</option>`).join('');
+        `<option value="${escA(c.id)}">${escA(c.label)}</option>`).join('');
     } catch(e) {
       document.getElementById('cam-select').innerHTML = '<option value="demo_synthetic">Câmera Demo</option>';
     }
@@ -2334,7 +2334,7 @@
   loadCameras();
 
   function setStatus(msg, color='var(--muted)') {
-    document.getElementById('status-bar').innerHTML = `<span style="color:${color}">${msg}</span>`;
+    document.getElementById('status-bar').innerHTML = `<span style="color:${color}">${escA(msg)}</span>`;
   }
 
   function updateFeedUI(dets) {
@@ -2346,7 +2346,7 @@
         ? `<span class="speed-pill ${isViol ? 'speed-err' : 'speed-ok'}">${parseFloat(d.speed_kmh).toFixed(1)} km/h</span>`
         : '';
       return `<div class="feed-item fi-${cat}">
-        <span style="font-weight:600">${d.label||'—'}</span>
+        <span style="font-weight:600">${escA(d.label||'—')}</span>
         <div style="display:flex;align-items:center;gap:.3rem">
           ${speedPill}
           <span style="font-size:.72rem;color:var(--muted)">${Math.round(d.confidence||0)}%</span>
@@ -2368,7 +2368,7 @@
     document.getElementById('academic-formula').innerHTML = `
       <strong>Modelo Cinemático:</strong> Δd_m = Δpx · (d_frame / H_frame) &nbsp;|&nbsp; v_inst = 3,6 · (Δd_m / Δt) &nbsp;|&nbsp; v_t = α·v_inst + (1−α)·v_{t−1} (α=0,7 se n≤5; 0,3 se n&gt;5; teto 180 km/h)<br>
       <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
-      Objeto em análise: <span>${first.label}</span> (track_id: <span>${first.track_id ?? 'N/D'}</span>) &nbsp;|&nbsp; Confiança: <span>${first.confidence ?? 'N/D'}%</span><br>
+      Objeto em análise: <span>${escA(first.label)}</span> (track_id: <span>${first.track_id ?? 'N/D'}</span>) &nbsp;|&nbsp; Confiança: <span>${first.confidence ?? 'N/D'}%</span><br>
       Calibração: <span>d_frame = ${dist} m</span> &nbsp;|&nbsp; Limite: <span>v_max = ${maxS} km/h</span> &nbsp;|&nbsp; Resolução: <span>${data.resolution || 'N/D'}</span><br>
       Velocidade estimada (EMA): <span style="font-size:1.05rem;color:${spd != null && spd > maxS ? 'var(--danger)' : 'var(--success)'}">
         ${spd != null ? spd.toFixed(2) + ' km/h' : 'N/D'}
@@ -2926,7 +2926,7 @@
     try {
       batchPresets = (await fetch('/api/batch/presets').then(r => r.json())).presets || [];
       document.getElementById('batch-preset').innerHTML = batchPresets.map(p =>
-        `<option value="${p.key}" ${p.disponivel ? '' : 'disabled'}>${p.nome} — ${p.imagens} imagens${p.disponivel ? '' : ' (não encontrado)'}</option>`).join('');
+        `<option value="${escA(p.key)}" ${p.disponivel ? '' : 'disabled'}>${escA(p.nome)} — ${p.imagens} imagens${p.disponivel ? '' : ' (não encontrado)'}</option>`).join('');
       onBatchPresetChange();
     } catch (e) { document.getElementById('batch-preset-info').textContent = 'Erro ao listar conjuntos.'; }
   }
@@ -3106,7 +3106,7 @@
         container.innerHTML = data.detections.map(d => `
           <div style="display:flex;justify-content:space-between;padding:.5rem;background:var(--bg);border-radius:6px;margin-bottom:.4rem;border-left:3px solid ${getCategoryColor(d.category)};">
             <div>
-              <strong>${d.label}</strong> <span class="tag ${getCategoryTagClass(d.category)}">${getCategoryLabel(d.category)}</span>
+              <strong>${escA(d.label)}</strong> <span class="tag ${getCategoryTagClass(d.category)}">${getCategoryLabel(d.category)}</span>
             </div>
             <div style="text-align:right;">
               <div style="font-weight:600;color:var(--primary);">${d.confidence}%</div>
@@ -3257,7 +3257,7 @@
   }
   function getCategoryLabel(cat) {
     const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', other:'Outro' };
-    return labels[cat] || cat;
+    return labels[cat] || escA(cat);
   }
 
   /* ── Polling ────────────────────────────────────────────── */

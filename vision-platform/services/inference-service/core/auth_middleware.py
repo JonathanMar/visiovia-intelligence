@@ -27,7 +27,7 @@ from core.settings import settings
 
 PUBLIC_EXACT = {"/login", "/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/logout",
                 "/favicon.ico"}
-PUBLIC_PREFIXES = ("/health",)
+PUBLIC_PREFIXES = ("/health/",)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 ADMIN_PREFIXES = ("/api/auth/users", "/api/auth/audit", "/api/auth/sessions")
 ADMIN_UNSAFE_EXACT = {"/api/reset"}
@@ -46,6 +46,13 @@ def _cookie(headers: dict, name: str) -> Optional[str]:
         if k == name:
             return v
     return None
+
+
+def session_still_valid(token: Optional[str]) -> bool:
+    """Para conexões longas (SSE): a sessão ainda vale? (logout, desativação, expiração)."""
+    if not settings.AUTH_ENABLED:
+        return True
+    return bool(token) and _resolve_user(token) is not None
 
 
 def _resolve_user(token: str) -> Optional[dict]:
@@ -104,7 +111,7 @@ class AuthMiddleware:
         # CSRF: requisição que altera dados vinda de outra origem
         if method not in SAFE_METHODS:
             origin = headers.get("origin")
-            if origin and origin != "null" and not _origin_allowed(origin, headers):
+            if origin and (origin == "null" or not _origin_allowed(origin, headers)):
                 return await self._send_json(send, 403, {"detail": "Origem da requisição não permitida.",
                                                          "code": "bad_origin"})
 

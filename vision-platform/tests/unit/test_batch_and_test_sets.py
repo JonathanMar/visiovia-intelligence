@@ -109,6 +109,7 @@ class TestBatch:
             calls.append((cam, kw["gt_label_src"], kw["only_specialists"]))
             return {"saved_count": 1 if len(calls) != 2 else 0}
         monkeypatch.setattr(batch, "process_image_frame", fake)
+        monkeypatch.setattr(batch.settings, "BATCH_ALLOWED_DIRS", str(tmp_path))   # fora do projeto
         r = batch.start_batch(batch.BatchRequest(folder=str(tmp_path / "fotos")))
         assert r["total"] == 3 and r["camera_id"] == "lote:fotos"
         for _ in range(100):

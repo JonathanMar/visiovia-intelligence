@@ -35,6 +35,8 @@ def db_factory(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "AUTH_MAX_FAILED", 3)
     import api.auth as auth_api
     auth_api._ip_fails.clear()
+    from infrastructure import auth_service as _svc
+    _svc._fail_counts.clear(); _svc._locked.clear()
     return factory
 
 
@@ -138,7 +140,8 @@ class TestLogin:
         for _ in range(settings.AUTH_MAX_FAILED):
             c.post("/api/auth/login", json={"username": "admin", "password": "errada-errada"})
         r = c.post("/api/auth/login", json={"username": "admin", "password": ADMIN_PW})
-        assert r.status_code == 423   # bloqueada mesmo com a senha certa
+        assert r.status_code == 401   # bloqueada mesmo com a senha certa, sem revelar que a conta existe
+        assert r.json()["code"] == "invalid_credentials"
         users = admin.get("/api/auth/users").json()["users"]
         uid = next(u["id"] for u in users if u["username"] == "admin")
         assert admin.patch(f"/api/auth/users/{uid}", json={"unlock": True}).status_code == 200
@@ -256,10 +259,94 @@ class TestAtrasDeTunel:
         r = admin.post("/api/live/stop", headers={**origin, "x-forwarded-host": "visiovia.vercel.app"})
         assert r.status_code != 403
 
-    def test_limite_por_ip_usa_ip_real_da_vercel(self, admin):
+    def test_ip_do_cabecalho_so_com_segredo_do_proxy(self, admin, monkeypatch):
         import api.auth as auth_api
+        hdr = {"x-vercel-forwarded-for": "198.51.100.7"}
+        admin.post("/api/auth/login", headers=hdr, json={"username": "ninguem", "password": "errada errada"})
+        assert "198.51.100.7" not in auth_api._ip_fails        # cabeçalho forjado é ignorado
+        monkeypatch.setattr(settings, "PROXY_SECRET", "s3gredo-do-proxy")
+        admin.post("/api/auth/login", headers={**hdr, "x-proxy-secret": "errado"},
+                   json={"username": "ninguem", "password": "errada errada"})
+        assert "198.51.100.7" not in auth_api._ip_fails
         for _ in range(auth_api._IP_MAX_FAILS):
-            admin.post("/api/auth/login", headers={"x-vercel-forwarded-for": "198.51.100.7"},
+            admin.post("/api/auth/login", headers={**hdr, "x-proxy-secret": "s3gredo-do-proxy"},
                        json={"username": "ninguem", "password": "errada errada"})
         assert auth_api._ip_blocked("198.51.100.7")
-        assert not auth_api._ip_blocked("testclient")
+
+    def test_bloqueio_vale_so_para_o_endereco_do_atacante(self, admin, monkeypatch):
+        monkeypatch.setattr(settings, "PROXY_SECRET", "s3gredo-do-proxy")
+        atacante = {"x-vercel-forwarded-for": "203.0.113.66", "x-proxy-secret": "s3gredo-do-proxy"}
+        c = new_client()
+        for _ in range(settings.AUTH_MAX_FAILED + 1):
+            assert c.post("/api/auth/login", headers=atacante,
+                          json={"username": "admin", "password": "errada-errada"}).status_code == 401
+        assert c.post("/api/auth/login", headers=atacante,
+                      json={"username": "admin", "password": ADMIN_PW}).status_code == 401
+        # o dono, de outro endereço, continua entrando
+        assert new_client().post("/api/auth/login", json={"username": "admin", "password": ADMIN_PW}).status_code == 200
+
+
+class TestEndurecimento:
+    """Achados da auditoria: XSS armazenado, caminho de arquivo, pasta do lote, cabeçalhos."""
+
+    def _det(self, db_factory):
+        db = db_factory()
+        d = DetectionModel(label="car", category="vehicle", confidence=0.9, bbox=[0.1, 0.1, 0.2, 0.2],
+                           camera_id="cam", source_model="coco")
+        db.add(d); db.commit(); i = d.id; db.close()
+        return i
+
+    @pytest.mark.parametrize("campo,valor", [
+        ("corrected_category", "/tmp/FORA_DO_REPO"),
+        ("corrected_category", "../../../../x"),
+        ("corrected_label", "<img src=x onerror=alert(1)>"),
+        ("notes", "<script>alert(1)</script>"),
+    ])
+    def test_feedback_recusa_marcacao_e_caminhos(self, admin, db_factory, campo, valor):
+        i = self._det(db_factory)
+        r = admin.post(f"/api/detections/{i}/feedback", json={"is_correct": False, campo: valor})
+        assert r.status_code == 422
+
+    def test_exportacao_presa_a_pasta_base(self, tmp_path, monkeypatch):
+        import api.stats as st
+        from types import SimpleNamespace
+        monkeypatch.setattr(st, "settings", SimpleNamespace(_REPO_ROOT=str(tmp_path)))
+        class D: category = "a/../../../fora"; label = "x"; frame_path = None
+        req = st.FeedbackRequest(is_correct=True, corrected_category="/abs/../../fora")
+        st._export_validation_sample(D(), req)
+        base = tmp_path / "models_local" / "validation"
+        assert sorted(p.name for p in base.iterdir()) == ["abs_fora"]          # virou um nome simples
+        assert sorted(p.name for p in tmp_path.iterdir()) == ["models_local"]  # nada fora da base
+
+    def test_upload_recusa_camera_id_com_html(self, admin):
+        r = admin.post("/api/upload/image", data={"camera_id": "<svg onload=alert(1)>"},
+                       files={"file": ("a.jpg", b"x", "image/jpeg")})
+        assert r.status_code == 422
+
+    def test_lote_so_em_pastas_permitidas(self, admin):
+        r = admin.post("/api/batch/start", json={"folder": "/etc"})
+        assert r.status_code == 404 and "/etc" not in r.text
+        r = admin.post("/api/batch/start", json={"folder": "~/Pictures"})
+        assert r.status_code == 404
+
+    def test_cabecalhos_de_seguranca(self, admin):
+        for url in ("/login", "/api/auth/status", "/api/stats"):
+            h = admin.get(url).headers
+            assert h["x-frame-options"] == "DENY" and h["x-content-type-options"] == "nosniff"
+            assert "frame-ancestors 'none'" in h["content-security-policy"]
+            assert "no-store" in h["cache-control"]
+        assert "strict-transport-security" in admin.get("/login", headers={"x-forwarded-proto": "https"}).headers
+        assert new_client().get("/api/stats").headers["x-frame-options"] == "DENY"   # também no 401
+
+    def test_origin_null_recusado(self, admin):
+        assert admin.post("/api/live/stop", headers={"Origin": "null"}).status_code == 403
+
+    def test_healthz_nao_e_publico(self, db_factory):
+        assert new_client().get("/healthz", follow_redirects=False).status_code in (401, 303)
+
+    def test_troca_de_senha_conta_no_limite_por_ip(self, admin):
+        import api.auth as auth_api
+        for _ in range(auth_api._IP_MAX_FAILS):
+            admin.post("/api/auth/password", json={"current_password": "errada errada", "new_password": "nova frase bem longa 1"})
+        r = admin.post("/api/auth/password", json={"current_password": ADMIN_PW, "new_password": "nova frase bem longa 1"})
+        assert r.status_code == 429

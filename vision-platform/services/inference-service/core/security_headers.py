@@ -1,0 +1,57 @@
+"""Cabeçalhos de segurança em todas as respostas (pela Vercel e pelo túnel direto).
+
+ASGI puro para não atrapalhar o stream SSE.
+"""
+
+from __future__ import annotations
+
+CSP = "; ".join([
+    "default-src 'self'",
+    # O painel usa scripts e handlers inline (onclick); os scripts do CDN têm SRI
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+_STATIC = [
+    (b"x-frame-options", b"DENY"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"same-origin"),
+    (b"content-security-policy", CSP.encode()),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+]
+
+
+class SecurityHeadersMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        headers_in = dict(scope.get("headers", []))
+        https = headers_in.get(b"x-forwarded-proto", b"") == b"https" or scope.get("scheme") == "https"
+        # API, painel e login nunca ficam em cache (frames têm pessoas; dados mudam a cada validação)
+        no_store = path.startswith("/api/") or path in ("/", "/login")
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                names = {k.lower() for k, _ in message.get("headers", [])}
+                extra = [(k, v) for k, v in _STATIC if k not in names]
+                if https:
+                    extra.append((b"strict-transport-security", b"max-age=31536000"))
+                hdrs = list(message.get("headers", []))
+                if no_store:
+                    hdrs = [(k, v) for k, v in hdrs if k.lower() not in (b"cache-control", b"etag", b"last-modified")]
+                    extra.append((b"cache-control", b"no-store, private"))
+                message = {**message, "headers": hdrs + extra}
+            await send(message)
+
+        return await self.app(scope, receive, send_wrapper)

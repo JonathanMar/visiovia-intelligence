@@ -29,6 +29,7 @@ from infrastructure.storage.frame_storage import save_frame, generate_frame_id, 
 from infrastructure.detectors.coco_detector import COCODetector
 from infrastructure.detectors.specialists import analyze_image
 from core.settings import settings
+from core.input_safety import clean_text
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +215,7 @@ async def upload_image(
     os modelos de capacete e cinto (imagem inteira + recortes das motos/veículos).
     Com only_specialists=true grava no banco só capacete/cinto (lotes de validação).
     """
+    camera_id = clean_text(camera_id, "camera_id", 100) or "upload_image"
     if Path(file.filename).suffix.lower() not in IMAGE_EXTS:
         raise HTTPException(status_code=400, detail=f"Formato não suportado. Use: {', '.join(sorted(IMAGE_EXTS))}")
     content = await file.read()
@@ -226,8 +228,8 @@ async def upload_image(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"[UPLOAD] Erro na inferência: {e}")
-        raise HTTPException(status_code=500, detail=f"Erro no processamento: {e}")
+        logger.exception(f"[UPLOAD] Erro na inferência: {e}")
+        raise HTTPException(status_code=500, detail="Erro no processamento da imagem (detalhes no log do servidor).")
     return {"status": "success", "filename": file.filename, **result}
 
 
@@ -252,6 +254,10 @@ def _process_video_background(filepath: str, camera_id: str, frame_skip: int = 1
     finally:
         with _video_state_lock:
             _video_processing_state["running"] = False
+        try:
+            os.remove(filepath)      # o vídeo enviado é temporário
+        except OSError:
+            pass
 
 
 def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
@@ -364,6 +370,7 @@ async def upload_video(
     - **camera_id**: identificador da câmera/origem
     - **frame_skip**: processa 1 a cada N frames (padrão 5)
     """
+    camera_id = clean_text(camera_id, "camera_id", 100) or "upload_video"
     allowed_extensions = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv", ".wmv"}
     file_ext = Path(file.filename).suffix.lower()
     if file_ext not in allowed_extensions:
@@ -377,9 +384,22 @@ async def upload_video(
     temp_filename = f"{uuid.uuid4()}{file_ext}"
     filepath = os.path.join(UPLOAD_DIR, temp_filename)
     
-    content = await file.read()
-    with open(filepath, "wb") as f:
-        f.write(content)
+    # Grava em blocos, com teto de tamanho (não carrega o vídeo inteiro na memória)
+    max_bytes = int(settings.UPLOAD_VIDEO_MAX_MB) * 1024 * 1024
+    written = 0
+    try:
+        with open(filepath, "wb") as f:
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(status_code=413, detail=f"Vídeo maior que {settings.UPLOAD_VIDEO_MAX_MB} MB.")
+                f.write(chunk)
+    except BaseException:
+        try:
+            os.remove(filepath)
+        except OSError:
+            pass
+        raise
     
     # Inicia thread de processamento
     with _video_state_lock:
