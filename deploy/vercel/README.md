@@ -15,8 +15,13 @@ e não é preciso CORS.
    `INFERENCE_DEVICE=auto ./start.sh` (escuta em 127.0.0.1:8000).
 2. Crie o administrador **antes** de expor: abra http://127.0.0.1:8000 no próprio PC
    (pelo túnel o cadastro inicial é recusado de propósito).
-3. Túnel público: `tailscale funnel --bg 8000` (desligar: `tailscale funnel --bg 8000 off`).
-4. Vercel: `cd deploy/vercel && vercel deploy --prod`.
+3. Libere o domínio da Vercel no backend: em `vision-platform/services/inference-service/.env`
+   (não versionado) ponha `AUTH_ALLOWED_ORIGINS=https://visiovia-intelligence.vercel.app` e
+   reinicie. Sem isso o login pela Vercel volta `403 bad_origin`: o proxy não repassa o
+   domínio original em `X-Forwarded-Host`.
+4. Túnel público: `tailscale funnel --bg 8000` (desligar: `tailscale funnel --bg 8000 off`).
+5. Vercel (da raiz do repositório; o `.vercelignore` envia só esta pasta e o projeto usa
+   Root Directory `deploy/vercel`): `npx vercel deploy --prod`.
 
 Se o nome da máquina no Tailscale mudar, ajuste `destination` em `vercel.json`.
 
