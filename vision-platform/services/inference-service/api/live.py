@@ -62,6 +62,29 @@ PUBLIC_CAMERAS = {
         "url": "youtube:KxHrK0fnXdo",
         "description": "Trevo do Indaiá - Chegada da Rodovia dos Tamoios, SP",
     },
+    # Câmeras de campus universitários transmitidas ao vivo pelos canais oficiais no YouTube.
+    # Fuso: Oxford = Brasília + 3 h; costa leste dos EUA = Brasília − 2 h; Seattle = Brasília − 5 h.
+    # Úteis para testar o sistema em vias de campus; o ID muda se o canal reiniciar a transmissão.
+    "campus_oxford_broad_st": {
+        "label": "Campus — Oxford, Broad Street (Real)",
+        "url": "youtube:h8glPXsnezU",
+        "description": "Universidade de Oxford (Oxford Martin School): rua com carros, bicicletas e pedestres",
+    },
+    "campus_ohio": {
+        "label": "Campus — Ohio, EUA (Real)",
+        "url": "youtube:gIw1wBIfQJ8",
+        "description": "Campus em Ohio com via de veículos ao fundo (canal Ohio Campus Webcam)",
+    },
+    "campus_tampa_sykes": {
+        "label": "Campus — Univ. of Tampa, Sykes Plaza (Real)",
+        "url": "youtube:hwx_wAs_wcc",
+        "description": "Praça de pedestres e calçadas (só pessoas; sem veículos)",
+    },
+    "campus_uw_red_square": {
+        "label": "Campus — Univ. of Washington, Red Square (Real)",
+        "url": "youtube:xbx61YpBlgc",
+        "description": "Praça central com fluxo de pedestres (só pessoas; sem veículos)",
+    },
     "demo_synthetic": {
         "label": "Câmera Sintética (Demo TCC)",
         "url": "synthetic",
@@ -901,6 +924,8 @@ def _live_processing_loop(url: str, camera_id: str):
     JPEG_QUALITY = 75
     _last_saved_time: dict = {}   # track_id → timestamp da última vez que foi salvo no DB
     prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
+    dup_streak = 0
+    MAX_DUP_SKIP = 10
     frames_skipped = 0
     with _state_lock:
         drop_frames = bool(_live_state.get("drop_frames", settings.VIDEO_DROP_FRAMES))
@@ -950,16 +975,18 @@ def _live_processing_loop(url: str, camera_id: str):
 
                     # ── Detecta frames duplicados (comum em YouTube HLS) ─────────────
                     # Não se aplica a vídeo gravado: lá todo frame é real.
-                    gray = None if is_file else cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                    if gray is not None and prev_frame_gray is not None:
-                        diff = cv2.absdiff(gray, prev_frame_gray)
-                        mean_diff = np.mean(diff)
-                        # YouTube HLS: frames "congelados" têm ruído ~0.7-0.8
-                        # Movimento real gera mean_diff > 5.0
-                        if mean_diff < 2.0:
-                            continue  # Pula frame duplicado/ruído
+                    # Só descarta cópias praticamente idênticas, e nunca mais que
+                    # MAX_DUP_SKIP seguidas. O limite antigo (diferença média < 2,0 contra o
+                    # último quadro aceito) congelava cenas calmas: um carro ocupa pouco do
+                    # quadro e quase não muda a média, e a comparação ficava presa ao 1º quadro.
+                    gray = None if is_file else cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (160, 90))
+                    if gray is not None and prev_frame_gray is not None and dup_streak < MAX_DUP_SKIP:
+                        if float(np.mean(cv2.absdiff(gray, prev_frame_gray))) < 0.3:
+                            dup_streak += 1
+                            continue
+                    dup_streak = 0
                     if gray is not None:
-                        prev_frame_gray = gray.copy()
+                        prev_frame_gray = gray
 
                 frame_idx += 1
                 # Relógio do frame: tempo do vídeo para arquivo gravado, relógio real nos demais.
