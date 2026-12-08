@@ -3539,13 +3539,14 @@
 
   async function campusData() {
     if (!_campusGeo) {
-      const [g, p] = await Promise.all([fetch('/api/campus/map').then(r => r.json()), fetch('/api/campus/places').then(r => r.json())]);
+      const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('Mapa do campus indisponível no servidor (HTTP ' + r.status + ').'); return r.json(); });
+      const [g, p] = await Promise.all([get('/api/campus/map'), get('/api/campus/places')]);
       _campusGeo = g; campusPlaces = p.places || [];
     }
     return _campusGeo;
   }
   async function loadCampusLocations() {
-    try { campusLocations = (await fetch('/api/campus/locations').then(r => r.json())).locations || {}; } catch (_) {}
+    try { const r = await fetch('/api/campus/locations'); if (r.ok) campusLocations = (await r.json()).locations || {}; } catch (_) {}
     updateCamLocBar(); return campusLocations;
   }
 
@@ -3639,7 +3640,14 @@
     const cat = document.getElementById('campus-cat').value, hrs = document.getElementById('campus-hours').value;
     if (cat) qs.set('category', cat); if (hrs) qs.set('hours', hrs);
     let d;
-    try { d = await fetch('/api/campus/hotspots?' + qs).then(r => r.json()); } catch (_) { return; }
+    try {
+      const r = await fetch('/api/campus/hotspots?' + qs);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      d = await r.json();
+    } catch (_) {
+      document.getElementById('campus-list').innerHTML = '<li class="campus-empty" style="display:block;cursor:default">Não foi possível carregar os pontos do mapa. Atualize a página em instantes.</li>';
+      return;
+    }
     const sel = document.getElementById('campus-cat');
     const prev = sel.value;
     sel.innerHTML = '<option value="">Todas as infrações</option>' + (d.categories || []).map(c => `<option value="${escA(c)}">${escA(catLabel(c))}</option>`).join('');
