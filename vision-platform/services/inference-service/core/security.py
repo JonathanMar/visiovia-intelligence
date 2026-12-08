@@ -23,8 +23,10 @@ SCRYPT_P = 1
 SCRYPT_DKLEN = 32
 
 PASSWORD_MIN_LEN = 8
-ROLES = ("admin", "operador", "leitor")
-ROLE_LABELS = {"admin": "administrador", "operador": "operador", "leitor": "leitor"}
+ROLES = ("admin", "operador", "leitor", "visitante")
+# visitante: conta criada pelo próprio usuário ou o link de demonstração. Vê só as câmeras
+# públicas e testa imagens (nada é gravado); não vê os vídeos nem os dados do TCC.
+ROLE_LABELS = {"admin": "administrador", "operador": "operador", "leitor": "leitor", "visitante": "visitante"}
 
 
 def _b64(b: bytes) -> str:

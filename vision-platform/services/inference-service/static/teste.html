@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>VisioVia | Área de teste</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --surface: #ffffff; --surface2: #f0f3f6; --border: #d7dde5; --text: #1f2d3d; --muted: #5f6f82;
+      --primary: #1f4f8a; --primary-soft: #e8eef6; --danger: #b54a4a; --success: #2e7d5b; --warning: #b07a1a;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45;
+           font-family: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); }
+    .bar { max-width: 1100px; margin: 0 auto; padding: 12px 18px; display: flex; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.05rem; }
+    .brand small { font-weight: 500; color: var(--muted); font-size: .8rem; }
+    .who { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: .82rem; color: var(--muted); }
+    main { max-width: 1100px; margin: 0 auto; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    h1 { font-size: 1.25rem; margin: 0 0 6px; }
+    h2 { font-size: 1.02rem; margin: 0 0 4px; }
+    p { margin: 0; }
+    .muted { color: var(--muted); font-size: .86rem; }
+    .intro { display: grid; gap: 10px; }
+    .intro ul { margin: 4px 0 0; padding-left: 18px; font-size: .9rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--primary);
+           background: var(--primary); color: #fff; border-radius: 6px; padding: 9px 14px; font: inherit; font-size: .88rem;
+           font-weight: 600; cursor: pointer; text-decoration: none; min-height: 44px; }
+    .btn.ghost { background: var(--surface); color: var(--primary); }
+    .btn.small { padding: 5px 12px; min-height: 44px; font-size: .82rem; }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn:focus-visible, .sample:focus-visible, select:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
+    .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .tabs button { border: 0; background: var(--surface); padding: 7px 14px; min-height: 44px; font: inherit; font-size: .82rem; cursor: pointer; color: var(--muted); }
+    .tabs button[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+    .test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; }
+    .samples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .sample { position: relative; border: 2px solid transparent; border-radius: 8px; padding: 0; background: var(--surface2);
+              cursor: pointer; overflow: hidden; aspect-ratio: 1; }
+    .sample img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sample span { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 7px; font-size: .8rem; color: #fff;
+                   background: rgba(0, 0, 0, .62); text-align: left; }
+    .sample[aria-pressed="true"] { border-color: var(--primary); }
+    .upload { margin-top: 12px; display: grid; gap: 8px; }
+    .upload .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .upload .row .btn { flex: 1 1 150px; }
+    .result { border: 1px dashed var(--border); border-radius: 8px; min-height: 320px; display: flex; flex-direction: column;
+              align-items: center; justify-content: center; padding: 12px; gap: 10px; text-align: center; }
+    .result img { max-width: 100%; max-height: 520px; border-radius: 6px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+    .chip { font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); }
+    .chip.bad { background: #f8e9e9; border-color: #e5bcbc; color: var(--danger); font-weight: 600; }
+    .chip.ok { background: #e6f2ec; border-color: #b9dbc9; color: var(--success); }
+    .legend { font-size: .76rem; color: var(--muted); }
+    .spin { width: 28px; height: 28px; border: 3px solid var(--primary-soft); border-top-color: var(--primary); border-radius: 50%;
+            animation: r 0.9s linear infinite; }
+    @keyframes r { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+    .live-ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    select { font: inherit; font-size: .88rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+             background: #fff; color: var(--text); min-height: 44px; max-width: 100%; }
+    .screen { max-width: 860px; max-height: 70vh; margin-top: 12px; background: #0f1720; border-radius: 8px; aspect-ratio: 16 / 9; display: flex;
+              align-items: center; justify-content: center; overflow: hidden; color: #c8d3df; font-size: .9rem; text-align: center; padding: 0; }
+    .screen img { width: 100%; height: 100%; object-fit: contain; }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: .82rem; color: var(--muted); }
+    .stats b { color: var(--text); }
+    .msg { font-size: .84rem; min-height: 1.2em; margin-top: 8px; }
+    .msg.err { color: var(--danger); }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .note { font-size: .78rem; color: var(--muted); }
+    .survey { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
+              background: var(--primary-soft); border-color: #c9d7ea; }
+    @media (max-width: 760px) {
+      .test { grid-template-columns: 1fr; }
+      .who .name { display: none; }
+      main { padding: 12px; gap: 12px; }
+      .card { padding: 14px; }
+      .result { min-height: 220px; }
+      select { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1f4f8a" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        VisioVia <small>Área de teste</small>
+      </div>
+      <div class="who">
+        <span class="name" id="who"></span>
+        <a class="btn ghost small" id="to-panel" href="/" hidden>Painel completo</a>
+        <button class="btn ghost small" id="logout" type="button">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card intro" aria-labelledby="t-intro">
+      <h1 id="t-intro">Teste a plataforma</h1>
+      <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
+      <ul>
+        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete ou de motorista sem cinto, ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
+      </ul>
+      <p class="note">As fotos enviadas são analisadas e descartadas: nada é guardado. Os vídeos gravados no campus não ficam disponíveis neste acesso.</p>
+    </section>
+
+    <section class="card" aria-labelledby="t-img">
+      <div class="head">
+        <div>
+          <h2 id="t-img">Testar com imagens</h2>
+          <p class="muted">Toque ou clique numa imagem para analisar. Caixas vermelhas indicam infração.</p>
+        </div>
+        <div class="tabs" role="group" aria-label="Tipo de exemplo">
+          <button type="button" data-kind="capacete" aria-pressed="true">Sem capacete</button>
+          <button type="button" data-kind="cinto" aria-pressed="false">Sem cinto</button>
+        </div>
+      </div>
+      <div class="test">
+        <div>
+          <div class="samples" id="samples"></div>
+          <div class="upload">
+            <div class="row">
+              <button type="button" class="btn ghost" id="pick-photo">Enviar uma foto</button>
+              <button type="button" class="btn ghost" id="camera-btn">Tirar foto agora</button>
+            </div>
+            <input type="file" id="f-photo" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true">
+            <input type="file" id="f-camera" class="file-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+            <p class="note">Funciona melhor com a moto ou o carro ocupando boa parte da foto. Cinto: vista de frente, pelo para-brisa.</p>
+          </div>
+        </div>
+        <div class="result" id="result" aria-live="polite">
+          <p class="muted">O resultado aparece aqui.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="t-live">
+      <div class="head">
+        <div>
+          <h2 id="t-live">Câmeras públicas ao vivo</h2>
+          <p class="muted" id="live-hint">Detecção em tempo real; um veículo é contado quando cruza a linha desenhada na imagem. A câmera fecha sozinha depois de alguns minutos.</p>
+        </div>
+      </div>
+      <div class="live-ctl">
+        <label for="cam" class="muted">Câmera</label>
+        <select id="cam"></select>
+        <button class="btn" id="live-start" type="button">Abrir câmera</button>
+        <button class="btn ghost" id="live-stop" type="button" hidden>Fechar</button>
+      </div>
+      <div class="screen" id="screen"><span>Escolha uma câmera e toque em “Abrir câmera”.</span></div>
+      <div class="stats" id="stats" hidden>
+        <span>Veículos que cruzaram a linha: <b id="s-veh">0</b></span>
+        <span>Quadros: <b id="s-frames">0</b></span>
+        <span>Velocidade: <b id="s-fps">0</b> quadros/s</span>
+      </div>
+      <div class="msg" id="live-msg" role="status"></div>
+    </section>
+
+    <section class="card survey" id="survey" hidden aria-label="Questionário">
+      <p><strong>Já testou?</strong> Responda o questionário da pesquisa (4 a 5 minutos, anônimo).</p>
+      <a class="btn" id="survey-link" target="_blank" rel="noopener">Responder o questionário</a>
+    </section>
+  </main>
+
+<script>
+  // Atrás da Vercel o proxy às vezes não resolve o endereço do túnel (502 DNS_*): repetir é seguro.
+  { const raw = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      let r;
+      for (let i = 0; i < 4; i++) {
+        r = await raw(...args);
+        if (r.status !== 502 || !(r.headers.get('x-vercel-error') || '').startsWith('DNS_')) break;
+        await new Promise(ok => setTimeout(ok, 250 * (i + 1)));
+      }
+      if (r.status === 401) location.href = '/login?next=/teste';
+      return r;
+    };
+  }
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  async function api(url, opts = {}) {
+    let r;
+    try { r = await fetch(url, { credentials: 'same-origin', ...opts }); }
+    catch (_) { throw new Error('Sem conexão com o servidor. Verifique a internet e tente de novo.'); }
+    let d = {}; try { d = await r.json(); } catch (_) {}
+    if (!r.ok) throw new Error(d.detail || (r.status >= 500 ? 'O servidor não respondeu agora. Tente de novo em instantes.' : `Erro ${r.status}`));
+    return d;
+  }
+
+  // ── Imagens ───────────────────────────────────────────────────────────────
+  let samples = [], kind = 'capacete', busy = false;
+  const BAD = new Set(['sem capacete', 'sem cinto']), OK = new Set(['com cinto']);
+  const PLURAL = { 'moto': 'motos', 'veículo': 'veículos', 'pessoa': 'pessoas' };
+
+  function renderSamples() {
+    $('samples').innerHTML = samples.filter(s => s.kind === kind).map(s =>
+      `<button type="button" class="sample" data-id="${esc(s.id)}" aria-pressed="false" aria-label="Analisar: ${esc(s.label)}">
+         <img src="${esc(s.url)}" alt="" loading="lazy"><span>${esc(s.label)}</span></button>`).join('');
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+    kind = b.dataset.kind;
+    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    renderSamples();
+  }));
+  $('samples').addEventListener('click', e => {
+    const b = e.target.closest('.sample'); if (!b || busy) return;
+    document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    const fd = new FormData(); fd.append('sample', b.dataset.id); analyze(fd);
+  });
+
+  // Reduz a foto no próprio aparelho (fotos de celular têm 3 a 12 MB e às vezes vêm em HEIC)
+  async function shrink(file) {
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image(); img.src = url; await img.decode();
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
+      return blob || file;
+    } catch (_) { return file; }
+  }
+  for (const id of ['f-photo', 'f-camera']) {
+    $(id).addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f || busy) return;
+      document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', 'false'));
+      const fd = new FormData(); fd.append('file', await shrink(f), 'foto.jpg'); analyze(fd);
+    });
+  }
+  // "Tirar foto" só faz sentido em aparelho com câmera (celular/tablet)
+  if (!matchMedia('(pointer: coarse)').matches) $('camera-btn').hidden = true;
+  $('pick-photo').addEventListener('click', () => $('f-photo').click());
+  $('camera-btn').addEventListener('click', () => $('f-camera').click());
+
+  async function analyze(fd) {
+    busy = true;
+    $('result').innerHTML = '<div class="spin" aria-hidden="true"></div><p class="muted">Analisando a imagem…</p>';
+    const box = $('result').getBoundingClientRect();   // no celular o resultado fica abaixo das imagens
+    if (box.top > innerHeight - 80 || box.bottom < 0) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    try {
+      const d = await api('/api/demo/detect', { method: 'POST', body: fd });
+      const entries = Object.entries(d.summary || {}).sort((a, b) => (BAD.has(b[0]) - BAD.has(a[0])));
+      const chips = entries.map(([k, n]) =>
+        `<span class="chip ${BAD.has(k) ? 'bad' : OK.has(k) ? 'ok' : ''}">${n} ${esc(n > 1 ? (PLURAL[k] || k) : k)}</span>`).join('');
+      const viol = entries.some(([k]) => BAD.has(k));
+      $('result').innerHTML =
+        `<img src="${esc(d.preview)}" alt="Imagem analisada com as caixas das detecções">
+         <p><strong>${viol ? 'Infração encontrada' : entries.length ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
+         <div class="chips">${chips}</div>
+         <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>`;
+    } catch (e) {
+      $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`;
+    } finally { busy = false; }
+  }
+
+  // ── Câmeras ao vivo ───────────────────────────────────────────────────────
+  let es = null, mine = false;
+  function setLive(on, own = true) {
+    mine = on && own;
+    $('live-start').hidden = on; $('live-stop').hidden = !on; $('stats').hidden = !on; $('cam').disabled = on;
+    $('live-stop').textContent = own ? 'Fechar câmera' : 'Parar de assistir';
+  }
+  // Mensagens do servidor (yt-dlp, URL da câmera) não são para o visitante
+  const friendlyLiveError = e => /Tempo do teste/.test(e || '') ? [e, false]
+    : e ? ['Não foi possível abrir esta câmera agora. Tente outra.', true] : ['', false];
+  function liveMsg(t, err) { $('live-msg').textContent = t || ''; $('live-msg').className = 'msg' + (err ? ' err' : ''); }
+  function screenText(t) { $('screen').innerHTML = `<span>${esc(t)}</span>`; }
+
+  function watch() {
+    if (es) es.close();
+    es = new EventSource('/api/live/stream');
+    let img = null;
+    es.onmessage = ev => {
+      const d = JSON.parse(ev.data);
+      if (d.frame) {
+        if (!img) { $('screen').innerHTML = ''; img = new Image(); img.alt = 'Imagem ao vivo da câmera'; $('screen').appendChild(img); }
+        img.src = 'data:image/jpeg;base64,' + d.frame;
+      }
+      $('s-veh').textContent = (d.vehicle_count_live || 0).toLocaleString('pt-BR');
+      $('s-frames').textContent = (d.frames_processed || 0).toLocaleString('pt-BR');
+      $('s-fps').textContent = Number(d.fps || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    };
+    es.addEventListener('stopped', async ev => {
+      es.close(); es = null; setLive(false);
+      let d = {}; try { d = JSON.parse(ev.data); } catch (_) {}
+      screenText(d.busy ? 'A equipe está usando o processamento agora. Tente daqui a pouco.'
+        : d.error ? 'Câmera fechada.' : mine ? 'Câmera fechada.' : 'A pessoa que abriu esta câmera a fechou.');
+      const [t, err] = friendlyLiveError(d.error); liveMsg(t, err);
+    });
+    es.onerror = () => {   // o navegador reconecta sozinho; se desistiu (sessão vencida), avisa
+      if (es && es.readyState === EventSource.CLOSED) {
+        es = null; setLive(false); screenText('Conexão perdida.');
+        liveMsg('Conexão perdida. Toque em “Abrir câmera” de novo (ou recarregue a página).', true);
+      }
+    };
+  }
+
+  $('live-start').addEventListener('click', async () => {
+    const cam = $('cam').value; if (!cam) return;
+    $('live-start').disabled = true; liveMsg(''); screenText('Conectando à câmera… (pode levar alguns segundos)');
+    try {
+      await api(`/api/live/start?camera_id=${encodeURIComponent(cam)}`, { method: 'POST' });
+      setLive(true, true); watch();
+    } catch (e) { screenText('Câmera não aberta.'); liveMsg(e.message, true); }
+    finally { $('live-start').disabled = false; }
+  });
+  $('live-stop').addEventListener('click', async () => {
+    if (mine) {
+      try { await api('/api/live/stop', { method: 'POST' }); }
+      catch (e) { liveMsg(e.message, true); return; }
+    }
+    if (es) { es.close(); es = null; }
+    const own = mine; setLive(false); liveMsg('');
+    screenText(own ? 'Câmera fechada.' : 'Você saiu da transmissão. A câmera continua aberta para quem a abriu.');
+  });
+
+  // ── Início ────────────────────────────────────────────────────────────────
+  $('logout').addEventListener('click', async () => {
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+    location.href = '/login';
+  });
+
+  (async () => {
+    try {
+      const info = await api('/api/demo/info');
+      samples = info.samples || []; renderSamples();
+      const u = info.user || {};
+      $('who').textContent = u.shared ? 'Acesso de demonstração' : (u.full_name || u.username || '');
+      if (u.role && u.role !== 'visitante') $('to-panel').hidden = false;
+      if (info.survey_url) { $('survey-link').href = info.survey_url; $('survey').hidden = false; }
+      if (info.live_max_minutes) $('live-hint').textContent =
+        `Detecção em tempo real; um veículo é contado quando cruza a linha desenhada na imagem. A câmera fecha sozinha depois de ${Math.round(info.live_max_minutes)} minutos.`;
+    } catch (e) { $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
+    try {
+      const { cameras } = await api('/api/live/cameras');
+      $('cam').innerHTML = cameras.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('');
+      const st = await api('/api/live/status');
+      if (st.running && st.camera_id) {
+        if ([...$('cam').options].some(o => o.value === st.camera_id)) $('cam').value = st.camera_id;
+        setLive(true, !!st.opened_by_me); screenText('Carregando…'); watch();
+      } else if (st.busy) {
+        screenText('A equipe está usando o processamento agora. Tente daqui a pouco.');
+      }
+    } catch (e) { liveMsg(e.message, true); }
+  })();
+</script>
+</body>
+</html>

@@ -46,7 +46,7 @@ class SecurityHeadersMiddleware:
         headers_in = dict(scope.get("headers", []))
         https = headers_in.get(b"x-forwarded-proto", b"") == b"https" or scope.get("scheme") == "https"
         # API, painel e login nunca ficam em cache (frames têm pessoas; dados mudam a cada validação)
-        no_store = path.startswith("/api/") or path in ("/", "/login")
+        no_store = path.startswith("/api/") or path in ("/", "/login", "/teste", "/demo")
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":

@@ -12,12 +12,16 @@ Política
     * /api/auth/users*, /api/auth/audit, /api/auth/sessions e POST /api/reset → só admin;
     * cabeçalho Origin, se presente, precisa ser do mesmo host (defesa contra CSRF,
       junto com o cookie SameSite=Lax).
+- visitante (cadastro aberto e link /demo): só o que está em VISITOR_GET/VISITOR_UNSAFE, ou
+  seja, a página /teste, as câmeras públicas do Live e o teste de imagens. O resto da API
+  (vídeos gravados, detecções, quadros, relatórios, mapa) → 403; o painel "/" → /teste.
 - O usuário autenticado fica em request.state.user (dict com id, username, role, full_name).
 """
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Optional
 from urllib.parse import quote, urlsplit
 
@@ -26,13 +30,20 @@ import anyio
 from core.settings import settings
 
 PUBLIC_EXACT = {"/login", "/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/logout",
-                "/favicon.ico"}
+                "/api/auth/register", "/demo", "/favicon.ico"}
 PUBLIC_PREFIXES = ("/health/",)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 ADMIN_PREFIXES = ("/api/auth/users", "/api/auth/audit", "/api/auth/sessions")
 ADMIN_UNSAFE_EXACT = {"/api/reset"}
 ALLOWED_WHILE_MUST_CHANGE = {"/api/auth/me", "/api/auth/password", "/api/auth/logout"}
 SELF_SERVICE_UNSAFE = {"/api/auth/password", "/api/auth/logout"}
+# Papel visitante: lista fechada (o que não está aqui é negado)
+VISITOR_GET = {"/teste", "/api/auth/me", "/api/live/cameras", "/api/live/status", "/api/live/stream",
+               "/api/demo/info"}
+# Só os arquivos de exemplo (nome exato, sem "..": o StaticFiles normaliza o caminho sozinho)
+VISITOR_STATIC_RE = re.compile(r"^/static/demo/[a-z0-9-]+\.jpg$")
+VISITOR_UNSAFE = {"/api/auth/password", "/api/auth/logout", "/api/live/start", "/api/live/stop",
+                  "/api/demo/detect"}
 
 
 def _is_public(path: str) -> bool:
@@ -134,6 +145,14 @@ class AuthMiddleware:
                                                          "code": "must_change_password"})
             return await self._redirect(send, "/login?trocar=1")
 
+        if user["role"] == "visitante":
+            allowed = (path in VISITOR_UNSAFE) if method not in SAFE_METHODS else (
+                path in VISITOR_GET or bool(VISITOR_STATIC_RE.match(path)))
+            if not allowed:
+                if method in SAFE_METHODS and not is_api and not path.startswith("/static/"):
+                    return await self._redirect(send, "/teste")   # painel, /docs etc.
+                return await self._send_json(send, 403, {
+                    "detail": "Seu acesso é de teste: câmeras públicas e envio de imagens.", "code": "forbidden"})
         if path.startswith(ADMIN_PREFIXES) and user["role"] != "admin":
             return await self._send_json(send, 403, {"detail": "Apenas administradores.", "code": "forbidden"})
         if method not in SAFE_METHODS and path not in SELF_SERVICE_UNSAFE:

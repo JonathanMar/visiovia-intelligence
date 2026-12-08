@@ -612,13 +612,14 @@
 
 <dialog id="dlg-users" class="auth-dlg wide">
   <h3>Usuários e acessos</h3>
-  <p class="dlg-hint"><strong>Administrador</strong>: tudo, inclusive usuários e apagar dados. <strong>Operador</strong>: valida, opera câmeras, envia mídia e configura regras. <strong>Leitor</strong>: só consulta.</p>
+  <p class="dlg-hint"><strong>Administrador</strong>: tudo, inclusive usuários e apagar dados. <strong>Operador</strong>: valida, opera câmeras, envia mídia e configura regras. <strong>Leitor</strong>: só consulta. <strong>Visitante</strong>: só a área de teste (<a href="/teste" target="_blank" rel="noopener" tabindex="-1">/teste</a>) (câmeras públicas e envio de imagens, sem os vídeos gravados); é o papel de quem cria a própria conta.</p>
+  <p class="dlg-hint">Link de teste sem conta: <span class="temp-pass" id="demo-link"></span> <button type="button" class="btn" id="btn-copy-demo" style="padding:.2rem .55rem">Copiar</button></p>
   <div class="tbl-wrap"><table class="auth-table"><thead><tr><th>Usuário</th><th>Nome</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody id="users-tbody"></tbody></table></div>
   <form class="new-user" onsubmit="createUser(event)">
     <strong>Novo usuário</strong>
     <input id="nu-user" placeholder="usuário (ex.: maria.silva)" autocapitalize="none" required>
     <input id="nu-name" placeholder="nome completo">
-    <select id="nu-role"><option value="operador">operador</option><option value="leitor">leitor</option><option value="admin">administrador</option></select>
+    <select id="nu-role"><option value="operador">operador</option><option value="leitor">leitor</option><option value="visitante">visitante</option><option value="admin">administrador</option></select>
     <button type="submit" class="btn primary">Criar</button>
   </form>
   <p class="dlg-hint">O sistema gera uma senha provisória, mostrada uma única vez; no primeiro acesso a pessoa define a própria.</p>
@@ -1611,9 +1612,16 @@
     document.getElementById('dlg-password').close(); toast('Senha alterada. As outras sessões foram encerradas.', 'ok');
   }
 
-  let roleLabels = { admin: 'administrador', operador: 'operador', leitor: 'leitor' };
+  let roleLabels = { admin: 'administrador', operador: 'operador', leitor: 'leitor', visitante: 'visitante' };
   async function openUsersDialog() {
     document.getElementById('user-menu').hidden = true; dlgMsg('users-msg', '');
+    const demoUrl = location.origin + '/demo';
+    document.getElementById('demo-link').textContent = demoUrl;
+    document.getElementById('btn-copy-demo').textContent = 'Copiar';
+    document.getElementById('btn-copy-demo').onclick = async (ev) => {
+      try { await navigator.clipboard.writeText(demoUrl); ev.target.textContent = 'Copiado ✓'; }
+      catch (e) { ev.target.textContent = 'Selecione e copie'; }
+    };
     document.getElementById('dlg-users').showModal(); await loadUsers();
   }
   async function loadUsers() {
@@ -1625,14 +1633,16 @@
       const status = !u.is_active ? '<span style="color:var(--danger)">desativado</span>'
         : u.locked_until ? `<span style="color:var(--warning)">bloqueado até ${fmtDate(u.locked_until)}</span>`
         : u.must_change_password ? 'senha provisória' : 'ativo';
+      // conta compartilhada do link /demo: mudar papel ou senha quebraria o link
+      const demoAcc = u.username === 'visitante' && u.role === 'visitante';
       return `<tr>
-        <td><strong>${escA(u.username)}</strong>${me ? ' (você)' : ''}</td>
+        <td><strong>${escA(u.username)}</strong>${me ? ' (você)' : ''}${demoAcc ? ' <span class="detail">(conta do link de teste)</span>' : ''}</td>
         <td>${escA(u.full_name || '—')}</td>
-        <td><select onchange="updateUser('${u.id}', {role: this.value}, this)">${Object.entries(roleLabels).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+        <td><select ${demoAcc ? 'disabled title="Conta do link de teste: sempre visitante"' : ''} onchange="updateUser('${u.id}', {role: this.value}, this)">${Object.entries(roleLabels).map(([k, v]) => `<option value="${k}" ${k === u.role ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
         <td>${status}</td>
         <td>${fmtDate(u.last_login_at)}</td>
         <td>
-          <button class="lnk" onclick="updateUser('${u.id}', {reset_password: true})">redefinir senha</button>
+          ${demoAcc ? '' : `<button class="lnk" onclick="updateUser('${u.id}', {reset_password: true})">redefinir senha</button>`}
           ${u.locked_until ? `<button class="lnk" onclick="updateUser('${u.id}', {unlock: true})">desbloquear</button>` : ''}
           ${me ? '' : `<button class="lnk" style="color:${u.is_active ? 'var(--danger)' : 'var(--success)'}" onclick="updateUser('${u.id}', {is_active: ${!u.is_active}})">${u.is_active ? 'desativar' : 'reativar'}</button>`}
         </td></tr>`;

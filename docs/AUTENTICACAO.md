@@ -31,8 +31,30 @@ O script usa o mesmo banco do `./start.sh` (`~/.local/share/visiovia-dev/visiovi
 | **administrador** | tudo, inclusive gerenciar usuários, ver a auditoria e as sessões e **apagar registros** |
 | **operador** | validar detecções, operar o Live, enviar mídia, rodar lotes e configurar linha, zonas e gabarito |
 | **leitor** | só consultar (painel, relatórios e exportações). Qualquer alteração devolve 403 |
+| **visitante** | só a **área de teste** (`/teste`): câmeras públicas do Live e teste de imagens. Não vê os vídeos gravados (nem o nome deles), detecções, quadros, relatórios nem o mapa do campus |
 
 A regra é aplicada no servidor (`core/auth_middleware.py`), e não só escondendo botões.
+
+## Acesso de teste (visitantes)
+
+Para quem responde o questionário ou quer conhecer o sistema:
+
+- **Link sem conta:** `https://<endereço>/demo` entra direto numa conta compartilhada de demonstração
+  (usuário `visitante`, sem senha utilizável) e abre `/teste`. Sessão de 4 h; no máximo 10 entradas por
+  endereço a cada 10 min e 300 sessões guardadas. Para desligar: desative o usuário `visitante` em
+  Usuários, ou `DEMO_ENABLED=false`.
+- **Criar conta:** a tela de login tem "Criar conta". A conta nasce com o papel visitante e segue a mesma
+  política de senha; o administrador pode promovê-la em Usuários. Limite de 5 contas por endereço e 60 no
+  total por hora. Para desligar: `AUTH_SIGNUP_ENABLED=false`.
+- **Teste de imagens** (`POST /api/demo/detect`): 8 imagens de exemplo (moto sem capacete, motorista sem
+  cinto; datasets CC BY 4.0, créditos em `static/demo/CREDITOS.md`) ou foto enviada do celular/computador
+  (reduzida no próprio aparelho; até 10 MB e 25 megapixels). **Nada é gravado**: nem a imagem nem as
+  detecções. Até 2 análises simultâneas e 20 por minuto por pessoa.
+- **Câmeras ao vivo:** o visitante abre só câmeras públicas, e só quando o processamento está livre. A
+  câmera que ele abre não grava detecções (não entra nos dados do TCC) e fecha sozinha depois de
+  `DEMO_LIVE_MAX_MINUTES` (10). Se a equipe estiver processando um vídeo gravado, o visitante vê só
+  "ocupado"; ele não fecha câmeras abertas pela equipe.
+- `SURVEY_URL`: link do questionário; quando preenchido, `/teste` mostra "Responder o questionário".
 
 ## Segurança
 

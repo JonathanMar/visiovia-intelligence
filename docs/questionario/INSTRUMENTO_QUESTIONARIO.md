@@ -1,6 +1,6 @@
 # Questionário de percepção da comunidade acadêmica — instrumento, livro de códigos e plano de análise
 
-VisioVia Intelligence · TCC · IFSULDEMINAS – Campus Muzambinho · Instrumento **v2 (2026-12-07)**
+VisioVia Intelligence · TCC · IFSULDEMINAS – Campus Muzambinho · Instrumento **v3 (2026-12-08)**
 
 Este documento acompanha o formulário criado por `criar_formulario.gs`. Ele registra **o que se pergunta, por
 quê, como as respostas são codificadas e como serão analisadas**. O plano de análise foi fixado **antes** da
@@ -40,8 +40,9 @@ manual). Percepção e medição são comparadas na discussão, mas não se subs
 | 12 | Itens de controle de aquiescência | 18 (preocupação com privacidade) vai na direção contrária a 17 (apoio); a análise cruza os dois | mantido e explicitado |
 | 13 | Cobertura das condutas da plataforma e das extensões | Cinto (6), estacionamento irregular (9) e quase acidentes (10) | acrescentados |
 | 14 | Limite de escolhas | 20: até 3; 21: até 2 (validação do Forms), o que força priorizar | v1 sem limite |
-| 15 | Carga baixa | 22 perguntas (2 abertas opcionais), 4 a 5 minutos, barra de progresso | — |
-| 16 | Versão do instrumento | "v2 (2026-12-07)" no rodapé da descrição; o arquivo `.gs` fica versionado no Git | — |
+| 15 | Carga baixa | 23 perguntas (2 abertas opcionais), 4 a 5 minutos, barra de progresso | — |
+| 16 | Versão do instrumento | "v3 (2026-12-08)" no rodapé da descrição; o arquivo `.gs` fica versionado no Git | — |
+| 17 | Teste opcional da plataforma (v3) | Link de demonstração **só na Parte 3**, depois das perguntas de percepção (5–13), para não induzi-las; marcado como opcional. A conta de demonstração vê só câmeras públicas e imagens de exemplo de datasets abertos; fotos enviadas não são guardadas e os vídeos do campus não aparecem. O item 23 registra quem testou. A Parte 3 mostra prints das telas do acesso de teste para quem não abrir o link | v2 só descrevia a plataforma |
 
 ## 3. Instrumento (texto para o Apêndice A da monografia)
 
@@ -79,7 +80,7 @@ Concordância (Discordo totalmente … Concordo totalmente; Não se aplica a mim
 12. Sinto-me seguro(a) ao circular de veículo (carro, moto ou bicicleta) pelas vias internas do campus.
 13. Qual local das vias internas você considera mais perigoso? (aberta, opcional)
 
-**Parte 3 — Sobre a plataforma** (descrição neutra; imagem do painel com rostos e placas borrados)
+**Parte 3 — Sobre a plataforma** (descrição neutra; lista do que há de novo — link de teste, criação de conta de visitante, teste com imagens ou foto, câmeras públicas ao vivo, mapa 3D do campus para a equipe; 5 prints das telas do acesso de teste em `docs/questionario/telas/`, com placas borradas)
 
 Concordância (Discordo totalmente … Concordo totalmente):
 
@@ -95,6 +96,7 @@ Concordância (Discordo totalmente … Concordo totalmente):
 **Parte 4 — Comentários**
 
 22. Sugestões ou comentários (aberta, opcional).
+23. Você testou a plataforma pelo link de teste da Parte 3? (Sim, antes de responder a Parte 3; Sim, mas só depois de responder a Parte 3; Não)
 
 ## 4. Livro de códigos
 
@@ -106,6 +108,7 @@ Concordância (Discordo totalmente … Concordo totalmente):
 | 11–12 | ordinal | Discordo totalmente = 1 … Concordo totalmente = 5; "Não se aplica a mim" = ausente (reportado à parte) |
 | 14–19 | ordinal | 1–5 como acima. **18 não é invertido nem somado** a outros itens: é analisado sozinho |
 | 13, 22 | texto | análise temática (seção 5.4) |
+| 23 | nominal | "Sim, antes" = testou antes da Parte 3; as outras duas = não testou antes. Ausente nas respostas da v2 |
 | 20, 21 | múltipla resposta | uma variável binária por opção (0/1); "nenhuma" marcada junto de outra opção é tratada como inconsistência e reportada |
 
 ## 5. Plano de análise (definido antes da coleta)
@@ -124,6 +127,9 @@ Concordância (Discordo totalmente … Concordo totalmente):
    - H-b: apoio (17) × preocupação com privacidade (18). Tabela cruzada e correlação de Spearman; espera-se
      correlação negativa fraca a moderada. Uma correlação positiva forte sugere aquiescência (concordar com
      tudo).
+   - H-c (exploratória, v3): os itens 14–17 e 19 diferem entre quem testou a plataforma antes da Parte 3 e
+     quem não testou (23). Mann-Whitney com *r*, sem correção, reportada como exploratória: quem escolhe
+     testar já pode ter uma opinião diferente (autosseleção), então não se conclui causa.
    - Se n por grupo < 10, apresentar só a descrição, sem teste.
 4. **Questões abertas (13, 22)**: análise temática (BRAUN; CLARKE, 2006), com códigos atribuídos a cada
    resposta e contagem por tema. Se possível, um segundo codificador revisa 20% das respostas, e se reporta o
@@ -167,9 +173,10 @@ demais tabelas em Markdown e CSV).
 > permita identificar o respondente, e as categorias de perfil são amplas. Para evitar que a descrição da
 > plataforma influenciasse a percepção de segurança, as perguntas sobre as condutas observadas nos últimos
 > 30 dias e sobre a sensação de segurança precedem a apresentação da plataforma, que é descrita de forma
-> neutra, inclusive quanto às suas limitações. O instrumento (Apêndice A) tem 22 perguntas: quatro de perfil,
+> neutra, inclusive quanto às suas limitações. O instrumento (Apêndice A) tem 23 perguntas: quatro de perfil,
 > seis de frequência, oito afirmações em escala Likert de cinco pontos totalmente rotulada, duas de múltipla
-> escolha com limite de opções e duas abertas opcionais. O instrumento foi testado em piloto com [n] pessoas
+> escolha com limite de opções, duas abertas opcionais e uma que registra se a pessoa testou a plataforma por
+> um link de demonstração oferecido, de forma opcional, junto da descrição do sistema. O instrumento foi testado em piloto com [n] pessoas
 > antes da divulgação. As respostas fechadas são analisadas por frequências, percentuais, mediana e intervalo
 > interquartil, com intervalo de confiança de Wilson para o percentual de concordância; as comparações entre
 > grupos usam o teste de Mann-Whitney e a correlação de Spearman, definidos antes da coleta; as respostas

@@ -39,6 +39,9 @@ OPCOES = {
          "Painel eletrônico com mensagens educativas", "Nenhuma ação é necessária"],
 }
 ABERTOS = [13, 22]
+TESTOU_ITEM = 23          # v3: testou a plataforma pelo link? (ausente nas respostas da v2)
+TESTOU_ANTES = "Sim, antes"
+HC_ITENS = [14, 15, 16, 17, 19]
 MIN_CELULA = 5  # anonimato: nenhum grupo com menos de 5 pessoas é mostrado
 Z = 1.959963984540054
 
@@ -258,6 +261,21 @@ def main() -> None:
                   "Correlação positiva forte sugere aquiescência.")
     else:
         md.append(f"- **H-b**: n = {len(pares)} (< 10). Apenas descritivo.")
+    if TESTOU_ITEM in col:
+        resp = [r[col[TESTOU_ITEM]].strip() for r in validas]
+        cont = Counter(x or "(vazio, v2)" for x in resp)
+        md.append("- **Item 23** (testou a plataforma): " + "; ".join(
+            f"{k}: {v} ({pct(v, n)})" if v >= MIN_CELULA else f"{k}: n < {MIN_CELULA}" for k, v in cont.most_common()) + ".")
+        antes = [x.startswith(TESTOU_ANTES) for x in resp]
+        for q in HC_ITENS:
+            a = [v for v, t, x in zip(codigos[q], antes, resp) if v is not None and x and t]
+            b = [v for v, t, x in zip(codigos[q], antes, resp) if v is not None and x and not t]
+            if len(a) >= 10 and len(b) >= 10:
+                u, p, r_ef = mann_whitney(a, b)
+                md.append(f"  - **H-c** (item {q}, testou antes × não): n = {len(a)} × {len(b)}; medianas "
+                          f"{quantil(a, .5):g} × {quantil(b, .5):g}; U = {u:.1f}; p = {p:.3f}; r = {r_ef:.2f} (exploratória).")
+            else:
+                md.append(f"  - **H-c** (item {q}): grupos pequenos (n = {len(a)} × {len(b)}). Apenas descritivo.")
     md.append("")
 
     # Abertas: só a contagem; a análise temática é manual.

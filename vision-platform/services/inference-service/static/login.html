@@ -21,10 +21,10 @@
     .sub { color: var(--muted); font-size: .82rem; margin: 0 0 20px; }
     h2 { font-size: .95rem; margin: 0 0 14px; }
     label { display: block; font-size: .78rem; color: var(--muted); margin: 12px 0 4px; }
-    input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit;
+    input { width: 100%; min-height: 44px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit;
             font-size: .9rem; background: #fff; color: var(--text); }
     input:focus { outline: 2px solid var(--primary-soft); border-color: var(--primary); }
-    button { width: 100%; margin-top: 18px; padding: 10px; border: 0; border-radius: 6px; background: var(--primary);
+    button { width: 100%; min-height: 44px; margin-top: 18px; padding: 10px; border: 0; border-radius: 6px; background: var(--primary);
              color: #fff; font: inherit; font-weight: 600; font-size: .9rem; cursor: pointer; }
     button:disabled { opacity: .6; cursor: default; }
     .msg { margin-top: 14px; font-size: .82rem; min-height: 1.2em; }
@@ -36,16 +36,22 @@
       @media (max-width: 760px) { input { font-size: 16px; } }  /* evita o zoom automático do iOS */
     .pw { position: relative; }
     .pw input { padding-right: 40px; }
-    .pw .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; margin: 0;
+    .pw .eye { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; min-height: 0; margin: 0;
                padding: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; }
     .pw .eye:hover { color: var(--text); }
     .reqs { list-style: none; margin: 10px 0 0; padding: 0; font-size: .76rem; color: var(--muted); }
     .reqs li { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
-    .reqs li::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--border); flex: none; }
+    .reqs li::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #8a97a8; flex: none; }
     .reqs li.ok { color: var(--success); }
     .reqs li.ok::before { background: var(--success); border-color: var(--success);
       box-shadow: inset 0 0 0 2px #fff; }
     .reqs li.bad { color: var(--danger); }
+    .alt { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 8px;
+           font-size: .82rem; color: var(--muted); text-align: center; }
+    .alt button, .alt a { width: auto; margin: 0; padding: 12px 6px; min-height: 0; background: none; color: var(--primary); font-weight: 600;
+           font-size: .85rem; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+    .alt a.demo { display: block; padding: 12px; border: 1px solid var(--primary); border-radius: 6px; text-decoration: none; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -63,6 +69,28 @@
       <label for="l-pass">Senha</label>
       <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
       <button type="submit">Entrar</button>
+      <div class="alt" id="l-alt" hidden>
+        <a class="demo" href="/demo" id="go-demo" hidden>Só quero testar (entrar sem conta)</a>
+        <span id="go-signup-wrap" hidden>Não tem conta? <button type="button" id="go-signup">Criar conta</button></span>
+      </div>
+    </form>
+
+    <form id="f-signup" hidden autocomplete="off">
+      <h2>Criar conta</h2>
+      <p class="hint">Contas novas acessam a área de teste: câmeras públicas e análise de imagens.</p>
+      <label for="r-name">Nome (opcional)</label>
+      <input id="r-name" autocomplete="name" maxlength="120">
+      <label for="r-user">Usuário</label>
+      <input id="r-user" autocomplete="username" autocapitalize="none" required maxlength="32"
+             aria-describedby="r-user-hint">
+      <p class="hint" id="r-user-hint">3 a 32 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.</p>
+      <label for="r-pass">Senha</label>
+      <input id="r-pass" type="password" autocomplete="new-password" required>
+      <label for="r-pass2">Repita a senha</label>
+      <input id="r-pass2" type="password" autocomplete="new-password" required>
+      <ul class="reqs" id="r-rule"></ul>
+      <button type="submit">Criar conta e entrar</button>
+      <div class="alt"><span>Já tem conta? <button type="button" id="go-login">Entrar</button></span></div>
     </form>
 
     <form id="f-setup" hidden autocomplete="off">
@@ -95,8 +123,8 @@
       <button type="submit">Salvar e continuar</button>
     </form>
 
-    <div class="msg" id="msg" role="alert" aria-live="polite"></div>
-    <div class="foot">Acesso restrito. As ações ficam registradas.</div>
+    <div class="msg" id="msg" role="alert"></div>
+    <div class="foot">As ações ficam registradas.</div>
   </main>
 
 <script>
@@ -125,7 +153,7 @@
     } catch (e) { return '/'; }
   }
 
-  function show(id) { ['f-login', 'f-setup', 'f-change'].forEach(f => $(f).hidden = (f !== id)); const el = $(id).querySelector('input'); if (el) el.focus(); }
+  function show(id) { ['f-login', 'f-setup', 'f-change', 'f-signup'].forEach(f => $(f).hidden = (f !== id)); const el = $(id).querySelector('input'); if (el) el.focus(); }
   function msg(text, kind = 'err') { const m = $('msg'); m.textContent = text || ''; m.className = 'msg ' + kind; }
 
   async function post(url, body) {
@@ -138,8 +166,15 @@
 
   async function withBusy(form, fn) {
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true; msg('');
-    try { await fn(); } catch (e) { msg(e.message); } finally { btn.disabled = false; }
+    form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    try { await fn(); }
+    catch (e) {
+      msg(e.message);
+      if (e.field) { $(e.field).setAttribute('aria-invalid', 'true'); $(e.field).focus(); }
+      $('msg').scrollIntoView({ block: 'nearest' });   // no celular a mensagem fica abaixo do botão
+    } finally { btn.disabled = false; }
   }
+  const fieldErr = (text, field) => Object.assign(new Error(text), { field });
 
   $('f-login').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
     const typed = $('l-pass').value;
@@ -168,6 +203,21 @@
     await post('/api/auth/password', { current_password: $('c-cur').value, new_password: $('c-new').value });
     location.replace(nextUrl());
   }); });
+
+  $('f-signup').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
+    if (!/^[a-z0-9._-]{3,32}$/.test($('r-user').value.trim().toLowerCase()))
+      throw fieldErr('Usuário deve ter 3 a 32 caracteres: letras minúsculas, números, ponto, hífen ou sublinhado.', 'r-user');
+    if ($('r-pass').value !== $('r-pass2').value) throw fieldErr('As senhas não conferem.', 'r-pass2');
+    if (!passOk('r-pass', 'r-pass2')) throw fieldErr('A senha ainda não atende a todos os requisitos.', 'r-pass');
+    try {
+      await post('/api/auth/register', { username: $('r-user').value, full_name: $('r-name').value, password: $('r-pass').value });
+    } catch (e) {
+      throw fieldErr(e.message, !/^Senha/.test(e.message) && /usuário/i.test(e.message) ? 'r-user' : 'r-pass');
+    }
+    location.replace('/teste');
+  }); });
+  $('go-signup').addEventListener('click', () => { msg(''); show('f-signup'); });
+  $('go-login').addEventListener('click', () => { msg(''); show('f-login'); });
 
   // olho dentro de cada campo de senha
   const EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -198,23 +248,28 @@
     ['common', () => 'Não é uma senha comum (ex.: Senha@123)', p => !!p && !isCommonPw(p), 'p'],
     ['same', () => 'As duas senhas são iguais', (p, c) => !!c && p === c, 'c'],
   ];
-  const FORMS = [['s-pass', 's-pass2', 's-rule', () => $('s-user').value.trim()], ['c-new', 'c-new2', 'c-rule', () => knownUser]];
+  const FORMS = [['s-pass', 's-pass2', 's-rule', () => $('s-user').value.trim()], ['c-new', 'c-new2', 'c-rule', () => knownUser],
+                 ['r-pass', 'r-pass2', 'r-rule', () => $('r-user').value.trim()]];
   for (const [inp, conf, out, user] of FORMS) {
-    $(out).innerHTML = REQS.map(([k, t]) => `<li data-k="${k}">${t()}</li>`).join('');
-    $(out).setAttribute('aria-live', 'polite');
+    $(out).innerHTML = REQS.map(([k, t]) => `<li data-k="${k}"><span class="t">${t()}</span><span class="sr"></span></li>`).join('');
     $(inp).setAttribute('aria-describedby', out);
     const upd = () => {
       const p = $(inp).value, c = $(conf).value, u = user();
       for (const [k, t, test, warn] of REQS) {
-        const li = $(out).querySelector(`[data-k="${k}"]`); li.textContent = t();
+        const li = $(out).querySelector(`[data-k="${k}"]`);
         const ok = test(p, c, u), trig = warn === 'c' ? c : warn === 'p' ? p : '';
-        li.className = ok ? 'ok' : (trig ? 'bad' : '');
+        const cls = ok ? 'ok' : (trig ? 'bad' : '');
+        if (li.className === cls && li.dataset.init) continue;   // só mexe no que mudou
+        li.dataset.init = '1'; li.className = cls;
+        li.querySelector('.t').textContent = t();
+        li.querySelector('.sr').textContent = ok ? ' (atendido)' : ' (pendente)';
       }
     };
     $(inp).addEventListener('input', upd); $(conf).addEventListener('input', upd); upd();
     $(out).upd = upd;
   }
   $('s-user').addEventListener('input', () => $('s-rule').upd());
+  $('r-user').addEventListener('input', () => $('r-rule').upd());
   const passOk = (inp, conf) => {
     const [, , , user] = FORMS.find(f => f[0] === inp);
     return REQS.every(([, , test]) => test($(inp).value, $(conf).value, user()));
@@ -224,7 +279,9 @@
     try {
       const st = await fetch('/api/auth/status', { credentials: 'same-origin' }).then(r => r.json());
       minLen = st.password_min_length || minLen;
-      $('s-rule').upd(); $('c-rule').upd();
+      $('s-rule').upd(); $('c-rule').upd(); $('r-rule').upd();
+      $('go-demo').hidden = !st.demo_enabled; $('go-signup-wrap').hidden = !st.signup_enabled;
+      $('l-alt').hidden = !(st.demo_enabled || st.signup_enabled);
       if (!st.auth_enabled) { location.replace('/'); return; }
       if (st.needs_setup) { show('f-setup'); return; }
       const me = await fetch('/api/auth/me', { credentials: 'same-origin' });
@@ -236,7 +293,8 @@
       }
       if (me.status === 403) { show('f-change'); return; }   // sessão com senha provisória
     } catch (_) { msg('Não foi possível falar com o servidor.'); }
-    show('f-login');
+    if (params.get('demo') === 'off') msg('O acesso de demonstração está desativado no momento.');
+    show(params.get('cadastro') === '1' && !$('go-signup-wrap').hidden ? 'f-signup' : 'f-login');
   })();
 </script>
 </body>

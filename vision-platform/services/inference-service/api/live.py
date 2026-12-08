@@ -39,6 +39,7 @@ from domain.zone_rules import (
 )
 
 logger = logging.getLogger(__name__)
+_REAL_THREAD = threading.Thread   # a classe real (os testes trocam threading.Thread por falsos)
 
 router = APIRouter(prefix="/api/live")
 
@@ -111,6 +112,34 @@ def _video_cameras() -> dict[str, dict]:
                 "description": "Vídeo gravado processado frame a frame (tempo do vídeo)",
             }
     return cams
+
+
+def _role(request: Optional[Request]) -> Optional[str]:
+    from core.auth_middleware import current_user
+    u = current_user(request) if request is not None else None
+    return u["role"] if u else None
+
+
+def _visitor(request: Optional[Request]) -> bool:
+    """Visitante só vê as câmeras públicas: nunca os vídeos gravados (nem o nome deles)."""
+    return _role(request) == "visitante"
+
+
+def _session_key(request: Optional[Request]) -> Optional[str]:
+    """Identifica a sessão (o link /demo é uma conta só, compartilhada por todos os visitantes)."""
+    if request is None:
+        return None
+    from core.security import token_hash
+    token = request.cookies.get(settings.AUTH_COOKIE_NAME)
+    return token_hash(token) if token else None
+
+
+def _visitor_label(label: str) -> str:
+    return label.replace(" (Real)", "")
+
+
+def _visitor_can_see_current() -> bool:
+    return _live_state.get("camera_id") in PUBLIC_CAMERAS
 
 
 def _available_cameras() -> dict[str, dict]:
@@ -807,6 +836,16 @@ def _persist_worker(q: "queue.Queue") -> None:
 def _live_processing_loop(url: str, camera_id: str):
     """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais."""
     global _live_state
+    with _state_lock:
+        my_session = _live_state.get("session", 0)
+
+    def mine() -> bool:
+        """Esta thread ainda é a da sessão atual? (chamar com _state_lock)
+
+        Uma thread antiga que demora a parar não pode escrever quadros na sessão seguinte:
+        o visitante que abre uma câmera pública logo depois veria o vídeo gravado da equipe.
+        """
+        return _live_state.get("session", 0) == my_session
 
     detector = _get_detector()
     tracker = CentroidTracker(max_disappeared=15, max_distance=90)
@@ -898,8 +937,9 @@ def _live_processing_loop(url: str, camera_id: str):
             except Exception as e:
                 logger.error("[LIVE] Erro ao extrair link do YouTube: %s", e)
                 with _state_lock:
-                    _live_state["error"] = f"Falha ao carregar YouTube ID {video_id}: {e}"
-                    _live_state["running"] = False
+                    if mine():
+                        _live_state["error"] = f"Falha ao carregar YouTube ID {video_id}: {e}"
+                        _live_state["running"] = False
                 return
 
         if isinstance(actual_url, str) and actual_url.startswith("https://"):
@@ -908,8 +948,9 @@ def _live_processing_loop(url: str, camera_id: str):
         cap = cv2.VideoCapture(actual_url)
         if not cap.isOpened():
             with _state_lock:
-                _live_state["error"] = f"Não foi possível abrir câmera: {url}"
-                _live_state["running"] = False
+                if mine():
+                    _live_state["error"] = f"Não foi possível abrir câmera: {url}"
+                    _live_state["running"] = False
             return
         if is_file:
             video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
@@ -929,6 +970,7 @@ def _live_processing_loop(url: str, camera_id: str):
     frames_skipped = 0
     with _state_lock:
         drop_frames = bool(_live_state.get("drop_frames", settings.VIDEO_DROP_FRAMES))
+        persist = bool(_live_state.get("persist", True))   # sessão aberta por visitante não grava
     persist_q: queue.Queue = queue.Queue(maxsize=32)
     persist_thread = threading.Thread(target=_persist_worker, args=(persist_q,), daemon=True,
                                       name=f"live-persist-{camera_id}")
@@ -939,7 +981,14 @@ def _live_processing_loop(url: str, camera_id: str):
     try:
         while True:
             with _state_lock:
-                if not _live_state["running"]:
+                if not _live_state["running"] or not mine():
+                    break
+                persist = bool(_live_state.get("persist", True))   # a equipe pode assumir a câmera
+                if (not persist and _live_state.get("started_at")
+                        and time.time() - _live_state["started_at"] > settings.DEMO_LIVE_MAX_MINUTES * 60):
+                    logger.info("[LIVE] Câmera aberta por visitante encerrada pelo limite de tempo.")
+                    _live_state["running"] = False
+                    _live_state["error"] = "Tempo do teste encerrado. Abra a câmera de novo para continuar."
                     break
 
             try:
@@ -962,8 +1011,9 @@ def _live_processing_loop(url: str, camera_id: str):
                             logger.info("[LIVE] Fim do vídeo gravado (%d frames).", frame_idx)
                             persist_q.join()   # registros gravados antes de anunciar o fim
                             with _state_lock:
-                                _live_state["finished"] = True
-                                _live_state["running"] = False
+                                if mine():
+                                    _live_state["finished"] = True
+                                    _live_state["running"] = False
                             break
                         time.sleep(0.1)
                         continue
@@ -1011,12 +1061,13 @@ def _live_processing_loop(url: str, camera_id: str):
                     else:
                         detections = []
                         with _state_lock:
-                            if not _live_state.get("error"):
-                                _live_state["error"] = (
-                                    "Modelo COCO não encontrado (models_local/yolov8n.onnx). "
-                                    "Detecção desativada para câmera real; use Demo Sintética ou instale os modelos."
-                                )
-                            _live_state["running"] = False
+                            if mine():
+                                if not _live_state.get("error"):
+                                    _live_state["error"] = (
+                                        "Modelo COCO não encontrado (models_local/yolov8n.onnx). "
+                                        "Detecção desativada para câmera real; use Demo Sintética ou instale os modelos."
+                                    )
+                                _live_state["running"] = False
                         break
 
                 with _state_lock:
@@ -1147,7 +1198,7 @@ def _live_processing_loop(url: str, camera_id: str):
                 # Regras de zona: um registro por (infração, objeto)
                 to_save.extend(zone_dets)
 
-                if to_save:
+                if to_save and persist:
                     # Gravação em thread separada (JPEG + SQLite custavam ~20% do laço).
                     # Fila limitada: se encher, o laço espera; nenhum registro é descartado.
                     persist_q.put((annotated, frame, to_save, camera_id))
@@ -1169,6 +1220,8 @@ def _live_processing_loop(url: str, camera_id: str):
                     fps_val = _live_state.get("fps", 0.0)
 
                 with _state_lock:
+                    if not mine():
+                        break
                     _live_state["frames_processed"] = frame_idx
                     _live_state["frames_skipped"] = frames_skipped
                     _live_state["total_detections_live"] += len(detections)
@@ -1212,7 +1265,7 @@ def _live_processing_loop(url: str, camera_id: str):
         persist_thread.join(timeout=60)
         with _state_lock:
             # Garante que o estado não fique preso como "running" se a thread morrer.
-            if _live_state.get("camera_id") == camera_id:
+            if mine():
                 _live_state["running"] = False
         logger.info("[LIVE] Loop encerrado: camera=%s", camera_id)
 
@@ -1220,21 +1273,27 @@ def _live_processing_loop(url: str, camera_id: str):
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/cameras")
-def list_cameras():
-    """Retorna as câmeras pré-configuradas disponíveis."""
+def list_cameras(request: Request):
+    """Retorna as câmeras pré-configuradas disponíveis (visitante: só as públicas)."""
+    if _visitor(request):   # só câmeras reais e públicas; a sintética confundiria quem está testando
+        return {"cameras": [{"id": k, "label": _visitor_label(v["label"]), "description": v["description"]}
+                            for k, v in PUBLIC_CAMERAS.items() if v["url"] != "synthetic"]}
+    cams = _available_cameras()
     return {"cameras": [
         {"id": k, "label": v["label"], "description": v["description"]}
-        for k, v in _available_cameras().items()
+        for k, v in cams.items()
         if settings.ALLOW_SYNTHETIC_DEMO or v["url"] != "synthetic"
     ]}
 
 
 @router.post("/start")
-def start_live(camera_id: str = "demo_synthetic", realtime: Optional[bool] = None):
+def start_live(request: Request, camera_id: str = "demo_synthetic", realtime: Optional[bool] = None):
     """Inicia o processamento ao vivo de uma câmera."""
     global _live_state
 
-    cameras = _available_cameras()
+    visitor = _visitor(request)
+    cameras = ({k: v for k, v in PUBLIC_CAMERAS.items() if v["url"] != "synthetic"} if visitor
+               else _available_cameras())
     cam_cfg = cameras.get(camera_id)
     if cam_cfg and cam_cfg["url"] == "synthetic" and not settings.ALLOW_SYNTHETIC_DEMO:
         return JSONResponse(
@@ -1242,11 +1301,31 @@ def start_live(camera_id: str = "demo_synthetic", realtime: Optional[bool] = Non
             content={"detail": "Fonte sintética desabilitada (ALLOW_SYNTHETIC_DEMO=false)."},
         )
 
+    # A thread da sessão anterior pode estar terminando um quadro: espera um pouco antes de abrir outra
+    with _state_lock:
+        old = _live_state.get("thread")
+        old_running = _live_state["running"]
+    if isinstance(old, _REAL_THREAD) and not old_running and old.is_alive():
+        old.join(timeout=5)
+        if old.is_alive():
+            return JSONResponse(status_code=409, content={
+                "detail": "A sessão anterior ainda está encerrando. Tente de novo em alguns segundos.",
+                "code": "busy"})
+
     with _state_lock:
         if _live_state["running"]:
             current = _live_state.get("camera_id")
             if current == camera_id:
+                if not visitor and _live_state.get("started_by_role") == "visitante":
+                    # a equipe assume a câmera aberta por um visitante: volta a gravar e sem limite
+                    _live_state["started_by_role"] = _role(request)
+                    _live_state["persist"] = True
+                    return {"status": "taken_over", "camera_id": camera_id, "label": _live_state.get("camera_label")}
                 return {"status": "already_running", "camera_id": camera_id, "label": _live_state.get("camera_label")}
+            if visitor:
+                return JSONResponse(status_code=409, content={
+                    "detail": "Outra câmera está em uso agora. Aguarde alguns minutos e tente de novo.",
+                    "code": "busy"})
             return JSONResponse(status_code=409, content={"detail": f"Câmera '{current}' já está em processamento. Pare primeiro."})
 
         cam = cam_cfg
@@ -1282,6 +1361,10 @@ def start_live(camera_id: str = "demo_synthetic", realtime: Optional[bool] = Non
             # Vídeo gravado: pular quadros para tocar em tempo real (painel: "Tempo real").
             # Sem o parâmetro, vale VIDEO_DROP_FRAMES (padrão: processa todos os quadros).
             "drop_frames": settings.VIDEO_DROP_FRAMES if realtime is None else bool(realtime),
+            "started_by_role": _role(request),
+            "started_by_session": _session_key(request),
+            "session": _live_state.get("session", 0) + 1,
+            "persist": not visitor,        # teste de visitante não entra nos dados do TCC
         })
         saved = _load_zones_file().get(camera_id)
         if saved is not None:            # zonas salvas para esta câmera; senão mantém as atuais
@@ -1334,11 +1417,18 @@ def update_speed_config(req: SpeedConfigRequest):
 
 
 @router.post("/stop")
-def stop_live():
-    """Para o processamento ao vivo."""
+def stop_live(request: Request):
+    """Para o processamento ao vivo. Visitante só para a câmera que um visitante abriu."""
     with _state_lock:
         if not _live_state["running"]:
             return {"status": "not_running"}
+        if _visitor(request) and _live_state.get("started_by_role") != "visitante":
+            return JSONResponse(status_code=403, content={
+                "detail": "Esta câmera foi aberta pela equipe e não pode ser parada no acesso de teste.",
+                "code": "forbidden"})
+        if _visitor(request) and _live_state.get("started_by_session") != _session_key(request):
+            return JSONResponse(status_code=403, content={
+                "detail": "Outra pessoa abriu esta câmera; só ela pode fechá-la.", "code": "forbidden"})
         _live_state["running"] = False
 
     logger.info("[LIVE] Parado pelo usuário.")
@@ -1346,10 +1436,14 @@ def stop_live():
 
 
 @router.get("/status")
-def live_status():
+def live_status(request: Request = None):   # None: chamada direta (testes)
     """Retorna estado atual da câmera ao vivo e métricas."""
     with _state_lock:
         s = _live_state
+        if _visitor(request) and not _visitor_can_see_current():
+            # vídeo gravado em processamento: o visitante só sabe que está ocupado
+            return {"running": False, "busy": bool(s["running"]), "camera_id": None, "camera_label": None}
+        opened_by_me = bool(s.get("started_by_session")) and s.get("started_by_session") == _session_key(request)
         uptime = round(time.time() - s["started_at"], 1) if s["started_at"] and s["running"] else 0
         return {
             "running": s["running"],
@@ -1379,6 +1473,7 @@ def live_status():
             "zone_counts": dict(s.get("zone_counts", {})),
             "frames_skipped": s.get("frames_skipped", 0),
             "drop_frames": s.get("drop_frames", False),
+            "opened_by_me": opened_by_me,
         }
 
 
@@ -1510,6 +1605,7 @@ async def live_stream(request: Request):
     """
     from core.auth_middleware import session_still_valid
     session_token = request.cookies.get(settings.AUTH_COOKIE_NAME)
+    visitor = _visitor(request)
 
     async def event_generator() -> AsyncGenerator[str, None]:
         last_frame_sent = None
@@ -1523,6 +1619,7 @@ async def live_stream(request: Request):
                     return
 
             with _state_lock:
+                hidden = visitor and not _visitor_can_see_current()
                 running = _live_state["running"]
                 b64 = _live_state["last_frame_b64"]
                 dets = _live_state["last_detections"]
@@ -1545,6 +1642,10 @@ async def live_stream(request: Request):
                 zones_now = list(_live_state.get("zones", []))
                 lines_now = list(_live_state.get("rule_lines", []))
                 skipped = _live_state.get("frames_skipped", 0)
+
+            if hidden:   # vídeo gravado em processamento: o visitante não recebe nada dele
+                yield "event: stopped\ndata: {\"busy\": true}\n\n"
+                break
 
             if not running:
                 # Encerra o SSE quando o processamento for parado ou morrer.
