@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 
-_FORBIDDEN = re.compile(r"[<>\"'`&\\\x00-\x1f\x7f]")
+_FORBIDDEN = re.compile(r"[<>\"'`&\\\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 _LABEL = re.compile(r"^[A-Za-z0-9_ .\-]{1,60}$")
 
 

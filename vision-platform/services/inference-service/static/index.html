@@ -137,6 +137,56 @@
     .btn.stop            { background: #fff; border-color: #d8b3b3; color: #a94444; }
     .btn.stop:hover      { background: #fbf2f2; }
 
+    /* ─── MAPA DO CAMPUS (Muzambinho) ─────────── */
+    body.mode-op #campus-card { order: 1; }
+    body[data-role="leitor"] .op-write { display: none !important; }
+    .cam-loc-bar[hidden], .campus-dlg .btn[hidden], .campus-dlg .cp-row[hidden] { display: none !important; }
+    .campus-head { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap; padding:1rem 1.25rem .75rem; border-bottom:1px solid #e6ebf1; }
+    .campus-head h2 { font-size:.95rem; font-weight:700; color:#24364a; }
+    .campus-head p { font-size:.74rem; color:#66788c; margin-top:.15rem; max-width:62ch; }
+    .campus-filters { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; }
+    .campus-filters select { font:inherit; font-size:.75rem; padding:.35rem .45rem; border:1px solid #cfd8e3; border-radius:4px; background:#fff; color:#2c3e52; }
+    .campus-body { display:grid; grid-template-columns:minmax(0,1fr) 300px; min-height:480px; }
+    .campus-map { position:relative; width:100%; height:100%; min-height:480px; background:#dfe6ee; }
+    .campus-map .campus-loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5f6f82; font-size:.8rem; }
+    .campus-side { border-left:1px solid #e6ebf1; display:flex; flex-direction:column; min-height:0; }
+    .campus-totals { display:grid; grid-template-columns:repeat(3,1fr); border-bottom:1px solid #e6ebf1; }
+    .campus-totals div { padding:.7rem .5rem; text-align:center; }
+    .campus-totals div + div { border-left:1px solid #eef2f6; }
+    .campus-totals b { display:block; font-size:1.15rem; color:#1f2d3d; font-variant-numeric:tabular-nums; }
+    .campus-totals span { font-size:.66rem; color:#66788c; text-transform:uppercase; letter-spacing:.04em; }
+    .campus-list { list-style:none; overflow-y:auto; flex:1; max-height:420px; }
+    .campus-list li { border-bottom:1px solid #f0f3f7; }
+    .campus-item { width:100%; display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:.5rem; align-items:center; padding:.55rem .8rem; background:none; border:0; text-align:left; font:inherit; cursor:pointer; }
+    .campus-item:hover, .campus-item:focus-visible { background:#f6f9fc; }
+    .campus-item:focus-visible { outline:2px solid #1f4f8a; outline-offset:-2px; }
+    .campus-list .nm, .campus-list .sb { display:block; }
+    .campus-list .rk { width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.7rem; font-weight:700; color:#fff; }
+    .campus-list .nm { font-size:.8rem; font-weight:600; color:#24364a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .campus-list .sb { font-size:.7rem; color:#66788c; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .campus-list .vl { text-align:right; font-size:.95rem; font-weight:700; color:#1f2d3d; font-variant-numeric:tabular-nums; }
+    .campus-list .vl small { display:block; font-size:.66rem; font-weight:500; color:#66788c; }
+    .campus-empty { padding:1rem; font-size:.78rem; color:#66788c; line-height:1.5; }
+    .campus-legend { position:absolute; left:10px; top:10px; z-index:2; background:rgba(255,255,255,.92); border:1px solid #d7dde5; border-radius:6px; padding:.45rem .6rem; font-size:.68rem; color:#42566d; }
+    .campus-legend .bar { width:140px; height:8px; border-radius:4px; margin:.25rem 0 .15rem; background:linear-gradient(90deg,#fde68a,#f59e0b,#dc2626,#7f1d1d); }
+    .campus-legend .ends { display:flex; justify-content:space-between; }
+    .hot-label { background:#1f2d3d; color:#fff; font:600 11px/1 'IBM Plex Sans','Segoe UI',Arial,sans-serif; padding:3px 6px; border-radius:10px; border:1.5px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer; white-space:nowrap; }
+    .maplibregl-popup-content { font-family:'IBM Plex Sans','Segoe UI',Arial,sans-serif; font-size:.78rem; color:#1f2d3d; padding:.6rem .75rem; border-radius:6px; }
+    .maplibregl-popup-content h4 { font-size:.82rem; margin:0 0 .3rem; }
+    .maplibregl-popup-content table { border-collapse:collapse; }
+    .maplibregl-popup-content td { padding:1px 6px 1px 0; }
+    .cam-loc-bar { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; font-size:.78rem; color:#42566d; background:#f4f8fc; border:1px solid #d6e2ef; border-radius:6px; padding:.45rem .65rem; }
+    .cam-loc-bar svg { flex:none; color:#c0392b; }
+    .cam-loc-bar .btn { padding:.3rem .6rem; font-size:.74rem; }
+    #cam-loc-bar { margin:.6rem 1.25rem 0; }
+    .campus-dlg .cp-row { display:flex; gap:.5rem; flex-wrap:wrap; margin:.5rem 0; }
+    .campus-dlg .cp-row > * { flex:1 1 220px; margin:0 !important; }
+    .campus-dlg .campus-map { height:min(58vh,520px); min-height:300px; border-radius:6px; overflow:hidden; border:1px solid #d7dde5; }
+    @media (max-width: 900px) {
+      .campus-body { grid-template-columns:minmax(0,1fr); }
+      .campus-side { border-left:0; border-top:1px solid #e6ebf1; }
+      .campus-map { min-height:380px; }
+    }
     /* ─── LAYOUT ────────────────────────────── */
     main {
       max-width: 1680px; margin: 0 auto;
@@ -578,6 +628,27 @@
   <div class="dlg-actions"><button type="button" class="btn" onclick="this.closest('dialog').close()">Fechar</button></div>
 </dialog>
 
+<dialog id="dlg-campus-pick" class="auth-dlg wide campus-dlg">
+  <h3>Onde este vídeo foi gravado?</h3>
+  <p class="dlg-hint">Clique no ponto exato do mapa (dá para arrastar o marcador) ou escolha o prédio de referência mais próximo. <span id="cp-target"></span></p>
+  <div class="cp-row" id="cp-cam-row" hidden>
+    <input id="cp-cam" list="cp-cam-list" maxlength="100" aria-label="Câmera ou vídeo" placeholder="câmera / vídeo (ex.: video:IMG_0412.mov ou celular:portaria)">
+    <datalist id="cp-cam-list"></datalist>
+  </div>
+  <div class="cp-row">
+    <select id="cp-place" onchange="onCampusPlaceChange()" aria-label="Prédio ou local de referência"><option value="">Prédio / local de referência…</option></select>
+    <input id="cp-note" maxlength="300" aria-label="Observação sobre o local" placeholder="observação (ex.: portaria, de frente para o estacionamento)">
+  </div>
+  <div id="cp-map" class="campus-map"><div class="campus-loading">Carregando mapa…</div></div>
+  <p class="dlg-hint" id="cp-coords">Nenhum ponto marcado.</p>
+  <p class="dlg-msg" id="cp-msg"></p>
+  <div class="dlg-actions">
+    <button type="button" class="btn danger" id="cp-remove" onclick="removeCampusLocation()" hidden>Remover local</button>
+    <button type="button" class="btn" onclick="this.closest('dialog').close()">Cancelar</button>
+    <button type="button" class="btn primary" id="cp-save" onclick="saveCampusLocation()" disabled>Salvar local</button>
+  </div>
+</dialog>
+
 <dialog id="dlg-audit" class="auth-dlg wide">
   <h3>Auditoria</h3>
   <div class="audit-filters">
@@ -810,6 +881,7 @@
       <input type="number" id="inp-dist-meters" value="20" min="5" max="100" style="width:60px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
+    <div id="cam-loc-bar" class="cam-loc-bar" hidden></div>
     <!-- Presets (em Operação ficam recolhidos: mudam raramente) -->
     <button type="button" class="btn op-only line-adjust-toggle" onclick="document.body.classList.toggle('show-line-adjust'); this.setAttribute('aria-expanded', document.body.classList.contains('show-line-adjust'))" aria-expanded="false" style="margin:.5rem 1.25rem 0">Ajustar linha de contagem ▾</button>
     <div class="preset-bar">
@@ -912,6 +984,40 @@
   </div>
 
   <!-- ── UPLOAD DE MÍDIA ── -->
+  <!-- Mapa 3D do Campus Muzambinho: local das gravações de celular e pontos quentes -->
+  <div class="card" id="campus-card">
+    <div class="campus-head">
+      <div>
+        <h2>Mapa do campus — IFSULDEMINAS Muzambinho</h2>
+        <p>Cada ponto é um local onde houve gravação com celular. A cor e o tamanho mostram quantas infrações foram detectadas ali (as marcadas como erro na validação não contam). Arraste com o botão direito ou dois dedos para girar e inclinar.</p>
+      </div>
+      <div class="campus-filters">
+        <select id="campus-cat" onchange="loadCampusHotspots()" aria-label="Tipo de infração"><option value="">Todas as infrações</option></select>
+        <select id="campus-hours" onchange="loadCampusHotspots()" aria-label="Período">
+          <option value="">Todo o período</option><option value="24">Últimas 24 h</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option>
+        </select>
+        <select id="campus-metric" onchange="loadCampusHotspots()" aria-label="Medida">
+          <option value="count">Total de infrações</option><option value="rate">Infrações por hora gravada</option>
+        </select>
+        <button class="btn" onclick="campusView('3d')">3D</button>
+        <button class="btn" onclick="campusView('top')">Vista de cima</button>
+        <button class="btn primary op-write" onclick="openCampusPicker({kind:'free'})">Marcar local</button>
+      </div>
+    </div>
+    <div class="campus-body">
+      <div id="campus-map" class="campus-map"><div class="campus-loading">Carregando mapa 3D do campus…</div>
+        <div class="campus-legend" id="campus-legend" hidden><div id="campus-legend-title">Infrações por local</div><div class="bar"></div><div class="ends"><span>menos</span><span>mais</span></div></div>
+      </div>
+      <div class="campus-side">
+        <div class="campus-totals">
+          <div><b id="ct-locs">—</b><span>locais</span></div>
+          <div><b id="ct-viol">—</b><span>infrações</span></div>
+          <div><b id="ct-hours">—</b><span>horas gravadas</span></div>
+        </div>
+        <ul class="campus-list" id="campus-list"><li class="campus-empty" style="display:block;cursor:default">Carregando…</li></ul>
+      </div>
+    </div>
+  </div>
   <div class="card" id="upload-card">
     <div class="controls-bar" style="justify-content:space-between;">
       <div style="display:flex;align-items:center;gap:.75rem;">
@@ -1006,6 +1112,7 @@
               Processar 1 a cada N frames
             </label>
           </div>
+          <div class="cam-loc-bar" id="video-loc" style="margin-top:1rem;"></div>
           <div style="display:flex;gap:.75rem;margin-top:1rem;">
             <button class="btn primary" id="btn-process-video" onclick="processVideo()" style="flex:1;padding:.75rem;font-size:.9rem;" disabled>
               <span id="btn-process-video-text">Iniciar Processamento</span>
@@ -2468,6 +2575,7 @@
     } catch(e) {
       document.getElementById('cam-select').innerHTML = '<option value="demo_synthetic">Câmera Demo</option>';
     }
+    updateCamLocBar();
   }
   loadCameras();
 
@@ -3297,6 +3405,11 @@
     formData.append('file', selectedVideoFile);
     formData.append('camera_id', document.getElementById('video-camera-id').value || 'upload_video');
     formData.append('frame_skip', document.getElementById('video-frame-skip').value);
+    if (uploadLocation) {
+      formData.append('lat', uploadLocation.lat); formData.append('lon', uploadLocation.lon);
+      if (uploadLocation.place) formData.append('place', uploadLocation.place);
+      if (uploadLocation.note) formData.append('note', uploadLocation.note);
+    }
 
     try {
       const res = await fetch('/api/upload/video', { method: 'POST', body: formData });
@@ -3304,6 +3417,7 @@
       if (!res.ok) throw new Error(data.detail || 'Erro ao iniciar processamento');
 
       toast('Processamento de vídeo iniciado', 'ok');
+      if (uploadLocation) { loadCampusLocations(); loadCampusHotspots(); uploadLocation = null; updateVideoLocBar(); }
       document.getElementById('video-status-text').textContent = 'Processando frames...';
       document.getElementById('video-status-text').style.color = 'var(--primary)';
       
@@ -3354,6 +3468,7 @@
               </div>
             `;
             toast(`Vídeo processado: ${data.detections_count} detecções em ${data.processed_frames} frames`, 'ok');
+            loadCampusHotspots();
           }
           resetVideoUI();
           refresh(); // Atualiza estatísticas
@@ -3403,6 +3518,398 @@
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());
+
+  /* ── Mapa 3D do Campus Muzambinho ──────────────────────────────────────────
+     MapLibre (carregado só quando o mapa aparece), satélite Esri, relevo AWS Terrain
+     Tiles e prédios do OpenStreetMap extrudados pela altura (static/campus_muzambinho.geojson). */
+  const MAPLIBRE = {
+    js:  ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js', 'sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL'],
+    css: ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css', 'sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK'],
+  };
+  const CAMPUS_CENTER = [-46.5256, -21.3505];
+  const PIN_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>';
+  let _mlPromise = null, _campusGeo = null, campusPlaces = [], campusLocations = {};
+  let campusMap = null, pickMap = null, pickMarker = null, pickTarget = null, pickPoint = null;
+  let hotMarkers = [], campusHot = [], uploadLocation = null, campusReady = false;
+
+  function loadMapLibre() {
+    if (window.maplibregl) return Promise.resolve();
+    if (_mlPromise) return _mlPromise;
+    _mlPromise = new Promise((ok, fail) => {
+      const l = document.createElement('link');
+      Object.assign(l, { rel: 'stylesheet', href: MAPLIBRE.css[0], integrity: MAPLIBRE.css[1], crossOrigin: 'anonymous' });
+      document.head.appendChild(l);
+      const sc = document.createElement('script');
+      Object.assign(sc, { src: MAPLIBRE.js[0], integrity: MAPLIBRE.js[1], crossOrigin: 'anonymous' });
+      sc.onload = () => ok(); sc.onerror = () => { _mlPromise = null; fail(new Error('Não foi possível carregar a biblioteca do mapa.')); };
+      document.head.appendChild(sc);
+    });
+    return _mlPromise;
+  }
+
+  async function campusData() {
+    if (!_campusGeo) {
+      const get = u => fetch(u).then(r => { if (!r.ok) throw new Error('Mapa do campus indisponível no servidor (HTTP ' + r.status + ').'); return r.json(); });
+      const [g, p] = await Promise.all([get('/api/campus/map'), get('/api/campus/places')]);
+      _campusGeo = g; campusPlaces = p.places || [];
+    }
+    return _campusGeo;
+  }
+  async function loadCampusLocations() {
+    try { const r = await fetch('/api/campus/locations'); if (r.ok) campusLocations = (await r.json()).locations || {}; } catch (_) {}
+    updateCamLocBar(); return campusLocations;
+  }
+
+  function campusStyle(geo) {
+    const kind = k => ['==', ['get', 'kind'], k];
+    return {
+      version: 8,
+      sources: {
+        sat: { type: 'raster', tileSize: 256, maxzoom: 18,
+               tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+               attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' },
+        dem: { type: 'raster-dem', tileSize: 256, maxzoom: 15, encoding: 'terrarium',
+               tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+               attribution: 'Relevo: AWS Terrain Tiles' },
+        campus: { type: 'geojson', data: geo, attribution: '© colaboradores do OpenStreetMap' },
+      },
+      sky: { 'sky-color': '#7fb1e3', 'horizon-color': '#e4eef8', 'fog-color': '#eef3f8',
+             'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.85 },
+      layers: [
+        { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.1, 'raster-contrast': 0.06 } },
+        { id: 'areas', type: 'fill', source: 'campus', filter: kind('area'),
+          paint: { 'fill-color': '#4caf7a', 'fill-opacity': 0.22, 'fill-outline-color': '#e8fff0' } },
+        { id: 'water', type: 'line', source: 'campus', filter: kind('water'), paint: { 'line-color': '#5aa9e6', 'line-width': 2.5 } },
+        { id: 'roads', type: 'line', source: 'campus', filter: kind('road'), layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#fff7e0', 'line-opacity': 0.75,
+                   'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 3, 19, 9] } },
+        { id: 'bld', type: 'fill-extrusion', source: 'campus', filter: kind('building'),
+          paint: { 'fill-extrusion-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#ffd166',
+                                            ['==', ['get', 'campus'], true], '#eef2f7', '#c3cad3'],
+                   'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-base': 0,
+                   'fill-extrusion-opacity': 0.93, 'fill-extrusion-vertical-gradient': true } },
+      ],
+    };
+  }
+
+  async function makeCampusMap(container, opts = {}) {
+    await loadMapLibre();
+    const geo = await campusData();
+    const el = document.getElementById(container);
+    el.querySelector('.campus-loading')?.remove();
+    const b = geo.metadata.bounds;
+    const map = new maplibregl.Map({
+      container, style: campusStyle(geo), center: CAMPUS_CENTER, zoom: opts.zoom || 16.2,
+      pitch: opts.pitch ?? 58, bearing: opts.bearing ?? -18, maxPitch: 80, minZoom: 14,
+      maxBounds: [[b[0] - 0.01, b[1] - 0.01], [b[2] + 0.01, b[3] + 0.01]],
+      attributionControl: false, cooperativeGestures: !!opts.cooperative,
+    });
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+    map.once('load', () => el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+    map.on('load', () => { try { map.setTerrain({ source: 'dem', exaggeration: 1.4 }); } catch (_) {} });
+    // nome do prédio ao passar o mouse
+    const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
+    let hovered = null;
+    map.on('mousemove', 'bld', e => {
+      const f = e.features[0];
+      if (hovered !== null && hovered !== f.id) map.setFeatureState({ source: 'campus', id: hovered }, { hover: false });
+      hovered = f.id; map.setFeatureState({ source: 'campus', id: hovered }, { hover: true });
+      map.getCanvas().style.cursor = opts.pick ? 'crosshair' : 'pointer';
+      const n = f.properties.name;
+      if (n) tip.setLngLat(e.lngLat).setHTML(`<strong>${escA(n)}</strong>${f.properties.levels > 1 ? `<br><span style="color:#66788c">${f.properties.levels} andares</span>` : ''}`).addTo(map);
+      else tip.remove();
+    });
+    map.on('mouseleave', 'bld', () => {
+      if (hovered !== null) map.setFeatureState({ source: 'campus', id: hovered }, { hover: false });
+      hovered = null; tip.remove(); map.getCanvas().style.cursor = opts.pick ? 'crosshair' : '';
+    });
+    if (opts.pick) map.getCanvas().style.cursor = 'crosshair';
+    return map;
+  }
+
+  function campusView(kind) {
+    if (!campusMap) return;
+    campusMap.easeTo(kind === 'top' ? { pitch: 0, bearing: 0, zoom: 16, center: CAMPUS_CENTER, duration: 900 }
+                                    : { pitch: 58, bearing: -18, zoom: 16.2, center: CAMPUS_CENTER, duration: 900 });
+  }
+
+  // ── Pontos quentes ──
+  const HOT_COLORS = ['#fde68a', '#f59e0b', '#dc2626', '#7f1d1d'];
+  function hotColor(t) { return HOT_COLORS[Math.min(3, Math.floor(t * 3.999))]; }
+  const fmtNum = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  function fmtHours(h) { if (h == null) return '—'; return h < 1 ? `${Math.round(h * 60)} min` : `${h.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h`; }
+  function catLabel(c) {
+    return ({ helmet_violation: 'Sem capacete', seatbelt_violation: 'Sem cinto', speed_violation: 'Velocidade (estimada)',
+              wrong_way_violation: 'Contramão', illegal_parking_violation: 'Estacionamento proibido', sidewalk_violation: 'Na calçada',
+              pedestrian_priority_violation: 'Preferência do pedestre', crosswalk_stop_violation: 'Parado na faixa',
+              stop_sign_violation: 'Não parou no PARE', forbidden_crossing_violation: 'Conversão proibida',
+              moto_overload_violation: 'Moto com 3+ ocupantes' })[c] || c.replace(/_violation$/, '').replace(/_/g, ' ');
+  }
+
+  async function loadCampusHotspots() {
+    const qs = new URLSearchParams();
+    const cat = document.getElementById('campus-cat').value, hrs = document.getElementById('campus-hours').value;
+    if (cat) qs.set('category', cat); if (hrs) qs.set('hours', hrs);
+    let d;
+    try {
+      const r = await fetch('/api/campus/hotspots?' + qs);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      d = await r.json();
+    } catch (_) {
+      document.getElementById('campus-list').innerHTML = '<li class="campus-empty" style="display:block;cursor:default">Não foi possível carregar os pontos do mapa. Atualize a página em instantes.</li>';
+      return;
+    }
+    const sel = document.getElementById('campus-cat');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">Todas as infrações</option>' + (d.categories || []).map(c => `<option value="${escA(c)}">${escA(catLabel(c))}</option>`).join('');
+    sel.value = prev;
+    const metric = document.getElementById('campus-metric');
+    metric.querySelector('option[value="rate"]').disabled = d.rate_available === false;
+    metric.title = d.rate_available === false ? 'A taxa por hora gravada só vale para "Todo o período".' : '';
+    if (d.rate_available === false && metric.value === 'rate') metric.value = 'count';
+    const byRate = metric.value === 'rate';
+    const val = h => byRate ? (h.rate_per_hour ?? 0) : h.violations;
+    campusHot = (d.hotspots || []).slice().sort((a, b) => val(b) - val(a));
+    const max = Math.max(1, ...campusHot.map(val));
+    document.getElementById('ct-locs').textContent = d.totals.locations;
+    document.getElementById('ct-viol').textContent = d.totals.violations.toLocaleString('pt-BR');
+    document.getElementById('ct-hours').textContent = d.totals.hours ? fmtHours(d.totals.hours) : '—';
+    const lt = document.getElementById('campus-legend-title'); if (lt) lt.textContent = byRate ? 'Infrações por hora gravada' : 'Infrações por local';
+    const list = document.getElementById('campus-list');
+    list.innerHTML = campusHot.length ? campusHot.map((h, i) => `
+      <li><button type="button" class="campus-item" onclick="focusHotspot(${i})">
+        <span class="rk" style="background:${hotColor(val(h) / max)};${val(h) / max < .3 ? 'color:#7a4b00' : ''}">${i + 1}</span>
+        <span style="min-width:0"><span class="nm">${escA(h.place || 'Ponto sem nome')}</span>
+          <span class="sb">${escA(h.camera_id)} · ${fmtHours(h.recorded_hours)}</span></span>
+        <span class="vl">${byRate ? fmtNum(h.rate_per_hour) : h.violations}<small>${byRate ? 'por hora' : 'infrações'}</small></span>
+      </button></li>`).join('')
+      : `<li class="campus-empty" style="display:block;cursor:default">Nenhum local marcado ainda.<br>Selecione um vídeo de celular no monitoramento (ou envie um na aba Vídeo) e marque onde foi gravado. As infrações detectadas aparecem aqui.</li>`;
+    drawHotspots(max, val);
+  }
+
+  function drawHotspots(max, val) {
+    if (!campusMap || !campusReady) return;
+    const fc = { type: 'FeatureCollection', features: campusHot.map((h, i) => ({ type: 'Feature', id: i,
+      properties: { w: val(h) / max, v: val(h), i }, geometry: { type: 'Point', coordinates: [h.lon, h.lat] } })) };
+    const src = campusMap.getSource('hot');
+    if (src) src.setData(fc);
+    else {
+      campusMap.addSource('hot', { type: 'geojson', data: fc });
+      campusMap.addLayer({ id: 'hot-heat', type: 'heatmap', source: 'hot', paint: {
+        'heatmap-weight': ['max', 0.15, ['get', 'w']],
+        'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 14, 18, 16, 60, 18, 220],
+        'heatmap-intensity': 1, 'heatmap-opacity': 0.75,
+        'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(253,230,138,0)', 0.25, 'rgba(253,230,138,.55)',
+                          0.5, '#f59e0b', 0.75, '#dc2626', 1, '#7f1d1d'] } });
+      campusMap.addLayer({ id: 'hot-dot', type: 'circle', source: 'hot', paint: {
+        'circle-radius': ['interpolate', ['linear'], ['get', 'w'], 0, 6, 1, 16],
+        'circle-color': ['interpolate', ['linear'], ['get', 'w'], 0, HOT_COLORS[0], 0.33, HOT_COLORS[1], 0.66, HOT_COLORS[2], 1, HOT_COLORS[3]],
+        'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-opacity': 0.95 } });
+      campusMap.on('click', 'hot-dot', e => focusHotspot(e.features[0].properties.i));
+      campusMap.on('mouseenter', 'hot-dot', () => campusMap.getCanvas().style.cursor = 'pointer');
+      campusMap.on('mouseleave', 'hot-dot', () => campusMap.getCanvas().style.cursor = '');
+    }
+    hotMarkers.forEach(m => m.remove());
+    hotMarkers = campusHot.map((h, i) => {
+      const el = document.createElement('div'); el.className = 'hot-label';
+      el.textContent = `${h.place || 'Ponto'} · ${fmtNum(val(h))}`;
+      el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); focusHotspot(i); } });
+      el.addEventListener('click', ev => { ev.stopPropagation(); focusHotspot(i); });
+      return new maplibregl.Marker({ element: el, offset: [0, -22] }).setLngLat([h.lon, h.lat]).addTo(campusMap);
+    });
+    const lg = document.getElementById('campus-legend'); if (lg) lg.hidden = !campusHot.length;
+  }
+
+  let hotPopup = null, focusedCam = null;
+  function focusHotspot(i) {
+    const h = campusHot[i]; if (!h || !campusMap) return;
+    focusedCam = h.camera_id;
+    hotPopup?.remove();
+    campusMap.flyTo({ center: [h.lon, h.lat], zoom: 17.6, pitch: 62, duration: 1100 });
+    const types = Object.entries(h.violations_by_type || {}).sort((a, b) => b[1] - a[1])
+      .map(([c, n]) => `<tr><td>${escA(catLabel(c))}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join('');
+    const objs = Object.entries(h.objects || {}).map(([c, n]) => `${escA(c)}: ${n}`).join(' · ');
+    const canEdit = document.body.dataset.role !== 'leitor';
+    hotPopup = new maplibregl.Popup({ offset: 14, maxWidth: '300px' }).setLngLat([h.lon, h.lat]).setHTML(`
+      <h4>${escA(h.place || 'Ponto sem nome')}</h4>
+      <div style="color:#66788c;margin-bottom:.3rem">${escA(h.camera_id)}${h.note ? ' · ' + escA(h.note) : ''}</div>
+      <div><b>${h.violations}</b> infrações · ${fmtHours(h.recorded_hours)} gravadas${h.rate_per_hour != null ? ` · <b>${fmtNum(h.rate_per_hour)}</b>/h` : ''}</div>
+      ${types ? `<table style="margin-top:.35rem">${types}</table>` : '<div style="color:#66788c;margin-top:.3rem">Sem infrações neste filtro.</div>'}
+      ${objs ? `<div style="color:#66788c;margin-top:.35rem;font-size:.72rem">Objetos: ${objs}</div>` : ''}
+      ${canEdit ? `<button class="btn" style="margin-top:.5rem;font-size:.72rem;padding:.25rem .55rem" onclick="openCampusPicker({kind:'camera', id: focusedCam})">Mudar local</button>` : ''}
+    `).addTo(campusMap);
+  }
+
+  async function initCampusCard() {
+    loadCampusHotspots();                       // lista e totais não dependem do mapa
+    setInterval(() => { if (!document.hidden) loadCampusHotspots(); }, 60000);
+    try {
+      campusMap = await makeCampusMap('campus-map', { cooperative: matchMedia('(pointer: coarse)').matches });
+      // estilo pronto basta para desenhar os pontos (o 'load' espera os tiles, que podem falhar na rede do campus)
+      const ready = () => { if (campusReady) return; campusReady = true; loadCampusHotspots(); };
+      if (campusMap.style && campusMap.style._loaded) ready(); else campusMap.once('style.load', ready);
+      campusMap.once('load', ready);
+    } catch (e) {
+      const box = document.getElementById('campus-map');
+      let msg = box.querySelector('.campus-loading');
+      if (!msg) { msg = document.createElement('div'); msg.className = 'campus-loading'; box.prepend(msg); }
+      msg.textContent = (e.message || 'Mapa indisponível.') + ' A lista de locais ao lado continua valendo.';
+    }
+  }
+
+  // ── Escolha do local (vídeo ao vivo, upload ou livre) ──
+  function placeNear(lon, lat, maxM = 70) {
+    let best = null, bd = Infinity;
+    for (const p of campusPlaces) {
+      const dx = (p.lon - lon) * 103900, dy = (p.lat - lat) * 111000, d = Math.hypot(dx, dy);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return bd <= maxM ? best : null;
+  }
+  function setPickPoint(lon, lat, placeName) {
+    pickPoint = { lon, lat };
+    if (pickMarker) pickMarker.setLngLat([lon, lat]);
+    else if (pickMap) {
+      pickMarker = new maplibregl.Marker({ color: '#d64545', draggable: true }).setLngLat([lon, lat]).addTo(pickMap);
+      pickMarker.on('dragend', () => { const ll = pickMarker.getLngLat(); setPickPoint(ll.lng, ll.lat); });
+    }
+    const sel = document.getElementById('cp-place');
+    if (placeName !== undefined) sel.value = campusPlaces.find(p => p.name === placeName)?.id || '';
+    else { const near = placeNear(lon, lat); sel.value = near ? near.id : ''; }
+    const pl = campusPlaces.find(p => p.id === sel.value);
+    document.getElementById('cp-coords').textContent =
+      `Ponto: ${lat.toFixed(6)}, ${lon.toFixed(6)}` + (pl ? ` · referência: ${pl.name}` : ' · ponto livre (sem prédio por perto)');
+    document.getElementById('cp-save').disabled = false;
+  }
+  function onCampusPlaceChange() {
+    const pl = campusPlaces.find(p => p.id === document.getElementById('cp-place').value);
+    if (!pl) return;
+    setPickPoint(pl.lon, pl.lat, pl.name);
+    pickMap?.flyTo({ center: [pl.lon, pl.lat], zoom: 17.5, duration: 700 });
+  }
+
+  async function openCampusPicker(target) {
+    pickTarget = target; pickPoint = null; dlgMsg('cp-msg', '');
+    const dlg = document.getElementById('dlg-campus-pick');
+    const free = target.kind === 'free';
+    document.getElementById('cp-cam-row').hidden = !free;
+    const camOpts = [...document.getElementById('cam-select').options].map(o => o.value).filter(v => v.startsWith('video:'));
+    document.getElementById('cp-cam-list').innerHTML = [...new Set([...camOpts, ...Object.keys(campusLocations)])].map(v => `<option value="${escA(v)}">`).join('');
+    document.getElementById('cp-cam').value = '';
+    const camId = target.kind === 'camera' ? target.id : null;
+    document.getElementById('cp-target').textContent = target.kind === 'upload' ? 'Vale para o vídeo que você vai enviar.'
+      : camId ? `Vídeo: ${camId}.` : '';
+    document.getElementById('cp-note').value = (camId && campusLocations[camId]?.note) || (target.kind === 'upload' && uploadLocation?.note) || '';
+    document.getElementById('cp-remove').hidden = !(camId && campusLocations[camId]);
+    document.getElementById('cp-save').disabled = true;
+    document.getElementById('cp-coords').textContent = 'Nenhum ponto marcado.';
+    dlg.showModal();
+    // referências antes do mapa: se o mapa falhar, ainda dá para salvar pelo prédio
+    try { await campusData(); } catch (e) { dlgMsg('cp-msg', escA(e.message)); return; }
+    document.getElementById('cp-place').innerHTML = '<option value="">Prédio / local de referência…</option>' +
+      campusPlaces.map(p => `<option value="${escA(p.id)}">${escA(p.name)}</option>`).join('');
+    if (pickMarker) { pickMarker.remove(); pickMarker = null; }
+    const cur = camId ? campusLocations[camId] : (target.kind === 'upload' ? uploadLocation : null);
+    if (cur) setPickPoint(cur.lon, cur.lat, cur.place || undefined);
+    try {
+      if (!pickMap) {
+        pickMap = await makeCampusMap('cp-map', { pick: true, pitch: 45, zoom: 16.4 });
+        pickMap.on('click', e => {
+          const f = pickMap.queryRenderedFeatures(e.point, { layers: ['bld'] })[0];
+          setPickPoint(e.lngLat.lng, e.lngLat.lat, f?.properties?.name && f.properties.campus ? f.properties.name : undefined);
+        });
+      } else pickMap.resize();
+      if (cur) { setPickPoint(cur.lon, cur.lat, cur.place || undefined); pickMap.jumpTo({ center: [cur.lon, cur.lat], zoom: 17.3 }); }
+      else pickMap.jumpTo({ center: CAMPUS_CENTER, zoom: 16.4 });
+    } catch (e) { dlgMsg('cp-msg', escA((e.message || 'Mapa indisponível.') + ' Escolha o prédio de referência na lista para salvar.')); }
+  }
+
+  // modo livre: ao digitar uma câmera que já tem local, carrega o ponto e permite remover
+  document.getElementById('cp-cam').addEventListener('change', ev => {
+    const loc = campusLocations[ev.target.value.trim()];
+    if (!loc || pickTarget?.kind !== 'free') return;
+    pickTarget = { kind: 'camera', id: ev.target.value.trim() };
+    document.getElementById('cp-note').value = loc.note || '';
+    document.getElementById('cp-remove').hidden = false;
+    setPickPoint(loc.lon, loc.lat, loc.place || undefined);
+    pickMap?.jumpTo({ center: [loc.lon, loc.lat], zoom: 17.3 });
+    dlgMsg('cp-msg', 'Esta câmera já tem local: salvar substitui o ponto atual.', 'ok');
+  });
+
+  function slug(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
+
+  async function saveCampusLocation() {
+    if (!pickPoint) return;
+    const pl = campusPlaces.find(p => p.id === document.getElementById('cp-place').value);
+    const body = { lat: pickPoint.lat, lon: pickPoint.lon, place: pl ? pl.name : null,
+                   note: document.getElementById('cp-note').value.trim() || null };
+    if (body.note && /[<>"'`&\\]/.test(body.note)) { dlgMsg('cp-msg', 'A observação não pode ter os caracteres &lt; &gt; " \' ` &amp; \\.'); return; }
+    if (pickTarget.kind === 'upload') {
+      uploadLocation = body;
+      const inp = document.getElementById('video-camera-id');
+      if (!inp.value || inp.value === 'upload_video' || inp.value.startsWith('celular:'))
+        inp.value = 'celular:' + (slug(body.place) || `ponto-${body.lat.toFixed(5)}_${body.lon.toFixed(5)}`);
+      updateVideoLocBar(); document.getElementById('dlg-campus-pick').close();
+      return;
+    }
+    const camera_id = pickTarget.kind === 'camera' ? pickTarget.id : document.getElementById('cp-cam').value.trim();
+    if (!camera_id) { dlgMsg('cp-msg', 'Informe a câmera/vídeo deste local.'); return; }
+    const r = await fetch('/api/campus/locations', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                                                     body: JSON.stringify({ camera_id, ...body }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { dlgMsg('cp-msg', escA(typeof d.detail === 'string' ? d.detail : 'Não foi possível salvar o local.')); return; }
+    document.getElementById('dlg-campus-pick').close();
+    toast(`Local salvo: ${body.place || 'ponto no mapa'} (${camera_id}).`, 'ok');
+    await loadCampusLocations(); loadCampusHotspots();
+  }
+
+  async function removeCampusLocation() {
+    const id = pickTarget?.id; if (!id || !confirm(`Remover o local de ${id}? As detecções continuam salvas, só saem do mapa.`)) return;
+    const r = await fetch('/api/campus/locations?camera_id=' + encodeURIComponent(id), { method: 'DELETE' });
+    if (!r.ok) { dlgMsg('cp-msg', 'Não foi possível remover.'); return; }
+    document.getElementById('dlg-campus-pick').close(); toast('Local removido do mapa.', 'ok');
+    await loadCampusLocations(); loadCampusHotspots();
+  }
+
+  // Barra "local da gravação" no monitoramento: aparece para vídeos de celular (video:*)
+  function updateCamLocBar() {
+    const bar = document.getElementById('cam-loc-bar'); if (!bar) return;
+    const cam = document.getElementById('cam-select').value;
+    if (!cam || !cam.startsWith('video:')) { bar.hidden = true; return; }
+    const loc = campusLocations[cam], canEdit = document.body.dataset.role !== 'leitor';
+    const arg = escA(JSON.stringify({ kind: 'camera', id: cam }));
+    bar.hidden = false;
+    bar.innerHTML = PIN_SVG + (loc
+      ? `<span>Gravado em <b>${escA(loc.place || 'ponto marcado no mapa')}</b> — Campus Muzambinho${loc.note ? ` (${escA(loc.note)})` : ''}</span>`
+        + (canEdit ? `<button class="btn" onclick="openCampusPicker(${arg})">Alterar</button>` : '')
+        + `<button class="btn" onclick="document.getElementById('campus-card').scrollIntoView({behavior:'smooth'})">Ver no mapa</button>`
+      : (canEdit ? `<span>Vídeo de celular <b>sem local</b>. Marque onde foi gravado para as infrações entrarem nos pontos quentes do campus.</span>`
+                   + `<button class="btn primary" onclick="openCampusPicker(${arg})">Marcar no mapa 3D</button>`
+                 : `<span>Vídeo de celular sem local marcado no mapa do campus.</span>`));
+  }
+  function clearUploadLocation() {
+    uploadLocation = null;
+    const inp = document.getElementById('video-camera-id');
+    if (inp.value.startsWith('celular:')) inp.value = 'upload_video';
+    updateVideoLocBar();
+  }
+  function updateVideoLocBar() {
+    const bar = document.getElementById('video-loc'); if (!bar) return;
+    bar.innerHTML = PIN_SVG + (uploadLocation
+      ? `<span>Gravado em <b>${escA(uploadLocation.place || 'ponto marcado no mapa')}</b></span><button class="btn" onclick="openCampusPicker({kind:'upload'})">Alterar</button><button class="btn" onclick="clearUploadLocation()">Sem local</button>`
+      : `<span>Gravou com o celular no campus? Marque onde foi gravado para o vídeo entrar no mapa de pontos quentes.</span><button class="btn primary op-write" onclick="openCampusPicker({kind:'upload'})">Marcar no mapa 3D</button>`);
+  }
+
+  document.getElementById('cam-select').addEventListener('change', updateCamLocBar);
+  updateVideoLocBar();
+  loadCampusLocations();
+  // O mapa (≈1 MB) só carrega quando o card aparece na tela
+  new IntersectionObserver((ents, obs) => {
+    if (ents.some(e => e.isIntersecting)) { obs.disconnect(); initCampusCard(); }
+  }, { rootMargin: '200px' }).observe(document.getElementById('campus-card'));
 </script>
 </body>
 </html>
