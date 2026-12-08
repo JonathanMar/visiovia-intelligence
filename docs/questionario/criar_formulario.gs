@@ -37,6 +37,9 @@ const TELAS = [
   ['4-camera-ao-vivo.jpg', 'Câmera pública de trânsito ao vivo',
    'Detecção em tempo real: os veículos são contados ao cruzar a linha azul; as faixas de pedestres aparecem ' +
    'em branco e a regra de "proibido seguir em frente", em vermelho.'],
+  ['7-camera-pare.jpg', 'Câmera pública ao vivo: PARE',
+   'Na rotatória de Itaocara (RJ), a linha vermelha marca o PARE pintado na pista: quem passa por ela subindo ' +
+   'sem ter parado é marcado como infração.'],
   ['5-celular.jpg', 'A área de teste no celular',
    'Funciona no celular: dá para enviar uma foto da galeria ou tirar uma na hora.'],
 ];
