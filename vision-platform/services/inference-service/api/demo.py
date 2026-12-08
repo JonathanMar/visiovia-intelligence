@@ -48,6 +48,12 @@ SAMPLES = [
     ("moto-3-pessoas-1", "Moto com 3 pessoas", "outras"),
     ("moto-3-pessoas-2", "Scooter com 3 pessoas (avenida)", "outras"),
     ("moto-3-pessoas-3", "Scooter com 3 pessoas (curva)", "outras"),
+    ("animal-no-carro-1", "Cachorro sozinho no carro (deitado)", "animais"),
+    ("animal-no-carro-2", "Cachorro sozinho no carro (sentado)", "animais"),
+    ("cachorro-sozinho-1", "Cachorro sem ninguém por perto (praça)", "animais"),
+    ("cachorro-sozinho-2", "Cachorro sem ninguém por perto (calçada)", "animais"),
+    ("cachorro-sozinho-3", "Cachorro sem ninguém por perto (rua)", "animais"),
+    ("cachorro-com-pessoas-1", "Cachorro com pessoas por perto (não gera alerta)", "animais"),
 ]
 _SAMPLE_IDS = {s[0] for s in SAMPLES}
 
@@ -60,6 +66,9 @@ SUMMARY = {
     "vehicle": "veículo",
     "person": "pessoa",
     "moto_overload_violation": "moto com 3 ou mais pessoas",
+    "animal": "animal",
+    "animal_loose_violation": "cachorro sem tutor por perto",
+    "animal_in_vehicle_violation": "animal sozinho no veículo",
 }
 
 # A inferência usa CPU: no máximo 2 ao mesmo tempo, e 20 por minuto por pessoa

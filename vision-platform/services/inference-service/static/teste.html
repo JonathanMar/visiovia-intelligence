@@ -38,6 +38,12 @@
     .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
     .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     .tabs button { border: 0; background: var(--surface); padding: 7px 14px; min-height: 44px; font: inherit; font-size: .82rem; cursor: pointer; color: var(--muted); }
+    @media (max-width: 560px) {
+      .tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+      .tabs button:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+      .tabs button:nth-child(odd) { border-right: 1px solid var(--border); }
+    }
+    .tabs button:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
     .tabs button[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
     .test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; }
     .samples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -107,7 +113,7 @@
       <h1 id="t-intro">Teste a plataforma</h1>
       <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
       <ul>
-        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto ou de moto com 3 ou mais pessoas, ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto, de moto com 3 ou mais pessoas ou de cachorro sozinho (na rua ou no carro), ou envie uma foto sua (do celular ou do computador).</li>
         <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
       </ul>
       <p class="note">As fotos enviadas são analisadas e descartadas: nada é guardado. Os vídeos gravados no campus não ficam disponíveis neste acesso.</p>
@@ -123,6 +129,7 @@
           <button type="button" data-kind="capacete" aria-pressed="true">Sem capacete</button>
           <button type="button" data-kind="cinto" aria-pressed="false">Sem cinto</button>
           <button type="button" data-kind="outras" aria-pressed="false">3+ na moto</button>
+          <button type="button" data-kind="animais" aria-pressed="false">Animais</button>
         </div>
       </div>
       <div class="test">
@@ -135,7 +142,7 @@
             </div>
             <input type="file" id="f-photo" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true">
             <input type="file" id="f-camera" class="file-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
-            <p class="note">Funciona melhor com a moto ou o carro ocupando boa parte da foto. Cinto: vista de frente, pelo para-brisa.</p>
+            <p class="note">Funciona melhor com a moto ou o carro ocupando boa parte da foto. Cinto: vista de frente, pelo para-brisa. Animais: o bicho e quem está em volta visíveis.</p>
           </div>
         </div>
         <div class="result" id="result" aria-live="polite">
@@ -200,9 +207,13 @@
 
   // ── Imagens ───────────────────────────────────────────────────────────────
   let samples = [], kind = 'capacete', busy = false;
-  const BAD = new Set(['sem capacete', 'sem cinto', 'moto com 3 ou mais pessoas']), OK = new Set(['com cinto']);
+  const ANIMAL_ALERT = new Set(['cachorro sem tutor por perto', 'animal sozinho no veículo']);
+  const BAD = new Set(['sem capacete', 'sem cinto', 'moto com 3 ou mais pessoas', 'cachorro sem tutor por perto',
+                       'animal sozinho no veículo']), OK = new Set(['com cinto']);
   const PLURAL = { 'moto': 'motos', 'veículo': 'veículos', 'pessoa': 'pessoas',
-                   'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas' };
+                   'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas', 'animal': 'animais',
+                   'cachorro sem tutor por perto': 'cachorros sem tutor por perto',
+                   'animal sozinho no veículo': 'animais sozinhos em veículos' };
 
   function renderSamples() {
     $('samples').innerHTML = samples.filter(s => s.kind === kind).map(s =>
@@ -254,15 +265,22 @@
     if (box.top > innerHeight - 80 || box.bottom < 0) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
     try {
       const d = await api('/api/demo/detect', { method: 'POST', body: fd });
-      const entries = Object.entries(d.summary || {}).sort((a, b) => (BAD.has(b[0]) - BAD.has(a[0])));
+      const sum = { ...(d.summary || {}) };
+      const temAlerta = [...ANIMAL_ALERT].some(k => sum[k]);
+      if (temAlerta) delete sum['animal'];        // o mesmo animal já aparece no alerta
+      const entries = Object.entries(sum).sort((a, b) => (BAD.has(b[0]) - BAD.has(a[0])));
       const chips = entries.map(([k, n]) =>
         `<span class="chip ${BAD.has(k) ? 'bad' : OK.has(k) ? 'ok' : ''}">${n} ${esc(n > 1 ? (PLURAL[k] || k) : k)}</span>`).join('');
       const viol = entries.some(([k]) => BAD.has(k));
+      const nada = !viol && entries.length;
+      const soAnimal = viol && entries.every(([k]) => !BAD.has(k) || ANIMAL_ALERT.has(k));
       $('result').innerHTML =
         `<img src="${esc(d.preview)}" alt="Imagem analisada com as caixas das detecções">
-         <p><strong>${viol ? 'Infração encontrada' : entries.length ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
+         <p><strong>${soAnimal ? 'Alerta: animal possivelmente desacompanhado (conferir)' : viol ? 'Infração encontrada' : nada && sum['animal'] ? 'Nenhum alerta' : nada ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
          <div class="chips">${chips}</div>
-         <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>
+         <p class="legend">Vermelho: infração ou alerta · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa · rosa: animal. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>
+         ${temAlerta ? '<p class="legend">Animal: a foto não mostra quanto tempo ele ficou sozinho nem se tem coleira; é um alerta para alguém conferir, não prova de abandono.</p>'
+           : (d.summary || {})['animal'] ? '<p class="legend">Sem alerta: há pessoas perto do animal.</p>' : ''}
          <p class="legend">PARE, conversão proibida, faixa de pedestres e contramão dependem do movimento: teste nas câmeras ao vivo abaixo.</p>`;
     } catch (e) {
       $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`;

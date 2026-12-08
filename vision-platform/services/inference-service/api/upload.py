@@ -84,10 +84,11 @@ _DISPLAY_LABELS = {"BikesHelmets": "com capacete", "BikesNoHelmets": "SEM CAPACE
                    "car": "carro", "motorcycle": "moto", "person": "pessoa", "truck": "caminhao",
                    "bus": "onibus", "bicycle": "bicicleta",
                    # regras de imagem parada (domain.zone_rules.still_image_rules)
-                   "moto_overload": "MOTO COM 3+"}
+                   "moto_overload": "MOTO COM 3+", "dog": "cachorro", "cat": "gato",
+                   "animal_loose": "CACHORRO SEM TUTOR", "animal_in_vehicle": "ANIMAL SOZINHO NO VEICULO"}
 _LABEL_COLORS = {"BikesHelmets": (0, 190, 0), "person_with_seatbelt": (0, 190, 0),
                  "BikesNoHelmets": (0, 0, 255), "person_without_seatbelt": (0, 0, 255),
-                 "moto_overload": (0, 0, 255)}
+                 "moto_overload": (0, 0, 255), "animal_loose": (0, 0, 255), "animal_in_vehicle": (0, 0, 255)}
 
 
 def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_map: dict) -> np.ndarray:
@@ -130,6 +131,9 @@ COLOR_MAP = {
     "pedestrian_priority_violation": (0, 0, 255),
     "crosswalk_stop_violation": (0, 0, 255),
     "moto_overload_violation": (0, 0, 255),
+    "animal": (180, 105, 255),   # rosa
+    "animal_loose_violation": (0, 0, 255),
+    "animal_in_vehicle_violation": (0, 0, 255),
     "forbidden_crossing_violation": (0, 0, 255),
     "stop_sign_violation": (0, 0, 255),
 }
@@ -146,7 +150,8 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
     only_specialists: grava só as detecções de capacete/cinto (o COCO entra só no desenho),
     útil para montar a fila de validação de infrações a partir de datasets.
     persist=False: só detecta e desenha (teste de visitante): nada vai para o disco nem para o banco.
-    still_rules: aplica as regras que cabem numa imagem parada (moto com 3 ou mais pessoas).
+    still_rules: aplica as regras que cabem numa imagem parada (moto com 3+, animal deixado no
+    veículo, cachorro sem tutor por perto).
     """
     h, w = frame.shape[:2]
     if w > 1920:
@@ -163,12 +168,15 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
         detections = detections + specialist_dets
         models.update(spec_models)
 
-    to_store = [d for d in detections if d.get("source_model") in SPECIALIST_SOURCES] if only_specialists else detections
-    if not persist:
-        save_frames, to_store = False, []
     if still_rules:
         from domain.zone_rules import still_image_rules
         detections = detections + still_image_rules(detections)
+
+    # Animais detectados só servem às regras de animal: não entram no banco como objetos
+    to_store = ([d for d in detections if d.get("source_model") in SPECIALIST_SOURCES] if only_specialists
+                else [d for d in detections if d.get("category") != "animal"])
+    if not persist:
+        save_frames, to_store = False, []
     annotated = _draw_detections_on_frame(frame, detections, COLOR_MAP)
 
     saved_path = None
@@ -334,7 +342,7 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         
         # Inferência
         try:
-            detections = detector.detect(frame)
+            detections = [d for d in detector.detect(frame) if d.get("category") != "animal"]
         except Exception as e:
             logger.error(f"[UPLOAD VIDEO] Erro na inferência frame {frame_idx}: {e}")
             continue

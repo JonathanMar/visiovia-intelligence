@@ -186,7 +186,7 @@ def primary_worker(frame_queue, moto_queue, detection_queue, vehicle_queue=None)
             # ETAPA 3: Detecção de veículos na pista
             # ============================================================
             vehicle_start = time.time()
-            detections = vehicle_detector.detect(road_crop)
+            detections = [d for d in vehicle_detector.detect(road_crop) if d.get("category") != "animal"]
             vehicle_latency = round((time.time() - vehicle_start) * 1000, 2)
 
             # Ajusta bboxes das detecções para frame original

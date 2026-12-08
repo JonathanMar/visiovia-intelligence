@@ -47,6 +47,7 @@ CATEGORY_NAMES = {
     "pedestrian_priority_violation": "não deu preferência ao pedestre", "crosswalk_stop_violation": "parado na faixa",
     "moto_overload_violation": "moto com mais de um passageiro",
     "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
+    "animal_loose_violation": "cachorro sem tutor por perto", "animal_in_vehicle_violation": "animal sozinho no veículo",
 }
 
 # Métricas medidas fora do dashboard, em imagens que o modelo não viu no treino.

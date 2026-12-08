@@ -256,6 +256,8 @@ function criarFormulario() {
       '• Teste com imagens de exemplo (sem capacete, sem cinto, moto com 3 pessoas) ou com uma foto do celular ou do computador.\n' +
       '• Câmeras públicas de trânsito ao vivo, com contagem de veículos e regras desenhadas na imagem: ' +
       'PARE, proibido seguir em frente e faixa de pedestres.\n' +
+      '• Alerta de animal possivelmente desacompanhado: cachorro sem nenhuma pessoa por perto e cachorro ou gato ' +
+      'deixado sozinho em veículo parado (é um alerta para conferir, não uma prova de abandono).\n' +
       '• Para a equipe do projeto: um mapa 3D do campus com os locais das gravações e os pontos com mais ' +
       'ocorrências (não disponível no acesso de teste).\n\n' +
       'As imagens abaixo mostram as telas do acesso de teste.');

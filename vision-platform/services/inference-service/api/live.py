@@ -86,14 +86,15 @@ PUBLIC_CAMERAS = {
         "label": "Itaocara (RJ) - rotatória com PARE (Real)",
         "url": "youtube:Xun9vhN7LVU",
         "speed": False,                       # sem calibração: não estima km/h
-        "description": "Rotatória com PARE pintado na entrada da direita; motos passam perto da câmera",
+        "description": "Rotatória; PARE pintado na pista da direita, antes da rua de cima. Motos passam perto da câmera",
         "line": [0.5, 0.62, 0.5, 1.0],
         "rules": {
             "zones": [],
             "lines": [
-                # "PARE" no chão da entrada da direita: quem entra na rotatória vem da direita
-                {"name": "PARE", "kind": "stop", "points": [[0.935, 0.55], [0.92, 0.78]],
-                 "direction": "para a esquerda"},
+                # "PARE" pintado na pista da direita, para quem SOBE em direção à rua de cima
+                # (o texto fica de pé para quem sobe; trajetórias de 4 min conferidas em 2026-12-08)
+                {"name": "PARE", "kind": "stop", "points": [[0.90, 0.585], [0.995, 0.595]],
+                 "direction": "subindo"},
             ],
             "params": {},
         },
@@ -382,10 +383,16 @@ class CentroidTracker:
         object_centroids = list(self.objects.values())
 
         # Matriz de Distâncias Euclidianas
+        # Só associa objetos do mesmo grupo (veículo, pessoa, animal): um cachorro dentro do
+        # carro ou na guia não pode herdar o id do carro/da pessoa (velocidade e contagem falsas).
+        def _grp(cat):
+            return "a" if cat == "animal" else "p" if cat == "person" else "v"
+        obj_grp = [_grp(self.categories.get(oid)) for oid in object_ids]
+        det_grp = [_grp(d.get("category")) for d in input_dets]
         D = np.zeros((len(object_centroids), len(input_centroids)), dtype=np.float32)
         for i, (ox, oy) in enumerate(object_centroids):
             for j, (cx, cy) in enumerate(input_centroids):
-                D[i, j] = np.hypot(ox - cx, oy - cy)
+                D[i, j] = np.hypot(ox - cx, oy - cy) + (1e6 if obj_grp[i] != det_grp[j] else 0.0)
 
         rows = D.min(axis=1).argsort()
         cols = D.argmin(axis=1)[rows]
@@ -521,6 +528,7 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
         "helmet_violation": (  0,   0, 230),   # vermelho-escuro
         "no_helmet":        (  0,   0, 230),
         "speed_violation":  (  0,   0, 255),   # vermelho puro
+        "animal":           (180, 105, 255),   # rosa
         "other":            (160, 160, 160),
     }
 
@@ -722,7 +730,8 @@ LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200)}
 ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
               "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
               "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
-              "moto_overload_violation": "MOTO +1 PASSAG."}
+              "moto_overload_violation": "MOTO +1 PASSAG.", "animal_loose_violation": "CACHORRO SEM TUTOR",
+              "animal_in_vehicle_violation": "ANIMAL NO VEICULO"}
 
 
 def _load_zones_file() -> dict:
@@ -793,9 +802,13 @@ def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: l
         p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
         color = LINE_COLORS.get(ln.kind, (0, 0, 255))
         cv2.line(img, p1, p2, color, 3, cv2.LINE_AA)
-        tag = ("PARE" if ln.kind == "stop" else "PROIBIDO") + (f" ({ln.direction})" if ln.direction else "")
-        cv2.putText(img, f"{ln.name}: {tag}", (p1[0] + 4, max(14, p1[1] - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
-                    color, 2, cv2.LINE_AA)
+        tag = "PARE" if ln.kind == "stop" else "PROIBIDO"
+        text = tag if ln.name.upper() == tag else f"{ln.name}: {tag}"   # sem "PARE: PARE"
+        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        tx = max(2, min(min(p1[0], p2[0]) + 4, w - tw - 6))                # não corta na borda
+        ty = max(th + 4, min(p1[1], p2[1]) - 8)
+        cv2.rectangle(img, (tx - 3, ty - th - 4), (tx + tw + 3, ty + 4), (0, 0, 0), -1)
+        cv2.putText(img, text, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
     flagged = engine.flagged()
     for d in detections:
         cat = flagged.get(d.get("track_id"))

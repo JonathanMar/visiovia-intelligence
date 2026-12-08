@@ -36,6 +36,17 @@ Regras (CTB, Lei 9.503/1997)
   Pessoas associadas à caixa da moto, por votação: ``overload_votes`` contagens;
   decide pela maioria.
 
+Animais (não são infrações de trânsito; possível abandono ou maus-tratos, Lei 9.605/1998,
+art. 32): independem de zonas e só valem com câmera parada.
+- ``animal_loose_violation`` — cachorro sem nenhuma pessoa por perto (distância entre
+  centros < ``animal_near_factor`` × altura da caixa do cachorro, mínimo
+  ``animal_near_min``) por ``animal_alone_s`` segundos. Coleira não é visível para o
+  modelo COCO: o critério é só a distância de pessoas.
+- ``animal_in_vehicle_violation`` — cachorro ou gato dentro da caixa de um veículo
+  parado, sem pessoa no veículo nem ao lado dele, por ``animal_vehicle_s`` segundos
+  (ninguém desceu com o animal). Quem está atrás do vidro escuro pode não ser
+  detectado: é indício para conferir, não prova.
+
 Ponto de apoio
 --------------
 Para zonas no chão usa-se o ponto médio da borda INFERIOR da caixa (onde o veículo
@@ -72,8 +83,10 @@ CROSSWALK_STOP = "crosswalk_stop_violation"
 FORBIDDEN_CROSSING = "forbidden_crossing_violation"
 STOP_SIGN = "stop_sign_violation"
 MOTO_OVERLOAD = "moto_overload_violation"
+ANIMAL_LOOSE = "animal_loose_violation"
+ANIMAL_IN_VEHICLE = "animal_in_vehicle_violation"
 ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STOP, FORBIDDEN_CROSSING,
-                   STOP_SIGN, MOTO_OVERLOAD)
+                   STOP_SIGN, MOTO_OVERLOAD, ANIMAL_LOOSE, ANIMAL_IN_VEHICLE)
 RULE_LINE_KINDS = ("forbidden", "stop")
 RULE_LINE_KIND_LABELS = {"forbidden": "conversão/retorno proibido", "stop": "PARE (parada obrigatória)"}
 # Espaço de trabalho das linhas: coordenadas normalizadas × 1000 (mesmo critério de sentido
@@ -84,6 +97,8 @@ _LINE_SPACE = 1000.0
 # para bicicleta tem regra própria, art. 255, e é comum no campus)
 MOTOR_VEHICLE_LABELS = ("car", "motorcycle", "bus", "truck")
 PERSON_LABEL = "person"
+ANIMAL_LABELS = ("dog", "cat")
+LOOSE_ANIMAL_LABELS = ("dog",)        # gato solto na rua é comum e não indica abandono
 
 
 def point_in_polygon(x: float, y: float, poly: list[tuple[float, float]]) -> bool:
@@ -191,6 +206,11 @@ class ZoneRuleParams:
     stop_min_s: float = 1.0             # PARE: tempo parado exigido antes da linha
     stop_px: float = 0.01               # PARE: deslocamento máx. (fração) para considerar parado
     stop_window_s: float = 6.0          # PARE: janela de histórico antes do cruzamento
+    animal_alone_s: float = 30.0        # cachorro sem pessoa por perto por mais que isso
+    animal_near_factor: float = 4.0     # "por perto": distância < fator × altura da caixa do animal
+    animal_near_min: float = 0.12       # ... e nunca menos que isso (fração da largura)
+    animal_vehicle_s: float = 60.0      # animal no veículo parado e sem pessoa por mais que isso
+    animal_grace_s: float = 3.0         # some por até isso (detecção falhou) sem zerar o tempo
 
 
 @dataclass
@@ -207,6 +227,33 @@ class ZoneEvent:
         return {"categoria": self.category, "track_id": self.track_id, "classe": self.label,
                 "zona": self.zone, "frame": self.frame_idx, "tempo_s": round(self.timestamp_s, 2),
                 **self.detail}
+
+
+def _grow(bbox, frac: float) -> list[float]:
+    """Caixa ampliada em ``frac`` da largura/altura de cada lado."""
+    x1, y1, x2, y2 = bbox
+    dw, dh = (x2 - x1) * frac, (y2 - y1) * frac
+    return [x1 - dw, y1 - dh, x2 + dw, y2 + dh]
+
+
+def _inside(inner, outer) -> float:
+    """Fração da área de ``inner`` que fica dentro de ``outer``."""
+    ix = max(0.0, min(inner[2], outer[2]) - max(inner[0], outer[0]))
+    iy = max(0.0, min(inner[3], outer[3]) - max(inner[1], outer[1]))
+    return ix * iy / max(1e-9, (inner[2] - inner[0]) * (inner[3] - inner[1]))
+
+
+def _animal_in(ab, vb) -> bool:
+    """Animal DENTRO do veículo: a caixa cai na caixa do veículo e na faixa das janelas/assentos.
+
+    Cachorro deitado ao lado, embaixo ou na frente de um carro estacionado também cai na caixa
+    do carro na imagem 2D, mas fica na altura das rodas: centro baixo ou base colada no chão.
+    """
+    if _inside(ab, _grow(vb, 0.1)) < 0.5:
+        return False
+    h = vb[3] - vb[1]
+    cy = (ab[1] + ab[3]) / 2
+    return cy < vb[1] + 0.65 * h and ab[3] < vb[3] - 0.08 * h
 
 
 def _foot(bbox) -> tuple[float, float]:
@@ -261,6 +308,10 @@ class ZoneRuleEngine:
         self._crosswalk_run: dict[int, int] = {}
         self._last_foot: dict[int, tuple[float, float]] = {}
         self._votes: dict[int, deque] = {}
+        self._alone_since: dict[int, float] = {}       # animal tid -> início do "sem pessoa por perto"
+        self._in_vehicle_since: dict[int, tuple[float, int]] = {}   # animal tid -> (início, tid do veículo)
+        self._veh_anchor: dict[int, tuple[float, float]] = {}       # veículo tid -> ponto quando parou
+        self._seen_at: dict[int, float] = {}           # tid -> último instante visto (animais e veículos)
 
     # ── utilidades ───────────────────────────────────────────────────────────
     def _zones(self, kind: str) -> list[Zone]:
@@ -287,6 +338,10 @@ class ZoneRuleEngine:
         self._crosswalk_run.clear()
         self._last_foot.clear()
         self._history.clear()
+        self._alone_since.clear()
+        self._in_vehicle_since.clear()
+        self._veh_anchor.clear()
+        self._seen_at.clear()
         if self._line_det is not None:
             self._line_det.reset_positions()
 
@@ -312,6 +367,63 @@ class ZoneRuleEngine:
             anchors[tid] = (fx, fy, t, zone.name)
             return 0.0
         return t - anc[2]
+
+    def _animals(self, detections: list[dict], vehicles: list[dict], persons: list[list[float]],
+                 frame_idx: int, t: float, new: list) -> None:
+        """Cachorro sem tutor por perto e animal deixado sozinho em veículo parado."""
+        p = self.params
+        animals = [d for d in detections
+                   if d.get("track_id") is not None and d.get("label") in ANIMAL_LABELS and d.get("bbox")]
+        # veículos parados: âncora do ponto de apoio; andou mais que stationary_px, recomeça
+        stopped = set()
+        for v in vehicles:
+            fx, fy = _foot(v["bbox"])
+            anc = self._veh_anchor.get(v["track_id"])
+            if anc is None or ((fx - anc[0]) ** 2 + (fy - anc[1]) ** 2) ** 0.5 > p.stationary_px:
+                self._veh_anchor[v["track_id"]] = (fx, fy)
+            else:
+                stopped.add(v["track_id"])
+        seen = set()
+        for a in animals:
+            tid, ab = a["track_id"], a["bbox"]
+            seen.add(tid)
+            host = next((v for v in vehicles if _animal_in(ab, v["bbox"])), None)
+            if host is not None:
+                self._alone_since.pop(tid, None)
+                hb = _grow(host["bbox"], 0.25)       # pessoa no veículo ou ao lado dele
+                someone = any(_inside(pb, hb) >= 0.3 for pb in persons)
+                start = self._in_vehicle_since.get(tid)
+                if someone or host["track_id"] not in stopped or (start and start[1] != host["track_id"]):
+                    self._in_vehicle_since[tid] = (t, host["track_id"])
+                elif start is None:
+                    self._in_vehicle_since[tid] = (t, host["track_id"])
+                elif t - start[0] >= p.animal_vehicle_s:
+                    self._emit(new, ANIMAL_IN_VEHICLE, tid, a["label"], None, frame_idx, t,
+                               veiculo=host["label"], segundos=round(t - start[0]))
+                continue
+            prev = self._in_vehicle_since.get(tid)
+            if prev is not None and prev[1] in self._seen_at and prev[1] not in {v["track_id"] for v in vehicles}:
+                continue                         # o veículo só não foi detectado neste quadro
+            self._in_vehicle_since.pop(tid, None)
+            if a["label"] not in LOOSE_ANIMAL_LABELS:
+                continue
+            ax, ay = (ab[0] + ab[2]) / 2, (ab[1] + ab[3]) / 2
+            near = max(p.animal_near_min, p.animal_near_factor * (ab[3] - ab[1]))
+            if any((((pb[0] + pb[2]) / 2 - ax) ** 2 + ((pb[1] + pb[3]) / 2 - ay) ** 2) ** 0.5 < near
+                   for pb in persons):
+                self._alone_since[tid] = t
+                continue
+            t0 = self._alone_since.setdefault(tid, t)
+            if t - t0 >= p.animal_alone_s:
+                self._emit(new, ANIMAL_LOOSE, tid, a["label"], None, frame_idx, t, segundos=round(t - t0))
+        # Detecção falha num quadro ou outro: só esquece quem sumiu há mais que a tolerância
+        for tid in seen | {v["track_id"] for v in vehicles}:
+            self._seen_at[tid] = t
+        gone = {k for k, ts in self._seen_at.items() if t - ts > p.animal_grace_s}
+        for k in gone:
+            del self._seen_at[k]
+            for store in (self._alone_since, self._in_vehicle_since, self._veh_anchor):
+                store.pop(k, None)
 
     def _stopped_before(self, tid: int, t_cross: float) -> bool:
         """Houve um trecho de ≥ stop_min_s parado (deslocamento ≤ stop_px) antes do cruzamento?"""
@@ -352,10 +464,13 @@ class ZoneRuleEngine:
                     self._emit(new, MOTO_OVERLOAD, tid, "motorcycle", None, frame_idx, timestamp_s,
                                ocupantes_max=max(votes), votos=f"{over}/{len(votes)}")
 
-        if not self.zones and not self.lines:
-            return new
         if not camera_stable:
             self.reset_timers()
+            return new
+
+        self._animals(detections, vehicles, persons, frame_idx, timestamp_s, new)
+
+        if not self.zones and not self.lines:
             return new
 
         # Linhas de regra: histórico do ponto de apoio e cruzamentos
@@ -432,16 +547,44 @@ class ZoneRuleEngine:
 # contramão, faixa de pedestres e estacionamento ficam só no vídeo/câmera ao vivo; na foto
 # vale apenas a lotação da moto, que aparece num quadro só.
 def still_image_rules(detections: list[dict], params: Optional[ZoneRuleParams] = None) -> list[dict]:
-    """Motos com 3 ou mais pessoas numa imagem (bbox normalizadas [0-1]); devolve detecções novas."""
+    """Regras que cabem numa imagem parada (bbox normalizadas [0-1]); devolve detecções novas.
+
+    - moto com 3 ou mais pessoas;
+    - animal dentro de um veículo sem nenhuma pessoa no veículo nem ao lado (possível abandono);
+    - cachorro sem nenhuma pessoa por perto (possível abandono; coleira não é verificada).
+    Numa foto não há tempo: os dois casos de animal são indícios, não confirmação.
+    """
     p = params or ZoneRuleParams()
     persons = [d["bbox"] for d in detections if d.get("label") == PERSON_LABEL and d.get("bbox")]
+    vehicles = [d for d in detections if d.get("label") in MOTOR_VEHICLE_LABELS and d.get("bbox")]
     out = []
-    for d in detections:
-        bb = d.get("bbox")
-        if d.get("label") != "motorcycle" or not bb or bb[3] - bb[1] < p.overload_min_box_h:
+
+    def add(label: str, cat: str, d: dict, **extra):
+        out.append({"label": label, "category": cat, "bbox": list(d["bbox"]),
+                    "confidence": d.get("confidence", 0.0), "source_model": "regras", **extra})
+
+    for d in vehicles:
+        bb = d["bbox"]
+        if d["label"] != "motorcycle" or bb[3] - bb[1] < p.overload_min_box_h:
             continue
         n = _occupants(bb, persons)
         if n >= p.overload_min_occupants:
-            out.append({"label": "moto_overload", "category": MOTO_OVERLOAD, "bbox": list(bb),
-                        "confidence": d.get("confidence", 0.0), "source_model": "regras", "ocupantes": n})
+            add("moto_overload", MOTO_OVERLOAD, d, ocupantes=n)
+
+    for a in detections:
+        ab = a.get("bbox")
+        if a.get("label") not in ANIMAL_LABELS or not ab:
+            continue
+        host = next((v for v in vehicles if _animal_in(ab, v["bbox"])), None)
+        if host is not None:
+            hb = _grow(host["bbox"], 0.25)
+            if not any(_inside(pb, hb) >= 0.3 for pb in persons):
+                add("animal_in_vehicle", ANIMAL_IN_VEHICLE, a, veiculo=host["label"])
+            continue
+        if a["label"] in LOOSE_ANIMAL_LABELS:
+            ax, ay = (ab[0] + ab[2]) / 2, (ab[1] + ab[3]) / 2
+            near = max(p.animal_near_min, p.animal_near_factor * (ab[3] - ab[1]))
+            if not any((((pb[0] + pb[2]) / 2 - ax) ** 2 + ((pb[1] + pb[3]) / 2 - ay) ** 2) ** 0.5 < near
+                       for pb in persons):
+                add("animal_loose", ANIMAL_LOOSE, a)
     return out
