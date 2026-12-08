@@ -730,8 +730,8 @@ LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200)}
 ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
               "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
               "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
-              "moto_overload_violation": "MOTO +1 PASSAG.", "animal_loose_violation": "CACHORRO SEM TUTOR",
-              "animal_in_vehicle_violation": "ANIMAL NO VEICULO"}
+              "moto_overload_violation": "MOTO +1 PASSAG.", "animal_abandoned_violation": "ANIMAL ABANDONADO",
+              "animal_transport_violation": "ANIMAL SOLTO NO VEICULO"}
 
 
 def _load_zones_file() -> dict:

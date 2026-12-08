@@ -17,7 +17,7 @@ COCO_CLASSES: dict[int, str] = {
     7: "truck",
     9: "traffic light",
     11: "stop sign",
-    15: "cat",     # animais: regras de cachorro sem tutor e animal deixado no veículo
+    15: "cat",     # animais: regras de animal abandonado e animal solto em veículo
     16: "dog",
 }
 

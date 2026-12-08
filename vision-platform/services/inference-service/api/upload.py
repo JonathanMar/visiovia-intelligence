@@ -84,11 +84,10 @@ _DISPLAY_LABELS = {"BikesHelmets": "com capacete", "BikesNoHelmets": "SEM CAPACE
                    "car": "carro", "motorcycle": "moto", "person": "pessoa", "truck": "caminhao",
                    "bus": "onibus", "bicycle": "bicicleta",
                    # regras de imagem parada (domain.zone_rules.still_image_rules)
-                   "moto_overload": "MOTO COM 3+", "dog": "cachorro", "cat": "gato",
-                   "animal_loose": "CACHORRO SEM TUTOR", "animal_in_vehicle": "ANIMAL SOZINHO NO VEICULO"}
+                   "moto_overload": "MOTO COM 3+", "dog": "cachorro", "cat": "gato"}
 _LABEL_COLORS = {"BikesHelmets": (0, 190, 0), "person_with_seatbelt": (0, 190, 0),
                  "BikesNoHelmets": (0, 0, 255), "person_without_seatbelt": (0, 0, 255),
-                 "moto_overload": (0, 0, 255), "animal_loose": (0, 0, 255), "animal_in_vehicle": (0, 0, 255)}
+                 "moto_overload": (0, 0, 255)}
 
 
 def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_map: dict) -> np.ndarray:
@@ -132,8 +131,8 @@ COLOR_MAP = {
     "crosswalk_stop_violation": (0, 0, 255),
     "moto_overload_violation": (0, 0, 255),
     "animal": (180, 105, 255),   # rosa
-    "animal_loose_violation": (0, 0, 255),
-    "animal_in_vehicle_violation": (0, 0, 255),
+    "animal_abandoned_violation": (0, 0, 255),
+    "animal_transport_violation": (0, 0, 255),
     "forbidden_crossing_violation": (0, 0, 255),
     "stop_sign_violation": (0, 0, 255),
 }
@@ -150,8 +149,7 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
     only_specialists: grava só as detecções de capacete/cinto (o COCO entra só no desenho),
     útil para montar a fila de validação de infrações a partir de datasets.
     persist=False: só detecta e desenha (teste de visitante): nada vai para o disco nem para o banco.
-    still_rules: aplica as regras que cabem numa imagem parada (moto com 3+, animal deixado no
-    veículo, cachorro sem tutor por perto).
+    still_rules: aplica as regras que cabem numa imagem parada (moto com 3+).
     """
     h, w = frame.shape[:2]
     if w > 1920:
