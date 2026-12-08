@@ -22,7 +22,7 @@ SCRYPT_R = 8
 SCRYPT_P = 1
 SCRYPT_DKLEN = 32
 
-PASSWORD_MIN_LEN = 10
+PASSWORD_MIN_LEN = 8
 ROLES = ("admin", "operador", "leitor")
 ROLE_LABELS = {"admin": "administrador", "operador": "operador", "leitor": "leitor"}
 
@@ -61,16 +61,22 @@ def verify_dummy(password: str) -> None:
 
 
 def password_problems(password: str, username: str = "") -> list[str]:
-    """Regras mínimas (NIST SP 800-63B: comprimento acima de complexidade)."""
+    """Política usual: 8+ caracteres com maiúscula, minúscula, número e símbolo."""
     problems = []
     if len(password) < PASSWORD_MIN_LEN:
         problems.append(f"use pelo menos {PASSWORD_MIN_LEN} caracteres")
     if len(password) > 128:
         problems.append("use no máximo 128 caracteres")
+    if not any(c.isupper() for c in password):
+        problems.append("inclua uma letra maiúscula")
+    if not any(c.islower() for c in password):
+        problems.append("inclua uma letra minúscula")
+    if not any(c.isdigit() for c in password):
+        problems.append("inclua um número")
+    if not any(not c.isalnum() and not c.isspace() for c in password):
+        problems.append("inclua um símbolo (ex.: ! @ # $ %)")
     if username and username.lower() in password.lower():
         problems.append("não use o nome de usuário dentro da senha")
-    if len(set(password)) < 4:
-        problems.append("use caracteres variados")
     return problems
 
 

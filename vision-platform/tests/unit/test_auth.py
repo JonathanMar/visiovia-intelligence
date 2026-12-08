@@ -21,7 +21,7 @@ from infrastructure.database.models import (  # noqa: E402
     AuditLogModel, AuthSessionModel, DetectionModel, UserModel,
 )
 
-ADMIN_PW = "frase longa do painel 42"
+ADMIN_PW = "Painel#2026"
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def make_user(admin_client, username, role):
     c = new_client()
     assert c.post("/api/auth/login", json={"username": username, "password": temp}).status_code == 200
     assert c.get("/api/stats").json()["code"] == "must_change_password"
-    final = "outra frase secreta 77"
+    final = "Outra#Senha77"
     r = c.post("/api/auth/password", json={"current_password": temp, "new_password": final})
     assert r.status_code == 200, r.text
     return c
@@ -77,9 +77,13 @@ class TestSecurity:
 
     def test_regras_de_senha(self):
         assert security.password_problems("curta")
-        assert security.password_problems("maria.silva-2026", "maria.silva")
+        assert security.password_problems("Maria.Silva#2026", "maria.silva")
         assert security.password_problems("aaaaaaaaaaaa")
-        assert security.password_problems("correto cavalo bateria") == []
+        assert security.password_problems("semmaiuscula1!")
+        assert security.password_problems("SEMMINUSCULA1!")
+        assert security.password_problems("SemNumero!!")
+        assert security.password_problems("SemSimbolo12")
+        assert security.password_problems("Correto#Cavalo9") == []
 
 
 class TestAcesso:
@@ -98,7 +102,7 @@ class TestAcesso:
     def test_setup_unico(self, admin):
         st = admin.get("/api/auth/status").json()
         assert st["needs_setup"] is False
-        r = new_client().post("/api/auth/setup", json={"username": "outro", "password": "qualquer-coisa-1"})
+        r = new_client().post("/api/auth/setup", json={"username": "outro", "password": "Qualquer#Coisa1"})
         assert r.status_code == 409
         me = admin.get("/api/auth/me").json()
         assert (me["username"], me["role"]) == ("admin", "admin")   # nome normalizado
@@ -246,7 +250,7 @@ class TestAtrasDeTunel:
                                      {"x-vercel-id": "gru1::abc"}])
     def test_setup_recusado_pelo_tunel(self, db_factory, hdr):
         r = new_client().post("/api/auth/setup", headers=hdr,
-                              json={"username": "intruso", "password": "outra frase longa 99"})
+                              json={"username": "intruso", "password": "Outra#Longa99"})
         assert r.status_code == 403 and r.json()["code"] == "setup_remote"
 
     def test_origem_do_frontend_na_vercel(self, admin, monkeypatch):
@@ -347,8 +351,8 @@ class TestEndurecimento:
     def test_troca_de_senha_conta_no_limite_por_ip(self, admin):
         import api.auth as auth_api
         for _ in range(auth_api._IP_MAX_FAILS):
-            admin.post("/api/auth/password", json={"current_password": "errada errada", "new_password": "nova frase bem longa 1"})
-        r = admin.post("/api/auth/password", json={"current_password": ADMIN_PW, "new_password": "nova frase bem longa 1"})
+            admin.post("/api/auth/password", json={"current_password": "errada errada", "new_password": "Nova#Senha2026"})
+        r = admin.post("/api/auth/password", json={"current_password": ADMIN_PW, "new_password": "Nova#Senha2026"})
         assert r.status_code == 429
 
 

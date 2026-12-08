@@ -34,8 +34,18 @@
     .foot { margin-top: 18px; font-size: .72rem; color: var(--muted); text-align: center; }
     form[hidden] { display: none; }
       @media (max-width: 760px) { input { font-size: 16px; } }  /* evita o zoom automático do iOS */
-      .show-pass { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: .78rem; cursor: pointer; }
-    .show-pass input { width: auto; margin: 0; }
+    .pw { position: relative; }
+    .pw input { padding-right: 40px; }
+    .pw .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; margin: 0;
+               padding: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+    .pw .eye:hover { color: var(--text); }
+    .reqs { list-style: none; margin: 10px 0 0; padding: 0; font-size: .76rem; color: var(--muted); }
+    .reqs li { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+    .reqs li::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--border); flex: none; }
+    .reqs li.ok { color: var(--success); }
+    .reqs li.ok::before { background: var(--success); border-color: var(--success);
+      box-shadow: inset 0 0 0 2px #fff; }
+    .reqs li.bad { color: var(--danger); }
   </style>
 </head>
 <body>
@@ -52,7 +62,6 @@
       <input id="l-user" name="username" autocomplete="username" autocapitalize="none" required autofocus>
       <label for="l-pass">Senha</label>
       <input id="l-pass" name="password" type="password" autocomplete="current-password" required>
-      <label class="show-pass"><input type="checkbox" data-show="l-pass"> Mostrar senha</label>
       <button type="submit">Entrar</button>
     </form>
 
@@ -67,8 +76,7 @@
       <input id="s-pass" type="password" autocomplete="new-password" required>
       <label for="s-pass2">Repita a senha</label>
       <input id="s-pass2" type="password" autocomplete="new-password" required>
-      <label class="show-pass"><input type="checkbox" data-show="s-pass,s-pass2"> Mostrar senhas</label>
-      <p class="hint" id="s-rule"></p>
+      <ul class="reqs" id="s-rule"></ul>
       <button type="submit">Criar administrador e entrar</button>
     </form>
 
@@ -83,8 +91,7 @@
       <input id="c-new" type="password" autocomplete="new-password" required>
       <label for="c-new2">Repita a nova senha</label>
       <input id="c-new2" type="password" autocomplete="new-password" required>
-      <label class="show-pass"><input type="checkbox" data-show="c-cur,c-new,c-new2"> Mostrar senhas</label>
-      <p class="hint" id="c-rule"></p>
+      <ul class="reqs" id="c-rule"></ul>
       <button type="submit">Salvar e continuar</button>
     </form>
 
@@ -107,7 +114,7 @@
   { const _raw = window.fetch.bind(window); window.fetch = (...args) => _fetchViaProxy(_raw, args); }
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
-  let minLen = 10;
+  let minLen = 8;
 
   function nextUrl() {
     // Só caminhos deste mesmo site: o navegador interpreta "/\\evil.com" e "/\t/evil.com" como outro domínio
@@ -130,7 +137,7 @@
   }
 
   async function withBusy(form, fn) {
-    const btn = form.querySelector('button'); btn.disabled = true; msg('');
+    const btn = form.querySelector('button[type=submit]'); btn.disabled = true; msg('');
     try { await fn(); } catch (e) { msg(e.message); } finally { btn.disabled = false; }
   }
 
@@ -149,36 +156,61 @@
 
   $('f-setup').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
     if ($('s-pass').value !== $('s-pass2').value) throw new Error('As senhas não conferem.');
+    if (!passOk('s-pass', 's-pass2')) throw new Error('A senha ainda não atende a todos os requisitos.');
     await post('/api/auth/setup', { username: $('s-user').value, full_name: $('s-name').value, password: $('s-pass').value });
     location.replace('/');
   }); });
 
   $('f-change').addEventListener('submit', e => { e.preventDefault(); withBusy(e.target, async () => {
     if ($('c-new').value !== $('c-new2').value) throw new Error('As senhas não conferem.');
+    if (!passOk('c-new', 'c-new2')) throw new Error('A senha ainda não atende a todos os requisitos.');
     await post('/api/auth/password', { current_password: $('c-cur').value, new_password: $('c-new').value });
     location.replace(nextUrl());
   }); });
 
-  document.querySelectorAll('[data-show]').forEach(cb => cb.addEventListener('change', () => {
-    cb.dataset.show.split(',').forEach(id => { $(id).type = cb.checked ? 'text' : 'password'; });
-  }));
-  // contador ao vivo do tamanho e da confirmação
+  // olho dentro de cada campo de senha
+  const EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  document.querySelectorAll('input[type=password]').forEach(inp => {
+    const wrap = document.createElement('div'); wrap.className = 'pw';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'eye';
+    b.setAttribute('aria-label', 'Mostrar senha'); b.innerHTML = EYE; wrap.appendChild(b);
+    b.addEventListener('click', () => {
+      const show = inp.type === 'password'; inp.type = show ? 'text' : 'password';
+      b.innerHTML = show ? EYE_OFF : EYE; b.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha'); inp.focus();
+    });
+  });
+
+  // requisitos da senha, marcados enquanto a pessoa digita (mesma regra do servidor)
+  const REQS = [
+    ['len', () => `Pelo menos ${minLen} caracteres`, p => p.length >= minLen],
+    ['up', () => 'Uma letra maiúscula', p => /\p{Lu}/u.test(p)],
+    ['low', () => 'Uma letra minúscula', p => /\p{Ll}/u.test(p)],
+    ['num', () => 'Um número', p => /\d/.test(p)],
+    ['sym', () => 'Um símbolo (ex.: ! @ # $ %)', p => /[^\p{L}\p{N}\s]/u.test(p)],
+    ['same', () => 'As duas senhas são iguais', (p, c) => !!c && p === c],
+  ];
   for (const [inp, conf, out] of [['s-pass', 's-pass2', 's-rule'], ['c-new', 'c-new2', 'c-rule']]) {
-    const base = () => $(out).dataset.base || ($(out).dataset.base = $(out).textContent);
+    $(out).innerHTML = REQS.map(([k, t]) => `<li data-k="${k}">${t()}</li>`).join('');
     const upd = () => {
-      const n = $(inp).value.length, ok = n >= minLen, same = !$(conf).value || $(conf).value === $(inp).value;
-      $(out).textContent = n ? `${n}/${minLen} caracteres ${ok ? '✓' : ''}${same ? '' : ' · as senhas não conferem'}` : base();
-      $(out).style.color = n && (!ok || !same) ? 'var(--danger, #b54a4a)' : '';
+      const p = $(inp).value, c = $(conf).value;
+      for (const [k, t, test] of REQS) {
+        const li = $(out).querySelector(`[data-k="${k}"]`); li.textContent = t();
+        const ok = test(p, c);
+        li.className = ok ? 'ok' : (k === 'same' ? (c ? 'bad' : '') : '');
+      }
     };
-    $(inp).addEventListener('input', () => { base(); upd(); }); $(conf).addEventListener('input', upd);
+    $(inp).addEventListener('input', upd); $(conf).addEventListener('input', upd); upd();
+    $(out).upd = upd;
   }
+  const passOk = (inp, conf) => REQS.every(([, , test]) => test($(inp).value, $(conf).value));
 
   (async () => {
     try {
       const st = await fetch('/api/auth/status', { credentials: 'same-origin' }).then(r => r.json());
       minLen = st.password_min_length || minLen;
-      const rule = `Mínimo de ${minLen} caracteres, sem o nome de usuário. Dica: uma frase curta é fácil de lembrar e difícil de adivinhar (ex.: "cafe na praça às 7").`;
-      $('s-rule').textContent = rule; $('c-rule').textContent = rule;
+      $('s-rule').upd(); $('c-rule').upd();
       if (!st.auth_enabled) { location.replace('/'); return; }
       if (st.needs_setup) { show('f-setup'); return; }
       const me = await fetch('/api/auth/me', { credentials: 'same-origin' });
