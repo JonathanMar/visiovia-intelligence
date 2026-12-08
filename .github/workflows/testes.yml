@@ -1,0 +1,57 @@
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Testes unitários (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RTSP_URL: disabled://ci
+      ENABLE_BACKGROUND_PIPELINE: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: vision-platform/services/inference-service/requirements*.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r vision-platform/services/inference-service/requirements.txt
+          pip install "pytest>=7.4" "pytest-mock>=3.14" "httpx>=0.26,<0.28"
+
+      - name: Rodar testes
+        run: python -m pytest vision-platform/tests/unit -q -p no:cacheprovider
+
+  frontend:
+    name: Sintaxe do JavaScript das páginas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: node --check nos <script> do painel e do login
+        run: |
+          for f in vision-platform/services/inference-service/static/*.html; do
+            python3 -c 'import re,sys; print("\n".join(re.findall(r"<script>(.*?)</script>", open(sys.argv[1], encoding="utf-8").read(), re.S)))' "$f" > /tmp/page.js
+            node --check /tmp/page.js
+            echo "ok: $f"
+          done
