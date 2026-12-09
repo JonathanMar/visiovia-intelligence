@@ -116,6 +116,15 @@ def test_link_demo_entra_direto(admin, db_factory):
     assert db.query(AuthSessionModel).filter_by(user_id=u.id).count() == n == 1
 
 
+def test_visitante_ve_simulacao_de_animal(admin):
+    c = demo()
+    r = c.get("/api/demo/animal-sim?cena=abandono")
+    assert r.status_code == 200 and r.json()["eventos"][0]["categoria"] == "animal_abandoned_violation"
+    assert c.get("/api/demo/animal-sim?cena=tutor").json()["eventos"] == []
+    assert c.get("/api/demo/animal-sim?cena=../etc").status_code == 404
+    assert new_client().get("/api/demo/animal-sim").status_code == 401
+
+
 def test_link_demo_sem_senha_e_sem_login_pelo_formulario(admin):
     c = demo()
     r = c.post("/api/auth/password", json={"current_password": "x", "new_password": SENHA})

@@ -39,7 +39,7 @@ ALLOWED_WHILE_MUST_CHANGE = {"/api/auth/me", "/api/auth/password", "/api/auth/lo
 SELF_SERVICE_UNSAFE = {"/api/auth/password", "/api/auth/logout"}
 # Papel visitante: lista fechada (o que não está aqui é negado)
 VISITOR_GET = {"/teste", "/api/auth/me", "/api/live/cameras", "/api/live/status", "/api/live/stream",
-               "/api/demo/info"}
+               "/api/demo/info", "/api/demo/animal-sim"}
 # Só os arquivos de exemplo (nome exato, sem "..": o StaticFiles normaliza o caminho sozinho)
 VISITOR_STATIC_RE = re.compile(r"^/static/demo/[a-z0-9-]+\.jpg$")
 VISITOR_UNSAFE = {"/api/auth/password", "/api/auth/logout", "/api/live/start", "/api/live/stop",

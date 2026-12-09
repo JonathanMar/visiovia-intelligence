@@ -202,3 +202,39 @@ def test_animais_nao_vao_para_o_banco(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "FRAMES_DIR", str(tmp_path))
     up.process_image_frame(np.zeros((100, 100, 3), np.uint8), "cam", save_frames=False)
     assert [g.category for g in guardados] == ["vehicle"]
+
+
+# ── Simulação de câmera de segurança da demo (mesmo motor de regras) ─────────
+
+def test_simulacao_abandono_gera_alerta_so_depois_do_tempo_sozinho():
+    from domain.animal_sim import run as simulate
+    r = simulate("abandono")
+    assert [e["categoria"] for e in r["eventos"]] == [ANIMAL_ABANDONED]
+    ev = r["eventos"][0]
+    assert ev["segundos"] >= ZoneRuleParams().animal_abandon_s
+    antes = [f for f in r["quadros"] if f["t"] < ev["tempo_s"]]
+    assert not any(f["alert"] for f in antes) and r["quadros"][-1]["alert"]
+    etapas = [f["stage"] for f in r["quadros"]]
+    assert {2, 3, 4, 5} <= set(etapas)                # dentro, desceu, sozinho, alerta
+    assert any(f["falha"] for f in r["quadros"])       # o detector falha às vezes e a regra aguenta
+
+
+def test_simulacao_tutor_que_fica_nao_gera_alerta():
+    from domain.animal_sim import run as simulate
+    r = simulate("tutor")
+    assert r["eventos"] == [] and r["esperado"] is None
+    assert r["quadros"][-1]["stage"] == -1
+
+
+def test_simulacao_transporte_gera_alerta_de_animal_solto():
+    from domain.animal_sim import run as simulate
+    r = simulate("transporte")
+    assert [e["categoria"] for e in r["eventos"]] == [ANIMAL_TRANSPORT]
+
+
+def test_simulacao_caixas_normalizadas():
+    from domain.animal_sim import SCENES, run as simulate
+    for cena in SCENES:
+        for f in simulate(cena)["quadros"]:
+            for o in f["objs"]:
+                assert o["bbox"][0] < o["bbox"][2] and o["bbox"][1] < o["bbox"][3]
