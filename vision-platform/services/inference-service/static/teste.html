@@ -80,6 +80,29 @@
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
     .note { font-size: .78rem; color: var(--muted); }
+    .sim { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+    .sim-view { position: relative; }
+    .sim-view canvas { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 8px; background: #0f1720; }
+    .sim-ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .sim-ctl label { font-size: .82rem; color: var(--muted); }
+    .progress { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+    .progress div { height: 100%; width: 0; background: var(--primary); }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .steps li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; font-size: .86rem; color: var(--muted); }
+    .steps li .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); display: grid;
+                     place-items: center; font-size: .72rem; font-weight: 700; background: var(--surface); }
+    .steps li.done { color: var(--text); }
+    .steps li.done .dot { border-color: var(--success); background: #e6f2ec; color: var(--success); }
+    .steps li.alert { color: #9a3636; font-weight: 600; }
+    .steps li.alert .dot { border-color: var(--danger); background: #f8e9e9; color: var(--danger); }
+    .steps li.skip { color: #24684b; font-weight: 600; }
+    .steps li.skip .dot { border-color: var(--success); background: #e6f2ec; color: var(--success); }
+    .sim-status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface2); font-size: .86rem; min-height: 3.2em; }
+    .sim-status.bad { background: #f8e9e9; color: #9a3636; font-weight: 600; }
+    .sim-status.ok { background: #e6f2ec; color: #24684b; font-weight: 600; }
+    .badge-sim { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .72rem;
+                 font-weight: 700; vertical-align: middle; background: #fff4d0; color: #6b5200; border: 1px solid #e6cf7a; }
+    .sim-desc { margin-bottom: 10px; font-size: .88rem; }
     .survey { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
               background: var(--primary-soft); border-color: #c9d7ea; }
     @media (max-width: 760px) {
@@ -88,6 +111,7 @@
       main { padding: 12px; gap: 12px; }
       .card { padding: 14px; }
       .result { min-height: 220px; }
+      .sim { grid-template-columns: 1fr; }
       select { font-size: 16px; }
     }
   </style>
@@ -113,6 +137,7 @@
       <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
       <ul>
         <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto ou de moto com 3 ou mais pessoas, ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Animais (câmera de segurança):</strong> veja como o sistema decide se um animal foi abandonado ao descer de um carro ou se está sendo levado solto num veículo.</li>
         <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
       </ul>
       <p class="note">As fotos enviadas são analisadas e descartadas: nada é guardado. Os vídeos gravados no campus não ficam disponíveis neste acesso.</p>
@@ -124,7 +149,7 @@
           <h2 id="t-img">Testar com imagens</h2>
           <p class="muted">Toque ou clique numa imagem para analisar. Caixas vermelhas indicam infração.</p>
         </div>
-        <div class="tabs" role="group" aria-label="Tipo de exemplo">
+        <div class="tabs" id="img-tabs" role="group" aria-label="Tipo de exemplo">
           <button type="button" data-kind="capacete" aria-pressed="true">Sem capacete</button>
           <button type="button" data-kind="cinto" aria-pressed="false">Sem cinto</button>
           <button type="button" data-kind="outras" aria-pressed="false">3+ na moto</button>
@@ -147,6 +172,43 @@
           <p class="muted">O resultado aparece aqui.</p>
         </div>
       </div>
+    </section>
+
+    <section class="card" aria-labelledby="t-sim">
+      <div class="head">
+        <div>
+          <h2 id="t-sim">Animais: câmera de segurança <span class="badge-sim">simulação</span></h2>
+          <p class="muted">Câmera fixa numa fachada, filmando a rua (como as de condomínio ou de comércio). Não há câmera dentro do carro.</p>
+        </div>
+        <div class="tabs" role="group" aria-label="Cena">
+          <button type="button" data-scene="abandono" aria-pressed="true">Abandono</button>
+          <button type="button" data-scene="tutor" aria-pressed="false">Tutor fica</button>
+          <button type="button" data-scene="transporte" aria-pressed="false">Cão solto</button>
+        </div>
+      </div>
+      <p class="sim-desc" id="sim-desc"></p>
+      <div class="sim">
+        <div class="sim-view">
+          <canvas id="sim-canvas" width="960" height="540" role="img" aria-label="Simulação da imagem da câmera de segurança" aria-describedby="sim-desc"></canvas>
+          <div class="progress" aria-hidden="true"><div id="sim-bar"></div></div>
+          <div class="sim-ctl">
+            <button type="button" class="btn" id="sim-play">Reproduzir</button>
+            <label for="sim-speed">Velocidade</label>
+            <select id="sim-speed">
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="4">4×</option>
+            </select>
+            <span class="muted" id="sim-clock">0 s</span>
+          </div>
+        </div>
+        <div>
+          <ol class="steps" id="sim-steps"></ol>
+          <div class="sim-status" id="sim-status" aria-hidden="true">Toque em “Reproduzir”.</div>
+          <p class="sr" id="sim-live" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <p class="note" style="margin-top:12px">Simulação: a cena é desenhada, mas as caixas de cada quadro, com tremores e falhas como as de um detector de verdade, passam pelo mesmo código de regras que analisa os vídeos. O alerta (ou a falta dele) é calculado no servidor, não roteirizado. Base legal: abandono e maus-tratos, Lei 9.605/1998, art. 32; animal solto no veículo, Código de Trânsito, arts. 235 e 252, II. O número ao lado de cada caixa é a certeza do detector. Em vídeos reais, cada alerta é conferido por uma pessoa.</p>
     </section>
 
     <section class="card" aria-labelledby="t-live">
@@ -214,9 +276,9 @@
       `<button type="button" class="sample" data-id="${esc(s.id)}" aria-pressed="false" aria-label="Analisar: ${esc(s.label)}">
          <img src="${esc(s.url)}" alt="" loading="lazy"><span>${esc(s.label)}</span></button>`).join('');
   }
-  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#img-tabs button').forEach(b => b.addEventListener('click', () => {
     kind = b.dataset.kind;
-    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    document.querySelectorAll('#img-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     renderSamples();
   }));
   $('samples').addEventListener('click', e => {
@@ -268,11 +330,209 @@
          <p><strong>${viol ? 'Infração encontrada' : entries.length ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
          <div class="chips">${chips}</div>
          <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa · rosa: animal. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>
-         <p class="legend">PARE, conversão proibida, faixa de pedestres e contramão dependem do movimento: teste nas câmeras ao vivo abaixo. Os alertas de animal (abandono ao descer do veículo, animal solto em veículo andando) também precisam de vídeo, mas de perto: câmera de segurança ou celular filmando a rua, analisados pela equipe. As câmeras públicas ficam longe demais para ver animais.</p>`;
+         <p class="legend">PARE, conversão proibida, faixa de pedestres e contramão dependem do movimento: teste nas câmeras ao vivo abaixo. Os alertas de animal também precisam de vídeo, de uma câmera de segurança filmando a rua: veja a simulação abaixo.</p>`;
     } catch (e) {
       $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`;
     } finally { busy = false; }
   }
+
+  // ── Animais: simulação de câmera de segurança ────────────────────────────
+  const sim = { scene: 'abandono', data: {}, i: 0, playing: false, last: 0, acc: 0, bg: null, lastStatus: '',
+                lastStage: null, stepsHtml: '', raf: 0 };
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const STEPS = {
+    abandono: [[0, 'Carro chega e para'], [2, 'Cão visto dentro do carro'], [3, 'Cão desce na calçada'],
+               [4, 'Carro vai embora e o cão fica sozinho'], [5, '20 s sozinho: alerta de abandono']],
+    tutor: [[0, 'Carro chega e para'], [2, 'Cão visto dentro do carro'], [3, 'Cão desce com uma pessoa'],
+            [4, 'Carro vai embora'], [-1, 'Pessoa fica com o cão: sem alerta']],
+    transporte: [[1, 'Cão visto junto ao carro em movimento'], [5, 'Anda junto com o carro: alerta']],
+  };
+  const SIM_COLORS = { car: '#4c8fe0', person: '#b9c2cc', dog: '#e07ab8' };
+  const SIM_NAMES = { car: 'carro', person: 'pessoa', dog: 'cão' };
+  const cv = $('sim-canvas'), cx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+
+  function simBackground() {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#b7a78f'; g.fillRect(0, 0, W, 0.30 * H);                       // fachada do outro lado
+    g.fillStyle = '#8f8170'; g.fillRect(0, 0.27 * H, W, 0.03 * H);
+    for (let x = 0.04; x < 1; x += 0.16) {                                          // janelas e portão
+      g.fillStyle = '#3b4a5a'; g.fillRect(x * W, 0.05 * H, 0.08 * W, 0.12 * H);
+      g.fillStyle = '#6d7c8c'; g.fillRect(x * W + 3, 0.05 * H + 3, 0.08 * W - 6, 0.03 * H);
+    }
+    g.fillStyle = '#5b4636'; g.fillRect(0.70 * W, 0.12 * H, 0.07 * W, 0.15 * H);
+    g.fillStyle = '#aaa49a'; g.fillRect(0, 0.30 * H, W, 0.14 * H);                // calçada de lá
+    g.strokeStyle = 'rgba(0,0,0,.08)'; g.lineWidth = 1;
+    for (let x = 0; x < W; x += 38) { g.beginPath(); g.moveTo(x, 0.30 * H); g.lineTo(x - 14, 0.44 * H); g.stroke(); }
+    g.fillStyle = '#d6d1c7'; g.fillRect(0, 0.43 * H, W, 0.012 * H);
+    g.fillStyle = '#4a4d52'; g.fillRect(0, 0.442 * H, W, 0.30 * H);               // pista
+    g.fillStyle = '#e8d36a';
+    for (let x = 0; x < W; x += 70) g.fillRect(x, 0.47 * H, 38, 4);
+    g.fillStyle = '#dad5cb'; g.fillRect(0, 0.742 * H, W, 0.016 * H);              // meio-fio
+    g.fillStyle = '#c2bbb0'; g.fillRect(0, 0.758 * H, W, 0.242 * H);              // calçada da câmera
+    g.strokeStyle = 'rgba(0,0,0,.07)';
+    for (let y = 0.80; y < 1; y += 0.06) { g.beginPath(); g.moveTo(0, y * H); g.lineTo(W, y * H); g.stroke(); }
+    for (let x = 0; x < W; x += 60) { g.beginPath(); g.moveTo(x, 0.758 * H); g.lineTo(x + 30, H); g.stroke(); }
+    g.fillStyle = '#5d6166'; g.fillRect(0.90 * W, 0.50 * H, 8, 0.45 * H);         // poste
+    const img = g.getImageData(0, 0, W, H), d = img.data;                         // granulado de câmera
+    for (let k = 0; k < d.length; k += 4) { const n = (Math.random() - 0.5) * 18; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
+    g.putImageData(img, 0, 0);
+    const vg = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    return c;
+  }
+
+  function drawCar(b) {
+    const [x1, y1, x2, y2] = [b[0] * W, b[1] * H, b[2] * W, b[3] * H], w = x2 - x1, h = y2 - y1;
+    cx.fillStyle = 'rgba(0,0,0,.25)'; cx.fillRect(x1 + 6, y2 - 6, w - 4, 10);
+    cx.fillStyle = '#8c2f2f';
+    cx.beginPath(); cx.moveTo(x1 + 0.20 * w, y1 + 0.42 * h); cx.lineTo(x1 + 0.30 * w, y1); cx.lineTo(x1 + 0.74 * w, y1);
+    cx.lineTo(x1 + 0.86 * w, y1 + 0.42 * h); cx.closePath(); cx.fill();
+    cx.beginPath(); cx.roundRect(x1, y1 + 0.40 * h, w, 0.46 * h, 10); cx.fill();
+    cx.fillStyle = '#26323e';
+    cx.beginPath(); cx.moveTo(x1 + 0.33 * w, y1 + 0.07 * h); cx.lineTo(x1 + 0.54 * w, y1 + 0.07 * h);
+    cx.lineTo(x1 + 0.54 * w, y1 + 0.38 * h); cx.lineTo(x1 + 0.25 * w, y1 + 0.38 * h); cx.closePath(); cx.fill();
+    cx.beginPath(); cx.moveTo(x1 + 0.57 * w, y1 + 0.07 * h); cx.lineTo(x1 + 0.72 * w, y1 + 0.07 * h);
+    cx.lineTo(x1 + 0.82 * w, y1 + 0.38 * h); cx.lineTo(x1 + 0.57 * w, y1 + 0.38 * h); cx.closePath(); cx.fill();
+    cx.fillStyle = '#6e2424'; cx.fillRect(x1 + 0.555 * w, y1 + 0.42 * h, 2, 0.4 * h);
+    cx.fillStyle = '#f3e3a0'; cx.fillRect(x2 - 8, y1 + 0.50 * h, 8, 0.1 * h);
+    for (const fx of [0.2, 0.8]) {
+      cx.fillStyle = '#15191d'; cx.beginPath(); cx.arc(x1 + fx * w, y2 - 0.12 * h, 0.13 * h, 0, 7); cx.fill();
+      cx.fillStyle = '#8b939b'; cx.beginPath(); cx.arc(x1 + fx * w, y2 - 0.12 * h, 0.055 * h, 0, 7); cx.fill();
+    }
+  }
+  function drawPerson(b, far) {
+    const [x1, y1, x2, y2] = [b[0] * W, b[1] * H, b[2] * W, b[3] * H], w = x2 - x1, h = y2 - y1;
+    const k = far ? 0.55 : 1, cxm = (x1 + x2) / 2, top = y2 - h * k;
+    cx.fillStyle = '#2f3b4a'; cx.fillRect(cxm - w * 0.28 * k, top + h * k * 0.55, w * 0.22 * k, h * k * 0.45);
+    cx.fillRect(cxm + w * 0.06 * k, top + h * k * 0.55, w * 0.22 * k, h * k * 0.45);
+    cx.fillStyle = far ? '#7a6a9a' : '#3d7a5c'; cx.beginPath(); cx.roundRect(cxm - w * 0.38 * k, top + h * k * 0.17, w * 0.76 * k, h * k * 0.42, 6); cx.fill();
+    cx.fillStyle = '#c99d7b'; cx.beginPath(); cx.arc(cxm, top + h * k * 0.09, h * k * 0.085, 0, 7); cx.fill();
+  }
+  function drawDog(b, t) {
+    const [x1, y1, x2, y2] = [b[0] * W, b[1] * H, b[2] * W, b[3] * H], w = x2 - x1, h = y2 - y1;
+    cx.fillStyle = 'rgba(0,0,0,.2)'; cx.beginPath(); cx.ellipse((x1 + x2) / 2, y2, w * 0.45, 4, 0, 0, 7); cx.fill();
+    cx.fillStyle = '#8a5a2b';
+    for (const fx of [0.22, 0.34, 0.62, 0.74]) cx.fillRect(x1 + fx * w, y1 + 0.55 * h, 4, 0.45 * h);
+    cx.beginPath(); cx.ellipse(x1 + 0.48 * w, y1 + 0.50 * h, 0.36 * w, 0.20 * h, 0, 0, 7); cx.fill();
+    cx.beginPath(); cx.ellipse(x1 + 0.84 * w, y1 + 0.28 * h, 0.15 * w, 0.17 * h, 0, 0, 7); cx.fill();
+    cx.fillStyle = '#6b4220'; cx.beginPath(); cx.ellipse(x1 + 0.80 * w, y1 + 0.22 * h, 0.05 * w, 0.12 * h, 0.4, 0, 7); cx.fill();
+    cx.strokeStyle = '#8a5a2b'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(x1 + 0.13 * w, y1 + 0.44 * h);
+    cx.lineTo(x1, y1 + 0.18 * h + Math.sin(t * 12) * 3); cx.stroke();
+  }
+  function drawDogHead(b, out) {
+    const [x1, y1, x2, y2] = [b[0] * W, b[1] * H, b[2] * W, b[3] * H], w = x2 - x1, h = y2 - y1;
+    cx.fillStyle = '#8a5a2b';
+    cx.beginPath(); cx.ellipse(x1 + 0.5 * w, y1 + 0.5 * h, 0.42 * w, 0.40 * h, 0, 0, 7); cx.fill();
+    cx.beginPath(); cx.ellipse(x1 + (out ? 0.95 : 0.85) * w, y1 + 0.58 * h, 0.22 * w, 0.16 * h, 0, 0, 7); cx.fill();
+    cx.fillStyle = '#6b4220'; cx.beginPath(); cx.ellipse(x1 + 0.32 * w, y1 + 0.28 * h, 0.12 * w, 0.24 * h, 0.5, 0, 7); cx.fill();
+    cx.fillStyle = '#111'; cx.beginPath(); cx.arc(x1 + 0.62 * w, y1 + 0.40 * h, 2, 0, 7); cx.fill();
+    if (out) { cx.fillStyle = '#e57b8f'; cx.fillRect(x1 + 0.9 * w, y1 + 0.70 * h, 4, 7); }
+  }
+  function simDraw() {
+    const sc = sim.data[sim.scene]; if (!sc) return;
+    const f = sc.quadros[Math.min(sim.i, sc.quadros.length - 1)];
+    if (!sim.bg) sim.bg = simBackground();
+    cx.drawImage(sim.bg, 0, 0);
+    const objs = [...f.objs].sort((a, b) => a.bbox[3] - b.bbox[3]);            // de trás para a frente
+    for (const o of objs) if (o.look === 'car') drawCar(o.bbox);
+    for (const o of objs) {
+      if (o.look === 'dog_window' || o.look === 'dog_window_out') drawDogHead(o.bbox, o.look === 'dog_window_out');
+      else if (o.look === 'dog') drawDog(o.bbox, f.t);
+      else if (o.look.startsWith('person')) drawPerson(o.bbox, o.look === 'person_far');
+    }
+    const k = Math.min(2.2, Math.max(1, (W / (cv.clientWidth || W)) * 0.55));   // letras legíveis no celular
+    cx.font = `600 ${Math.round(15 * k)}px system-ui, sans-serif`; cx.textBaseline = 'top';
+    for (const o of objs) {                                                    // caixas do "detector"
+      if (!o.det) continue;
+      const [x1, y1, x2, y2] = [o.det[0] * W, o.det[1] * H, o.det[2] * W, o.det[3] * H];
+      const bad = f.alert && o.label === 'dog';
+      const col = bad ? '#ff3b3b' : SIM_COLORS[o.label];
+      cx.strokeStyle = col; cx.lineWidth = bad ? 4 : 2; cx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      const tag = bad ? (sim.scene === 'transporte' ? 'ANIMAL SOLTO NO VEÍCULO' : 'ANIMAL ABANDONADO')
+                      : `${SIM_NAMES[o.label]} ${Math.round(o.conf * 100)}%`;
+      const th = Math.round(20 * k), tw = cx.measureText(tag).width + 10, ty = Math.max(0, y1 - th - 1);
+      const lx = Math.max(0, Math.min(x1, W - tw));                               // rótulo não sai da imagem
+      cx.fillStyle = col; cx.fillRect(lx, ty, tw, th); cx.fillStyle = bad ? '#fff' : '#0b1015'; cx.fillText(tag, lx + 5, ty + 3 * k);
+    }
+    cx.font = '600 17px ui-monospace, monospace'; cx.textBaseline = 'top';    // sobreposição da câmera
+    const ts = new Date(Date.UTC(2026, 11, 9, 14, 32, 0) + f.t * 1000).toISOString().slice(0, 19).replace('T', ' ');
+    cx.fillStyle = 'rgba(0,0,0,.5)'; cx.fillRect(10, 10, 230, 26); cx.fillRect(W - 222, 10, 212, 26);
+    cx.fillStyle = '#fff'; cx.fillText('CAM 03 · RUA LATERAL', 18, 14); cx.fillText(ts, W - 214, 14);
+    cx.fillStyle = 'rgba(0,0,0,.5)'; cx.fillRect(10, H - 36, 124, 26); cx.fillStyle = '#ffd54a'; cx.fillText('SIMULAÇÃO', 18, H - 32);
+    if (f.falha) { cx.fillStyle = 'rgba(0,0,0,.5)'; cx.fillRect(W - 300, H - 36, 290, 26); cx.fillStyle = '#ffd54a';
+                   cx.fillText('detector perdeu o cão neste quadro', W - 292, H - 32); }
+    if (reduceMotion || Math.floor(f.t * 2) % 2 === 0) { cx.fillStyle = '#ff3b3b'; cx.beginPath(); cx.arc(W - 236, 23, 6, 0, 7); cx.fill(); }
+    $('sim-bar').style.width = `${100 * sim.i / (sc.quadros.length - 1)}%`;
+    $('sim-clock').textContent = `${Math.round(f.t)} s de cena`;
+    simPanel(f);
+  }
+  function simPanel(f) {
+    const steps = STEPS[sim.scene];
+    const reached = sim.scene === 'transporte' ? f.stage
+      : Math.max(...sim.data[sim.scene].quadros.slice(0, sim.i + 1).map(q => q.stage));
+    const cancelled = f.stage === -1;
+    const html = steps.map(([st, txt], k) => {
+      let cls = '';
+      if (st === -1) cls = cancelled ? 'skip' : '';
+      else if (st === 5) cls = f.alert ? 'alert' : '';
+      else if (reached >= st && (st > 0 || f.t >= 4 || sim.scene === 'transporte')) cls = 'done';
+      const mark = cls === 'alert' ? '!' : cls ? '✓' : k + 1;
+      return `<li class="${cls}"><span class="dot" aria-hidden="true">${mark}</span><span>${esc(txt)}</span></li>`;
+    }).join('');
+    if (html !== sim.stepsHtml) { sim.stepsHtml = html; $('sim-steps').innerHTML = html; }
+    if (f.status !== sim.lastStatus) {
+      sim.lastStatus = f.status;
+      $('sim-status').textContent = f.status;
+      $('sim-status').className = 'sim-status' + (f.alert ? ' bad' : cancelled ? ' ok' : '');
+    }
+    if (sim.playing && f.stage !== sim.lastStage) {        // leitor de tela: só mudanças de etapa, sem contagem
+      sim.lastStage = f.stage;
+      $('sim-live').textContent = f.status.replace(/ há \d+ s( de \d+ s)?\./, '.');
+    }
+  }
+  function simTick(now) {
+    if (!sim.playing) return;
+    const sc = sim.data[sim.scene];
+    sim.acc += Math.min(250, now - sim.last) * Number($('sim-speed').value); sim.last = now;
+    const step = 1000 / sc.fps;
+    while (sim.acc >= step && sim.i < sc.quadros.length - 1) { sim.acc -= step; sim.i++; }
+    simDraw();
+    if (sim.i >= sc.quadros.length - 1) { sim.playing = false; $('sim-play').textContent = 'Reproduzir de novo'; return; }
+    sim.raf = requestAnimationFrame(simTick);
+  }
+  async function simLoad(scene) {
+    if (!sim.data[scene]) sim.data[scene] = await api(`/api/demo/animal-sim?cena=${encodeURIComponent(scene)}`);
+    return sim.data[scene];
+  }
+  function simStop() { sim.playing = false; cancelAnimationFrame(sim.raf); }
+  async function simSelect(scene, play) {
+    simStop(); sim.scene = scene; sim.i = 0; sim.lastStatus = ''; sim.lastStage = null; sim.stepsHtml = '';
+    document.querySelectorAll('[data-scene]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scene === scene)));
+    $('sim-play').textContent = 'Reproduzir';
+    try {
+      const sc = await simLoad(scene);
+      if (sim.scene !== scene) return;
+      $('sim-desc').textContent = sc.descricao;
+      simDraw();
+      if (play) simPlay();
+      else { $('sim-status').textContent = 'Toque em “Reproduzir”.'; $('sim-status').className = 'sim-status'; sim.lastStatus = ''; }
+    } catch (e) { $('sim-status').textContent = e.message; $('sim-status').className = 'sim-status bad'; }
+  }
+  function simPlay() {
+    const sc = sim.data[sim.scene]; if (!sc) return;
+    if (sim.playing) { simStop(); $('sim-play').textContent = 'Continuar'; return; }
+    if (sim.i >= sc.quadros.length - 1) { sim.i = 0; sim.lastStatus = ''; sim.lastStage = null; }
+    cancelAnimationFrame(sim.raf);
+    sim.playing = true; sim.acc = 0; sim.last = performance.now();
+    $('sim-play').textContent = 'Pausar';
+    sim.raf = requestAnimationFrame(simTick);
+  }
+  document.querySelectorAll('[data-scene]').forEach(b => b.addEventListener('click', () => simSelect(b.dataset.scene, !reduceMotion)));
+  $('sim-play').addEventListener('click', simPlay);
+  simSelect('abandono', false);
 
   // ── Câmeras ao vivo ───────────────────────────────────────────────────────
   let es = null, mine = false;

@@ -3,6 +3,8 @@ demo.py — Acesso de teste (papel visitante): link /demo e teste de imagens (/a
 
 - GET /demo: entra direto na conta compartilhada de demonstração e abre /teste.
 - GET /api/demo/info: imagens de exemplo (sem capacete / sem cinto) e link do questionário.
+- GET /api/demo/animal-sim: cena simulada de câmera de segurança (abandono de animal, tutor que
+  fica com o animal, animal solto em veículo) passando pelo mesmo motor de regras dos vídeos.
 - POST /api/demo/detect: roda os modelos numa imagem de exemplo ou enviada pela pessoa.
   Nada é gravado: nem a imagem, nem as detecções (não entram nos dados do TCC).
 
@@ -24,7 +26,7 @@ import anyio
 import cv2
 import numpy as np
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from core.auth_middleware import current_user
 from core.settings import settings
@@ -130,6 +132,15 @@ def demo_login(request: Request):
     _set_cookie(resp, request, token)
     resp.headers["cache-control"] = "no-store"
     return resp
+
+
+@router.get("/api/demo/animal-sim")
+def demo_animal_sim(cena: str = "abandono"):
+    """Cena simulada de câmera de segurança passando pelas regras de animal (nada é gravado)."""
+    from domain.animal_sim import SCENES, simulate
+    if cena not in SCENES:
+        raise HTTPException(status_code=404, detail="Cena desconhecida.")
+    return Response(simulate(cena), media_type="application/json")
 
 
 @router.get("/api/demo/info")
