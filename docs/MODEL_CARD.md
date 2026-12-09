@@ -80,6 +80,21 @@ Por classe (57 inéditas): mAP@50 de 77,2% para "sem cinto" e 69,2% para "com ci
   57 imagens. **Descartado**, mantido só como arquivo.
 - `tcc_validation_results/`: teste de fumaça com imagens sintéticas. **Não é evidência.**
 
+## 4.1 Validação complementar (2026-12-09)
+
+Detalhes, método e referências em `docs/JUSTIFICATIVA_TREINO_E_VALIDACAO.md`; dados em `validacao/modelos/`.
+
+- **IC 95% por bootstrap** (2.000 reamostragens de imagens): capacete mAP@50 66,2% (60,1–72,5); cinto
+  70,6% (58,4–82,9) com a reimplementação da métrica (o `val` do Ultralytics dá 73,2%).
+- **Quase-duplicatas (dHash)**: 10 das "57 fotos inéditas" do cinto são a mesma foto do treino com outro nome.
+  Sem elas: **47 fotos, mAP@50 73,5% (59,2–85,8)**. Esse é o número a citar. Em câmeras pouco vistas no treino,
+  o cinto cai para ~53% (35–74). No capacete, os vizinhos no treino não inflaram a métrica.
+- **Por fonte**: capacete > 90% de mAP@50 em motos próximas e 19,8% em câmera de rua distante.
+- **Robustez**: os dois modelos perdem 20 a 30 pontos com 1/4 da resolução ou com desfoque; o cinto perde 20 a 34
+  pontos com pouca luz ou ruído; compressão JPEG quase não afeta.
+- **Limiar 0,40**: máximo de F1 (0,829) da classe "sem capacete" na validação.
+- **Retreino do cinto descartado**: pior que o v1.0.0 em 21,3 pontos (IC 9,8–33,6; p < 0,001).
+
 ## 5. Uso pretendido e fora do escopo
 
 - **Pretendido**: gerar indicadores agregados de condutas de risco no campus para ações preventivas e
