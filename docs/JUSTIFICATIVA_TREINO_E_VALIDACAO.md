@@ -138,6 +138,11 @@ Leitura:
   limitação a declarar: **generalização para câmeras novas** (viés de base; Torralba; Efros, 2011).
 - **Correção recomendada**: trocar "57 fotos inéditas" por **47 fotos sem cópia no treino** (mAP@50 73,5%;
   IC 59–86%) e citar a queda para câmeras pouco vistas.
+- **Avaliação completa nas 47 imagens** (`validacao/modelos/cinto_47.json`, bootstrap próprio com 2.000
+  reamostras): P 78,2% (66,2–94,0), R 66,7% (52,9–80,0), mAP@50 73,5% (60,0–85,8), mAP@50-95 40,4%
+  (31,5–50,8); sem cinto AP50 80,9% (67,0–92,8), com cinto 66,2% (46,6–86,1); 30 + 25 caixas. São esses os
+  valores usados na monografia (v5). A pequena diferença no limite inferior do IC em relação à tabela acima
+  (59,2 × 60,0) vem de sorteios de bootstrap distintos.
 
 ### B.3 Desempenho por fonte de dados
 
