@@ -31,6 +31,25 @@ Regras (CTB, Lei 9.503/1997)
   gravíssima). Linha ``stop`` sobre a faixa de retenção da placa PARE: cruzar no
   sentido controlado sem ter ficado parado (deslocamento ≤ ``stop_px``) por
   ``stop_min_s`` segundos nos ``stop_window_s`` segundos anteriores.
+- ``bike_lane_violation`` — transitar com veículo automotor em ciclovia/ciclofaixa (art. 193,
+  gravíssima; MBFT 581-92). Ponto de apoio de carro/moto/caminhão/ônibus dentro de uma zona
+  ``bike_lane`` por ``lane_min_frames`` quadros seguidos.
+- ``bus_lane_violation`` — transitar na faixa exclusiva do transporte coletivo (art. 184, III,
+  gravíssima; MBFT 758-70). Veículo que não é ônibus com o ponto de apoio numa zona ``bus_lane``
+  por ``bus_lane_min_s`` segundos (a conversão à direita atravessa a faixa rápido; o tempo mínimo
+  separa travessia de circulação). Micro-ônibus/vans do transporte coletivo não são distinguidos
+  pelo COCO: validar.
+- ``bus_stop_violation`` — estacionar no ponto de embarque/desembarque do transporte coletivo
+  (art. 181, XIII, média). Veículo que não é ônibus parado numa zona ``bus_stop`` por
+  ``bus_stop_dwell_s`` segundos.
+- ``intersection_block_violation`` — parar na área de cruzamento de vias prejudicando a circulação
+  (art. 182, VII, média). Veículo parado numa zona ``intersection`` (a área do cruzamento) por
+  ``intersection_stop_s`` segundos. Fila que trava o cruzamento é exatamente o caso; parada por
+  semáforo dentro da área também gera: validar.
+- ``solid_line_violation`` — transpor linha contínua. Linha de regra ``solid`` desenhada sobre a
+  faixa contínua; cruzá-la (no sentido configurado, ou em qualquer sentido) é a suspeita. O
+  enquadramento depende da linha: amarela de fluxos opostos = ultrapassagem pela contramão
+  (art. 203, V, gravíssima); branca entre faixas do mesmo sentido: conferir no MBFT.
 - ``moto_overload_violation`` — motocicleta com mais de um passageiro, isto é,
   lotação excedente (art. 231, VII; a gravidade deve ser conferida no MBFT).
   Pessoas associadas à caixa da moto, por votação: ``overload_votes`` contagens;
@@ -82,9 +101,11 @@ from typing import Iterable, Optional
 
 from domain.line_crossing import LineCrossingDetector, VirtualLine, image_direction_labels
 
-ZONE_KINDS = ("no_parking", "sidewalk", "crosswalk")
+ZONE_KINDS = ("no_parking", "sidewalk", "crosswalk", "bike_lane", "bus_lane", "bus_stop", "intersection")
 ZONE_KIND_LABELS = {"no_parking": "proibido estacionar", "sidewalk": "calçada/canteiro",
-                    "crosswalk": "faixa de pedestres"}
+                    "crosswalk": "faixa de pedestres", "bike_lane": "ciclofaixa/ciclovia",
+                    "bus_lane": "faixa exclusiva de ônibus", "bus_stop": "ponto de ônibus",
+                    "intersection": "área do cruzamento"}
 
 # Categorias de evento geradas por este módulo (mesmos nomes no banco e no painel)
 ILLEGAL_PARKING = "illegal_parking_violation"
@@ -96,10 +117,17 @@ STOP_SIGN = "stop_sign_violation"
 MOTO_OVERLOAD = "moto_overload_violation"
 ANIMAL_ABANDONED = "animal_abandoned_violation"
 ANIMAL_TRANSPORT = "animal_transport_violation"
+BIKE_LANE = "bike_lane_violation"
+BUS_LANE = "bus_lane_violation"
+BUS_STOP = "bus_stop_violation"
+INTERSECTION_BLOCK = "intersection_block_violation"
+SOLID_LINE = "solid_line_violation"
 ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STOP, FORBIDDEN_CROSSING,
-                   STOP_SIGN, MOTO_OVERLOAD, ANIMAL_ABANDONED, ANIMAL_TRANSPORT)
-RULE_LINE_KINDS = ("forbidden", "stop")
-RULE_LINE_KIND_LABELS = {"forbidden": "conversão/retorno proibido", "stop": "PARE (parada obrigatória)"}
+                   STOP_SIGN, MOTO_OVERLOAD, ANIMAL_ABANDONED, ANIMAL_TRANSPORT,
+                   BIKE_LANE, BUS_LANE, BUS_STOP, INTERSECTION_BLOCK, SOLID_LINE)
+RULE_LINE_KINDS = ("forbidden", "stop", "solid")
+RULE_LINE_KIND_LABELS = {"forbidden": "conversão/retorno proibido", "stop": "PARE (parada obrigatória)",
+                         "solid": "linha contínua"}
 # Espaço de trabalho das linhas: coordenadas normalizadas × 1000 (mesmo critério de sentido
 # do painel, que usa coordenadas normalizadas). A histerese de 6 unidades = 0,6% do quadro.
 _LINE_SPACE = 1000.0
@@ -209,6 +237,11 @@ class ZoneRuleParams:
     sidewalk_min_frames: int = 5
     crosswalk_min_frames: int = 3
     crosswalk_stop_s: float = 5.0       # parado sobre a faixa por mais que isso
+    lane_min_frames: int = 5            # ciclofaixa: quadros seguidos dentro
+    bus_lane_min_s: float = 3.0         # faixa de ônibus: tempo dentro (travessia para converter é rápida)
+    bus_stop_dwell_s: float = 20.0      # ponto de ônibus: parado por mais que isso = estacionado
+    intersection_stop_s: float = 5.0    # área do cruzamento: parado por mais que isso
+    bus_vote_frac: float = 0.3          # trilha vista como "bus" em ao menos isso dos quadros = ônibus
     moving_min_px: float = 0.004        # deslocamento mín. por quadro (fração) para "em movimento"
     overload_votes: int = 5             # contagens de ocupantes antes de decidir
     overload_min_occupants: int = 3     # > 1 passageiro = 3 ou mais pessoas na moto
@@ -337,6 +370,11 @@ class ZoneRuleEngine:
         self._fired: set[tuple[str, int]] = set()
         self._park_anchor: dict[int, tuple[float, float, float, str]] = {}   # tid -> (x, y, t0, zona)
         self._cw_anchor: dict[int, tuple[float, float, float, str]] = {}
+        self._stop_anchor: dict[int, tuple[float, float, float, str]] = {}    # ponto de ônibus
+        self._box_anchor: dict[int, tuple[float, float, float, str]] = {}     # área do cruzamento
+        self._bike_run: dict[int, int] = {}
+        self._bus_since: dict[int, float] = {}
+        self._bus_votes: dict[int, list[int]] = {}       # tid -> [quadros como "bus", quadros no total]
         self._sidewalk_run: dict[int, int] = {}
         self._crosswalk_run: dict[int, int] = {}
         self._last_foot: dict[int, tuple[float, float]] = {}
@@ -370,6 +408,10 @@ class ZoneRuleEngine:
         """Câmera moveu: as zonas deixam de corresponder à cena; zera cronômetros e sequências."""
         self._park_anchor.clear()
         self._cw_anchor.clear()
+        self._stop_anchor.clear()
+        self._box_anchor.clear()
+        self._bike_run.clear()
+        self._bus_since.clear()
         self._sidewalk_run.clear()
         self._crosswalk_run.clear()
         self._last_foot.clear()
@@ -600,6 +642,9 @@ class ZoneRuleEngine:
                 if ln.kind == "forbidden":
                     self._emit(new, FORBIDDEN_CROSSING, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
                                sentido=ev.direction)
+                elif ln.kind == "solid":
+                    self._emit(new, SOLID_LINE, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
+                               sentido=ev.direction)
                 elif not self._stopped_before(ev.track_id, timestamp_s):
                     self._emit(new, STOP_SIGN, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
                                sentido=ev.direction)
@@ -627,6 +672,43 @@ class ZoneRuleEngine:
                 self._emit(new, CROSSWALK_STOP, tid, label, zc.name, frame_idx, timestamp_s,
                            parado_s=round(still, 1))
 
+            # Veículo automotor na ciclofaixa / ciclovia
+            z = self._zone_at("bike_lane", fx, fy)
+            run = self._bike_run.get(tid, 0) + 1 if z is not None else 0
+            self._bike_run[tid] = run
+            if z is not None and run >= p.lane_min_frames:
+                self._emit(new, BIKE_LANE, tid, label, z.name, frame_idx, timestamp_s, quadros=run)
+
+            # O COCO alterna "bus"/"truck" no mesmo ônibus (medido no vídeo C003 do campus): a trilha
+            # que foi vista como ônibus em ao menos ``bus_vote_frac`` dos quadros conta como ônibus
+            bv = self._bus_votes.setdefault(tid, [0, 0])
+            bv[0] += label == "bus"
+            bv[1] += 1
+            is_bus = bv[0] >= max(1, p.bus_vote_frac * bv[1])
+
+            # Faixa exclusiva de ônibus (quem não é ônibus, por tempo: converter à direita é rápido)
+            z = self._zone_at("bus_lane", fx, fy) if not is_bus else None
+            if z is None:
+                self._bus_since.pop(tid, None)
+            else:
+                t0 = self._bus_since.setdefault(tid, timestamp_s)
+                if timestamp_s - t0 >= p.bus_lane_min_s:
+                    self._emit(new, BUS_LANE, tid, label, z.name, frame_idx, timestamp_s,
+                               dentro_s=round(timestamp_s - t0, 1))
+
+            # Parado no ponto de ônibus (ônibus pode)
+            z = self._zone_at("bus_stop", fx, fy) if not is_bus else None
+            still = self._stationary_for(self._stop_anchor, tid, z, fx, fy, timestamp_s)
+            if still is not None and still >= p.bus_stop_dwell_s:
+                self._emit(new, BUS_STOP, tid, label, z.name, frame_idx, timestamp_s, parado_s=round(still, 1))
+
+            # Parado na área do cruzamento
+            z = self._zone_at("intersection", fx, fy)
+            still = self._stationary_for(self._box_anchor, tid, z, fx, fy, timestamp_s)
+            if still is not None and still >= p.intersection_stop_s:
+                self._emit(new, INTERSECTION_BLOCK, tid, label, z.name, frame_idx, timestamp_s,
+                           parado_s=round(still, 1))
+
             # Veículo na calçada / canteiro
             z = self._zone_at("sidewalk", fx, fy)
             run = self._sidewalk_run.get(tid, 0) + 1 if z is not None else 0
@@ -644,9 +726,11 @@ class ZoneRuleEngine:
                 self._emit(new, PEDESTRIAN_PRIORITY, tid, label, z.name, frame_idx, timestamp_s, quadros=run)
 
         # Esquece estados de trilhas que sumiram neste quadro (o tracker reaproveita ids nunca)
-        for store in (self._sidewalk_run, self._crosswalk_run):
+        for store in (self._sidewalk_run, self._crosswalk_run, self._bike_run):
             for tid in [t for t in store if t not in seen]:
                 store[tid] = 0
+        for tid in [t for t in self._bus_since if t not in seen]:
+            del self._bus_since[tid]
         return new
 
 

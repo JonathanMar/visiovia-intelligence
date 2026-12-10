@@ -136,6 +136,11 @@ COLOR_MAP = {
     "phone_violation": (0, 0, 255),
     "forbidden_crossing_violation": (0, 0, 255),
     "stop_sign_violation": (0, 0, 255),
+    "bike_lane_violation": (0, 0, 255),
+    "bus_lane_violation": (0, 0, 255),
+    "bus_stop_violation": (0, 0, 255),
+    "intersection_block_violation": (0, 0, 255),
+    "solid_line_violation": (0, 0, 255),
 }
 
 

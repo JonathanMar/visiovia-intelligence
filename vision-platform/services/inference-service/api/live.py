@@ -294,12 +294,20 @@ INFRACTION_LABELS = {
     "moto_overload_violation": "Moto com 3 ou mais pessoas",
     "animal_abandoned_violation": "Abandono de animal",
     "animal_transport_violation": "Animal solto no veículo",
+    "bike_lane_violation": "Carro/moto na ciclofaixa",
+    "bus_lane_violation": "Na faixa exclusiva de ônibus",
+    "bus_stop_violation": "Parado no ponto de ônibus",
+    "intersection_block_violation": "Parado no cruzamento",
+    "solid_line_violation": "Cruzou linha contínua",
 }
 VEHICLE_LABELS = {"car": "carro", "motorcycle": "moto", "bus": "ônibus", "truck": "caminhão",
                   "bicycle": "bicicleta", "person": "pessoa"}
 _ZONE_KIND_CATEGORIES = {"no_parking": ["illegal_parking_violation"], "sidewalk": ["sidewalk_violation"],
-                         "crosswalk": ["pedestrian_priority_violation", "crosswalk_stop_violation"]}
-_LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"]}
+                         "crosswalk": ["pedestrian_priority_violation", "crosswalk_stop_violation"],
+                         "bike_lane": ["bike_lane_violation"], "bus_lane": ["bus_lane_violation"],
+                         "bus_stop": ["bus_stop_violation"], "intersection": ["intersection_block_violation"]}
+_LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"],
+                         "solid": ["solid_line_violation"]}
 
 
 def _monitored(speed: bool, helmet: bool, seatbelt: bool, phone: bool, allowed_dir: Optional[str],
@@ -848,13 +856,20 @@ def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDe
 
 
 # ── Zonas: persistência por câmera e desenho ─────────────────────────────────
-ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255)}
-LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200)}
+ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255),
+               "bike_lane": (200, 170, 0), "bus_lane": (220, 90, 30), "bus_stop": (40, 80, 120),
+               "intersection": (0, 200, 255)}
+LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200), "solid": (0, 230, 230)}
 ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
               "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
               "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
               "moto_overload_violation": "MOTO +1 PASSAG.", "animal_abandoned_violation": "ANIMAL ABANDONADO",
-              "animal_transport_violation": "ANIMAL SOLTO NO VEICULO"}
+              "animal_transport_violation": "ANIMAL SOLTO NO VEICULO",
+              "bike_lane_violation": "NA CICLOFAIXA",
+              "bus_lane_violation": "FAIXA DE ONIBUS",
+              "bus_stop_violation": "PONTO DE ONIBUS",
+              "intersection_block_violation": "PARADO NO CRUZAMENTO",
+              "solid_line_violation": "LINHA CONTINUA"}
 
 
 def _load_zones_file() -> dict:
