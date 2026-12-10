@@ -279,6 +279,40 @@ LINE_EVENTS_MAX = 500
 
 _state_lock = threading.Lock()
 
+# Sessões de câmeras públicas abertas por visitantes: uma por câmera, várias ao mesmo tempo
+# (limite DEMO_LIVE_MAX_SESSIONS, por causa da CPU). Quem escolhe uma câmera já aberta assiste junto;
+# a sessão fecha sozinha quando ninguém a assiste há VIEWER_TIMEOUT_S. A sessão da equipe
+# (_live_state, vídeos do TCC) fica separada e não é afetada.
+_BASE_STATE: dict = copy.deepcopy(_live_state)
+_public_sessions: dict[str, dict] = {}     # camera_id -> estado da sessão
+_visitor_cam: dict[str, str] = {}          # sessão do visitante -> camera_id que ele assiste
+VIEWER_TIMEOUT_S = 90
+
+
+def _visitor_state(request: Optional[Request]) -> Optional[dict]:
+    """Sessão pública que este visitante está assistindo (chamar com _state_lock)."""
+    cam = _visitor_cam.get(_session_key(request) or "")
+    return _public_sessions.get(cam) if cam else None
+
+
+def _touch(st: dict, request: Optional[Request]) -> None:
+    key = _session_key(request)
+    if key:
+        st.setdefault("viewers", {})[key] = time.time()
+
+
+def _leave(key: Optional[str]) -> bool:
+    """O visitante deixa a câmera que assistia; sem mais ninguém, ela fecha (chamar com _state_lock)."""
+    cam = _visitor_cam.pop(key or "", None)
+    st = _public_sessions.get(cam) if cam else None
+    if st is None:
+        return False
+    st.get("viewers", {}).pop(key, None)
+    now = time.time()
+    if not any(now - t < VIEWER_TIMEOUT_S for t in st.get("viewers", {}).values()):
+        st["running"] = False
+    return True
+
 
 def _get_detector():
     """Tenta carregar o COCODetector real; usa o adaptador de demo se os modelos não existem."""
@@ -898,11 +932,15 @@ def _persist_worker(q: "queue.Queue") -> None:
             q.task_done()
 
 
-def _live_processing_loop(url: str, camera_id: str):
-    """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais."""
-    global _live_state
+def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None):
+    """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais.
+
+    ``state``: dicionário da sessão. Padrão: a sessão da equipe (``st``); câmeras públicas
+    abertas por visitantes têm sessão própria (``_public_sessions``), para várias rodarem juntas.
+    """
+    st = _live_state if state is None else state
     with _state_lock:
-        my_session = _live_state.get("session", 0)
+        my_session = st.get("session", 0)
 
     def mine() -> bool:
         """Esta thread ainda é a da sessão atual? (chamar com _state_lock)
@@ -910,7 +948,7 @@ def _live_processing_loop(url: str, camera_id: str):
         Uma thread antiga que demora a parar não pode escrever quadros na sessão seguinte:
         o visitante que abre uma câmera pública logo depois veria o vídeo gravado da equipe.
         """
-        return _live_state.get("session", 0) == my_session
+        return st.get("session", 0) == my_session
 
     detector = _get_detector()
     tracker = CentroidTracker(max_disappeared=15, max_distance=90)
@@ -930,9 +968,9 @@ def _live_processing_loop(url: str, camera_id: str):
     zone_engine: Optional[ZoneRuleEngine] = None
     zone_key = None
     with _state_lock:
-        _live_state["helmet_enabled"] = helmet is not None
-        _live_state["seatbelt_enabled"] = seatbelt is not None
-        _live_state["phone_enabled"] = phone is not None
+        st["helmet_enabled"] = helmet is not None
+        st["seatbelt_enabled"] = seatbelt is not None
+        st["phone_enabled"] = phone is not None
     wall_start = time.time()
 
     cap = None
@@ -1006,8 +1044,8 @@ def _live_processing_loop(url: str, camera_id: str):
                 logger.error("[LIVE] Erro ao extrair link do YouTube: %s", e)
                 with _state_lock:
                     if mine():
-                        _live_state["error"] = f"Falha ao carregar YouTube ID {video_id}: {e}"
-                        _live_state["running"] = False
+                        st["error"] = f"Falha ao carregar YouTube ID {video_id}: {e}"
+                        st["running"] = False
                 return
 
         if isinstance(actual_url, str) and actual_url.startswith("https://"):
@@ -1017,15 +1055,15 @@ def _live_processing_loop(url: str, camera_id: str):
         if not cap.isOpened():
             with _state_lock:
                 if mine():
-                    _live_state["error"] = f"Não foi possível abrir câmera: {url}"
-                    _live_state["running"] = False
+                    st["error"] = f"Não foi possível abrir câmera: {url}"
+                    st["running"] = False
             return
         if is_file:
             video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
             with _state_lock:
-                _live_state["video_total_frames"] = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                st["video_total_frames"] = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
             logger.info("[LIVE] Vídeo gravado: %s (%.2f fps, %d frames)",
-                        actual_url, video_fps, _live_state["video_total_frames"])
+                        actual_url, video_fps, st["video_total_frames"])
 
     frame_idx = 0
     fps_counter = 0
@@ -1037,8 +1075,8 @@ def _live_processing_loop(url: str, camera_id: str):
     MAX_DUP_SKIP = 10
     frames_skipped = 0
     with _state_lock:
-        drop_frames = bool(_live_state.get("drop_frames", settings.VIDEO_DROP_FRAMES))
-        persist = bool(_live_state.get("persist", True))   # sessão aberta por visitante não grava
+        drop_frames = bool(st.get("drop_frames", settings.VIDEO_DROP_FRAMES))
+        persist = bool(st.get("persist", True))   # sessão aberta por visitante não grava
     persist_q: queue.Queue = queue.Queue(maxsize=32)
     persist_thread = threading.Thread(target=_persist_worker, args=(persist_q,), daemon=True,
                                       name=f"live-persist-{camera_id}")
@@ -1049,14 +1087,19 @@ def _live_processing_loop(url: str, camera_id: str):
     try:
         while True:
             with _state_lock:
-                if not _live_state["running"] or not mine():
+                if not st["running"] or not mine():
                     break
-                persist = bool(_live_state.get("persist", True))   # a equipe pode assumir a câmera
-                if (not persist and _live_state.get("started_at")
-                        and time.time() - _live_state["started_at"] > settings.DEMO_LIVE_MAX_MINUTES * 60):
+                persist = bool(st.get("persist", True))   # a equipe pode assumir a câmera
+                if st.get("public_session") and time.time() - max(
+                        st.get("viewers", {}).values(), default=st.get("started_at") or time.time()) > VIEWER_TIMEOUT_S:
+                    logger.info("[LIVE] Câmera pública %s fechada: ninguém assistindo.", camera_id)
+                    st["running"] = False
+                    break
+                if (not persist and st.get("started_at")
+                        and time.time() - st["started_at"] > settings.DEMO_LIVE_MAX_MINUTES * 60):
                     logger.info("[LIVE] Câmera aberta por visitante encerrada pelo limite de tempo.")
-                    _live_state["running"] = False
-                    _live_state["error"] = "Tempo do teste encerrado. Abra a câmera de novo para continuar."
+                    st["running"] = False
+                    st["error"] = "Tempo do teste encerrado. Abra a câmera de novo para continuar."
                     break
 
             try:
@@ -1080,8 +1123,8 @@ def _live_processing_loop(url: str, camera_id: str):
                             persist_q.join()   # registros gravados antes de anunciar o fim
                             with _state_lock:
                                 if mine():
-                                    _live_state["finished"] = True
-                                    _live_state["running"] = False
+                                    st["finished"] = True
+                                    st["running"] = False
                             break
                         time.sleep(0.1)
                         continue
@@ -1130,22 +1173,22 @@ def _live_processing_loop(url: str, camera_id: str):
                         detections = []
                         with _state_lock:
                             if mine():
-                                if not _live_state.get("error"):
-                                    _live_state["error"] = (
+                                if not st.get("error"):
+                                    st["error"] = (
                                         "Modelo COCO não encontrado (models_local/yolov8n.onnx). "
                                         "Detecção desativada para câmera real; use Demo Sintética ou instale os modelos."
                                     )
-                                _live_state["running"] = False
+                                st["running"] = False
                         break
 
                 with _state_lock:
-                    current_line_coords = list(_live_state.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
-                    max_spd = float(_live_state.get("max_speed", 60.0))
-                    allowed_dir = _live_state.get("allowed_direction")
-                    dst_m = float(_live_state.get("dist_meters", 60.0))
-                    zones_cfg = list(_live_state.get("zones", []))
-                    lines_cfg = list(_live_state.get("rule_lines", []))
-                    zone_params_cfg = dict(_live_state.get("zone_params", {}))
+                    current_line_coords = list(st.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
+                    max_spd = float(st.get("max_speed", 60.0))
+                    allowed_dir = st.get("allowed_direction")
+                    dst_m = float(st.get("dist_meters", 60.0))
+                    zones_cfg = list(st.get("zones", []))
+                    lines_cfg = list(st.get("rule_lines", []))
+                    zone_params_cfg = dict(st.get("zone_params", {}))
 
                 # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
                 detections = tracker.update(
@@ -1194,7 +1237,7 @@ def _live_processing_loop(url: str, camera_id: str):
                             wrong_way_dets.append({**det_ev, "label": ev.label, "category": "wrong_way_violation",
                                                    "source_model": "line-wrong-way"})
                 with _state_lock:
-                    wrong_way_total = _live_state.get("wrong_way_count", 0) + sum(e["infracao"] for e in new_event_dicts)
+                    wrong_way_total = st.get("wrong_way_count", 0) + sum(e["infracao"] for e in new_event_dicts)
 
                 # ── Capacete: motos rastreadas avaliadas pelo helmet.onnx ─────────
                 helmet_dets = []
@@ -1299,35 +1342,35 @@ def _live_processing_loop(url: str, camera_id: str):
                     fps_counter = 0
                     fps_start = now
                 else:
-                    fps_val = _live_state.get("fps", 0.0)
+                    fps_val = st.get("fps", 0.0)
 
                 with _state_lock:
                     if not mine():
                         break
-                    _live_state["frames_processed"] = frame_idx
-                    _live_state["frames_skipped"] = frames_skipped
-                    _live_state["total_detections_live"] += len(detections)
-                    _live_state["vehicle_count_live"] = tracker.unique_vehicle_count
+                    st["frames_processed"] = frame_idx
+                    st["frames_skipped"] = frames_skipped
+                    st["total_detections_live"] += len(detections)
+                    st["vehicle_count_live"] = tracker.unique_vehicle_count
                     if new_event_dicts:
-                        _live_state["line_events"] = (_live_state["line_events"] + new_event_dicts)[-LINE_EVENTS_MAX:]
-                    _live_state["wrong_way_count"] = wrong_way_total
+                        st["line_events"] = (st["line_events"] + new_event_dicts)[-LINE_EVENTS_MAX:]
+                    st["wrong_way_count"] = wrong_way_total
                     if helmet is not None:
-                        _live_state["helmet_counts"] = helmet.counts()
+                        st["helmet_counts"] = helmet.counts()
                     if seatbelt is not None:
-                        _live_state["seatbelt_counts"] = seatbelt.counts()
+                        st["seatbelt_counts"] = seatbelt.counts()
                     if phone is not None:
-                        _live_state["phone_counts"] = phone.counts()
-                    _live_state["zone_counts"] = zone_engine.counts()
+                        st["phone_counts"] = phone.counts()
+                    st["zone_counts"] = zone_engine.counts()
                     if new_zone_events:
-                        _live_state["zone_events"] = (_live_state["zone_events"] + new_zone_events)[-ZONE_EVENTS_MAX:]
+                        st["zone_events"] = (st["zone_events"] + new_zone_events)[-ZONE_EVENTS_MAX:]
                     if crossing is not None:
-                        _live_state["line_direction_counts"] = _direction_counts(crossing)
-                    _live_state["camera_stable"] = cam_stable
-                    _live_state["camera_unstable_ratio"] = round(motion_guard.unstable_ratio, 3)
-                    _live_state["fps"] = round(fps_val, 1)
-                    _live_state["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
-                    _live_state["last_frame_b64"] = b64
-                    _live_state["last_detections"] = [
+                        st["line_direction_counts"] = _direction_counts(crossing)
+                    st["camera_stable"] = cam_stable
+                    st["camera_unstable_ratio"] = round(motion_guard.unstable_ratio, 3)
+                    st["fps"] = round(fps_val, 1)
+                    st["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
+                    st["last_frame_b64"] = b64
+                    st["last_detections"] = [
                         {
                             "label": f"{d.get('display_label') or d.get('label', '?')} #{d.get('track_id', '')}",
                             "category": d.get("category", "other"),
@@ -1350,7 +1393,11 @@ def _live_processing_loop(url: str, camera_id: str):
         with _state_lock:
             # Garante que o estado não fique preso como "running" se a thread morrer.
             if mine():
-                _live_state["running"] = False
+                st["running"] = False
+            if st.get("public_session") and _public_sessions.get(camera_id) is st:
+                _public_sessions.pop(camera_id, None)
+                for k in [k for k, c in _visitor_cam.items() if c == camera_id]:
+                    _visitor_cam.pop(k, None)
         logger.info("[LIVE] Loop encerrado: camera=%s", camera_id)
 
 
@@ -1360,7 +1407,10 @@ def _live_processing_loop(url: str, camera_id: str):
 def list_cameras(request: Request):
     """Retorna as câmeras pré-configuradas disponíveis (visitante: só as públicas)."""
     if _visitor(request):   # só câmeras reais e públicas; a sintética confundiria quem está testando
-        return {"cameras": [{"id": k, "label": _visitor_label(v["label"]), "description": v["description"]}
+        with _state_lock:
+            abertas = {k for k, st in _public_sessions.items() if st["running"]}
+        return {"cameras": [{"id": k, "label": _visitor_label(v["label"]), "description": v["description"],
+                             "open": k in abertas}
                             for k, v in PUBLIC_CAMERAS.items() if v["url"] != "synthetic"]}
     cams = _available_cameras()
     return {"cameras": [
@@ -1384,6 +1434,9 @@ def start_live(request: Request, camera_id: str = "demo_synthetic", realtime: Op
             status_code=403,
             content={"detail": "Fonte sintética desabilitada (ALLOW_SYNTHETIC_DEMO=false)."},
         )
+
+    if visitor:
+        return _start_public_session(request, camera_id, cam_cfg)
 
     # A thread da sessão anterior pode estar terminando um quadro: espera um pouco antes de abrir outra
     with _state_lock:
@@ -1487,6 +1540,71 @@ def start_live(request: Request, camera_id: str = "demo_synthetic", realtime: Op
     return {"status": "started", "camera_id": camera_id, "label": cam["label"]}
 
 
+def _start_public_session(request: Request, camera_id: str, cam: Optional[dict]):
+    """Visitante abre (ou passa a assistir) uma câmera pública em sessão própria."""
+    key = _session_key(request)
+    if camera_id not in PUBLIC_CAMERAS or not cam:      # nunca revela vídeos gravados nem outras fontes
+        return JSONResponse(status_code=404, content={"detail": f"Câmera '{camera_id}' não encontrada."})
+    with _state_lock:
+        old = _public_sessions.get(camera_id)
+        old_t = old.get("thread") if old is not None and not old["running"] else None
+    if isinstance(old_t, _REAL_THREAD) and old_t.is_alive():
+        old_t.join(timeout=5)                            # a sessão anterior desta câmera ainda está fechando
+        if old_t.is_alive():
+            return JSONResponse(status_code=409, content={
+                "detail": "Esta câmera está terminando de fechar. Tente de novo em alguns segundos.", "code": "busy"})
+    with _state_lock:
+        if _live_state["running"] and _live_state.get("camera_id") == camera_id:
+            _leave(key)                        # a equipe já transmite esta câmera: assiste à dela
+            return {"status": "already_running", "camera_id": camera_id,
+                    "label": _visitor_label(_live_state.get("camera_label") or ""), "opened_by_me": False}
+        cur = _public_sessions.get(camera_id)
+        if cur is not None and cur["running"]:
+            if _visitor_cam.get(key or "") != camera_id:
+                _leave(key)
+                _visitor_cam[key or ""] = camera_id
+            _touch(cur, request)
+            return {"status": "already_running", "camera_id": camera_id, "label": cur.get("camera_label"),
+                    "opened_by_me": cur.get("started_by_session") == key}
+        prev = _visitor_cam.get(key or "")
+        _leave(key)
+        # Trocar de câmera libera a vaga da anterior (se ficou vazia), mesmo com a thread dela ainda fechando
+        active = [s for cid, s in _public_sessions.items()
+                  if s["running"] or (cid != prev and isinstance(s.get("thread"), _REAL_THREAD)
+                                      and s["thread"].is_alive())]
+        if len(active) >= settings.DEMO_LIVE_MAX_SESSIONS:
+            nomes = ", ".join(_visitor_label(s.get("camera_label") or "") for s in active if s["running"])
+            nomes = nomes or "algumas ainda terminando de fechar"
+            return JSONResponse(status_code=409, content={
+                "detail": (f"As {len(active)} câmeras de teste já estão abertas ({nomes}). Escolha uma delas "
+                           "para assistir junto ou tente de novo em alguns minutos."),
+                "code": "busy", "in_use": [s.get("camera_id") for s in active]})
+        st = copy.deepcopy(_BASE_STATE)
+        st.update({
+            "running": True, "camera_id": camera_id, "camera_label": _visitor_label(cam["label"]),
+            "url": cam["url"], "started_at": time.time(), "drop_frames": False,
+            "started_by_role": "visitante", "started_by_session": key, "session": 1,
+            "persist": False, "public_session": True, "viewers": {key: time.time()} if key else {},
+        })
+        saved = _load_zones_file().get(camera_id)
+        if saved is None:
+            saved = copy.deepcopy(PUBLIC_CAMERAS.get(camera_id, {}).get("rules") or {})
+        st["line_coords"] = list(PUBLIC_CAMERAS.get(camera_id, {}).get("line") or [0.0, 0.5, 1.0, 0.5])
+        st["zones"] = list(saved.get("zones", []))
+        st["rule_lines"] = list(saved.get("lines", []))
+        st["zone_params"] = dict(saved.get("params", {}))
+        _public_sessions[camera_id] = st
+        if key:
+            _visitor_cam[key] = camera_id
+        t = threading.Thread(target=_live_processing_loop, args=(cam["url"], camera_id, st),
+                             daemon=True, name=f"live-public-{camera_id}")
+        st["thread"] = t
+        n_open = sum(1 for s in _public_sessions.values() if s["running"])
+    t.start()
+    logger.info("[LIVE] Câmera pública aberta por visitante: %s (%d abertas)", camera_id, n_open)
+    return {"status": "started", "camera_id": camera_id, "label": st["camera_label"], "opened_by_me": True}
+
+
 @router.post("/line")
 def update_line_config(req: LineConfigRequest):
     """Atualiza as coordenadas da linha de contagem virtual em tempo real sem parar a câmera."""
@@ -1519,8 +1637,10 @@ def update_speed_config(req: SpeedConfigRequest):
 
 @router.post("/stop")
 def stop_live(request: Request):
-    """Para o processamento ao vivo. Visitante só para a câmera que um visitante abriu."""
+    """Para o processamento ao vivo. Visitante sai da câmera pública que assiste (fecha se ficar vazia)."""
     with _state_lock:
+        if _visitor(request) and _leave(_session_key(request)):
+            return {"status": "stopped"}
         if not _live_state["running"]:
             return {"status": "not_running"}
         if _visitor(request) and _live_state.get("started_by_role") != "visitante":
@@ -1541,7 +1661,11 @@ def live_status(request: Request = None):   # None: chamada direta (testes)
     """Retorna estado atual da câmera ao vivo e métricas."""
     with _state_lock:
         s = _live_state
-        if _visitor(request) and not _visitor_can_see_current():
+        mine_pub = _visitor_state(request) if _visitor(request) else None
+        if mine_pub is not None:
+            s = mine_pub
+            _touch(s, request)
+        elif _visitor(request) and not _visitor_can_see_current():
             # vídeo gravado em processamento: o visitante só sabe que está ocupado
             return {"running": False, "busy": bool(s["running"]), "camera_id": None, "camera_label": None}
         opened_by_me = bool(s.get("started_by_session")) and s.get("started_by_session") == _session_key(request)
@@ -1709,6 +1833,9 @@ async def live_stream(request: Request):
     from core.auth_middleware import session_still_valid
     session_token = request.cookies.get(settings.AUTH_COOKIE_NAME)
     visitor = _visitor(request)
+    with _state_lock:
+        pub = _visitor_state(request) if visitor else None
+    st = pub if pub is not None else _live_state
 
     async def event_generator() -> AsyncGenerator[str, None]:
         last_frame_sent = None
@@ -1722,30 +1849,36 @@ async def live_stream(request: Request):
                     return
 
             with _state_lock:
-                hidden = visitor and not _visitor_can_see_current()
-                running = _live_state["running"]
-                b64 = _live_state["last_frame_b64"]
-                dets = _live_state["last_detections"]
-                fps = _live_state["fps"]
-                frames = _live_state["frames_processed"]
-                total_dets = _live_state["total_detections_live"]
-                v_count = _live_state.get("vehicle_count_live", 0)
-                res = _live_state.get("resolution", "640x480")
-                dir_counts = dict(_live_state.get("line_direction_counts", {}))
-                cam_stable = _live_state.get("camera_stable", True)
-                unstable_ratio = _live_state.get("camera_unstable_ratio", 0.0)
-                recent_line_events = _live_state.get("line_events", [])[-5:]
-                allowed_dir = _live_state.get("allowed_direction")
-                wrong_way = _live_state.get("wrong_way_count", 0)
-                helmet_enabled = _live_state.get("helmet_enabled", False)
-                helmet_counts = dict(_live_state.get("helmet_counts", {}))
-                seatbelt_enabled = _live_state.get("seatbelt_enabled", False)
-                seatbelt_counts = dict(_live_state.get("seatbelt_counts", {}))
-                zone_counts = dict(_live_state.get("zone_counts", {}))
-                zones_now = list(_live_state.get("zones", []))
-                lines_now = list(_live_state.get("rule_lines", []))
-                skipped = _live_state.get("frames_skipped", 0)
+                hidden = visitor and pub is None and not _visitor_can_see_current()
+                left = pub is not None and _visitor_cam.get(_session_key(request) or "") != pub.get("camera_id")
+                if pub is not None and not left:
+                    _touch(pub, request)
+                running = st["running"]
+                b64 = st["last_frame_b64"]
+                dets = st["last_detections"]
+                fps = st["fps"]
+                frames = st["frames_processed"]
+                total_dets = st["total_detections_live"]
+                v_count = st.get("vehicle_count_live", 0)
+                res = st.get("resolution", "640x480")
+                dir_counts = dict(st.get("line_direction_counts", {}))
+                cam_stable = st.get("camera_stable", True)
+                unstable_ratio = st.get("camera_unstable_ratio", 0.0)
+                recent_line_events = st.get("line_events", [])[-5:]
+                allowed_dir = st.get("allowed_direction")
+                wrong_way = st.get("wrong_way_count", 0)
+                helmet_enabled = st.get("helmet_enabled", False)
+                helmet_counts = dict(st.get("helmet_counts", {}))
+                seatbelt_enabled = st.get("seatbelt_enabled", False)
+                seatbelt_counts = dict(st.get("seatbelt_counts", {}))
+                zone_counts = dict(st.get("zone_counts", {}))
+                zones_now = list(st.get("zones", []))
+                lines_now = list(st.get("rule_lines", []))
+                skipped = st.get("frames_skipped", 0)
 
+            if left:     # o visitante saiu desta câmera (ou trocou de câmera)
+                yield "event: stopped\ndata: {}\n\n"
+                break
             if hidden:   # vídeo gravado em processamento: o visitante não recebe nada dele
                 yield "event: stopped\ndata: {\"busy\": true}\n\n"
                 break
@@ -1755,20 +1888,20 @@ async def live_stream(request: Request):
                 import json
                 with _state_lock:
                     payload = {
-                        "error": _live_state.get("error"),
-                        "finished": _live_state.get("finished", False),
-                        "vehicle_count_live": _live_state.get("vehicle_count_live", 0),
-                        "frames_processed": _live_state.get("frames_processed", 0),
-                        "line_direction_counts": dict(_live_state.get("line_direction_counts", {})),
-                        "camera_unstable_ratio": _live_state.get("camera_unstable_ratio", 0.0),
-                        "allowed_direction": _live_state.get("allowed_direction"),
-                        "wrong_way_count": _live_state.get("wrong_way_count", 0),
-                        "helmet_enabled": _live_state.get("helmet_enabled", False),
-                        "helmet_counts": dict(_live_state.get("helmet_counts", {})),
-                        "seatbelt_enabled": _live_state.get("seatbelt_enabled", False),
-                        "seatbelt_counts": dict(_live_state.get("seatbelt_counts", {})),
-                        "zone_counts": dict(_live_state.get("zone_counts", {})),
-                        "frames_skipped": _live_state.get("frames_skipped", 0),
+                        "error": st.get("error"),
+                        "finished": st.get("finished", False),
+                        "vehicle_count_live": st.get("vehicle_count_live", 0),
+                        "frames_processed": st.get("frames_processed", 0),
+                        "line_direction_counts": dict(st.get("line_direction_counts", {})),
+                        "camera_unstable_ratio": st.get("camera_unstable_ratio", 0.0),
+                        "allowed_direction": st.get("allowed_direction"),
+                        "wrong_way_count": st.get("wrong_way_count", 0),
+                        "helmet_enabled": st.get("helmet_enabled", False),
+                        "helmet_counts": dict(st.get("helmet_counts", {})),
+                        "seatbelt_enabled": st.get("seatbelt_enabled", False),
+                        "seatbelt_counts": dict(st.get("seatbelt_counts", {})),
+                        "zone_counts": dict(st.get("zone_counts", {})),
+                        "frames_skipped": st.get("frames_skipped", 0),
                     }
                 yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break

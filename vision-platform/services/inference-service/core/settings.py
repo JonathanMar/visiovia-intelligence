@@ -126,6 +126,7 @@ class Settings(BaseSettings):
     DEMO_USERNAME: str = "visitante"
     DEMO_SESSION_HOURS: float = 4.0
     DEMO_LIVE_MAX_MINUTES: float = 10.0   # câmera aberta por visitante para sozinha depois disso
+    DEMO_LIVE_MAX_SESSIONS: int = 3       # câmeras públicas abertas por visitantes ao mesmo tempo (CPU)
     SURVEY_URL: str = ""                  # link do questionário (aparece na página de teste)
 
     # --- Linha de Contagem ---

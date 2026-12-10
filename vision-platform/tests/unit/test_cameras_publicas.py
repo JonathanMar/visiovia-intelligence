@@ -112,9 +112,10 @@ def test_regras_da_camera_publica_nao_vao_para_o_video_da_equipe(admin, monkeypa
     v = new_client()
     assert v.get("/demo", follow_redirects=False).status_code == 303
     assert v.post("/api/live/start", params={"camera_id": "tubarao_cruzamento"}).status_code == 200
-    assert [z["name"] for z in live._live_state["zones"]] == ["faixa esquerda", "faixa direita"]
+    assert [z["name"] for z in live._public_sessions["tubarao_cruzamento"]["zones"]] == ["faixa esquerda", "faixa direita"]
+    assert [z["name"] for z in live._live_state["zones"]] == ["eq"]     # a sessão da equipe não muda
     v.post("/api/live/stop")
-    live._live_state["running"] = False
+    live._public_sessions.clear(); live._visitor_cam.clear()
 
     assert admin.post("/api/live/start", params={"camera_id": "video:a.mp4"}).status_code == 200
     assert live._live_state["line_coords"] == equipe["line_coords"]

@@ -68,6 +68,16 @@
     @keyframes r { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
     .live-ctl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 8px; margin: 4px 0 10px; }
+    .cams button { text-align: left; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+                   border-radius: 8px; padding: 8px 12px; min-height: 48px; font: inherit; font-size: .86rem; cursor: pointer; }
+    .cams button:hover { border-color: var(--primary); }
+    .cams button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .cams button[aria-current="true"] { border: 2px solid var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+    .cams button[aria-busy="true"] { cursor: progress; opacity: .75; }
+    .cams button[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .5; cursor: wait; }
+    .cams .tag { display: block; margin-top: 2px; font-size: .74rem; font-weight: 400; color: var(--muted); }
+    .cams .tag.on { color: var(--success); }
     select { font: inherit; font-size: .88rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
              background: #fff; color: var(--text); min-height: 44px; max-width: 100%; }
     .screen { max-width: 860px; max-height: 70vh; margin-top: 12px; background: #0f1720; border-radius: 8px; aspect-ratio: 16 / 9; display: flex;
@@ -218,14 +228,13 @@
           <p class="muted" id="live-hint">Detecção em tempo real; um veículo é contado quando cruza a linha desenhada na imagem. A câmera fecha sozinha depois de alguns minutos.</p>
         </div>
       </div>
+      <p class="muted" id="cams-hint">Toque numa câmera para abrir. Para ver outra, é só tocar nela: a troca é direta.</p>
+      <div class="cams" id="cams" role="group" aria-label="Câmeras ao vivo" aria-describedby="cams-hint"></div>
       <div class="live-ctl">
-        <label for="cam" class="muted">Câmera</label>
-        <select id="cam" aria-describedby="cam-desc"></select>
-        <button class="btn" id="live-start" type="button">Abrir câmera</button>
-        <button class="btn ghost" id="live-stop" type="button" hidden>Fechar</button>
+        <p class="muted cam-desc" id="cam-desc" style="flex:1;margin:0"></p>
+        <button class="btn ghost" id="live-stop" type="button" hidden>Sair da câmera</button>
       </div>
-      <p class="muted cam-desc" id="cam-desc"></p>
-      <div class="screen" id="screen"><span>Escolha uma câmera e toque em “Abrir câmera”.</span></div>
+      <div class="screen" id="screen" aria-live="polite"><span>Toque numa câmera acima para abrir.</span></div>
       <div class="stats" id="stats" hidden>
         <span>Veículos que cruzaram a linha: <b id="s-veh">0</b></span>
         <span>Quadros: <b id="s-frames">0</b></span>
@@ -535,17 +544,43 @@
   simSelect('abandono', false);
 
   // ── Câmeras ao vivo ───────────────────────────────────────────────────────
-  let es = null, mine = false;
-  function setLive(on, own = true) {
-    mine = on && own;
-    $('live-start').hidden = on; $('live-stop').hidden = !on; $('stats').hidden = !on; $('cam').disabled = on;
-    $('live-stop').textContent = own ? 'Fechar câmera' : 'Parar de assistir';
+  let es = null, current = null, switching = false;
+  function setLive(on) {
+    if (!on) current = null;
+    $('live-stop').hidden = !on; $('stats').hidden = !on;
+    renderCams();
   }
   // Mensagens do servidor (yt-dlp, URL da câmera) não são para o visitante
   const friendlyLiveError = e => /Tempo do teste/.test(e || '') ? [e, false]
     : e ? ['Não foi possível abrir esta câmera agora. Tente outra.', true] : ['', false];
-  function liveMsg(t, err) { $('live-msg').textContent = t || ''; $('live-msg').className = 'msg' + (err ? ' err' : ''); }
+  function liveMsg(t, err) {
+    const m = $('live-msg'); m.setAttribute('role', err ? 'alert' : 'status');
+    m.textContent = t || ''; m.className = 'msg' + (err ? ' err' : '');
+  }
   function screenText(t) { $('screen').innerHTML = `<span>${esc(t)}</span>`; }
+
+  // Botões de câmera: tocar abre; tocar em outra troca direto (sem parar antes)
+  let camList = [], pending = null;
+  function renderCams() {
+    const a = document.activeElement, focused = a && a.closest && a.closest('#cams') ? a.dataset.cam : null;
+    $('cams').innerHTML = camList.map(c => {
+      const on = c.id === current, wait = c.id === pending;
+      const tag = wait ? 'Conectando…' : on ? 'Assistindo agora' : c.open ? 'Já aberta: assistir junto' : 'Abrir';
+      return `<button type="button" data-cam="${esc(c.id)}" aria-current="${on}" aria-busy="${wait}" aria-disabled="${switching}">` +
+             `${esc(c.label)}<span class="tag${on ? ' on' : ''}">${on ? '<span aria-hidden="true">● </span>' : ''}${esc(tag)}</span></button>`;
+    }).join('');
+    // a lista é redesenhada: devolve o foco ao mesmo botão (teclado e leitor de tela não perdem o lugar)
+    if (focused) { const b = $('cams').querySelector(`button[data-cam="${CSS.escape(focused)}"]`); if (b) b.focus(); }
+    const c = camList.find(x => x.id === (pending || current));
+    $('cam-desc').textContent = c ? c.description : '';
+  }
+  function fillCams(cameras) { camList = cameras; renderCams(); }
+  async function refreshCams() { try { fillCams((await api('/api/live/cameras')).cameras); } catch (_) {} }
+  // marca "Já aberta" atualizada de tempos em tempos (outras pessoas abrem e fecham câmeras)
+  setInterval(() => { if (!switching && !document.hidden) refreshCams(); }, 20000);
+  $('cams').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-cam]'); if (b) openCam(b.dataset.cam);
+  });
 
   function watch() {
     if (es) es.close();
@@ -562,37 +597,45 @@
       $('s-fps').textContent = Number(d.fps || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
     };
     es.addEventListener('stopped', async ev => {
-      es.close(); es = null; setLive(false);
+      es.close(); es = null;
+      if (switching) return;           // a câmera anterior fechou porque trocamos de câmera
+      setLive(false); refreshCams();
       let d = {}; try { d = JSON.parse(ev.data); } catch (_) {}
       screenText(d.busy ? 'A equipe está usando o processamento agora. Tente daqui a pouco.'
-        : d.error ? 'Câmera fechada.' : mine ? 'Câmera fechada.' : 'A pessoa que abriu esta câmera a fechou.');
+        : 'Câmera fechada.');
       const [t, err] = friendlyLiveError(d.error); liveMsg(t, err);
     });
     es.onerror = () => {   // o navegador reconecta sozinho; se desistiu (sessão vencida), avisa
       if (es && es.readyState === EventSource.CLOSED) {
         es = null; setLive(false); screenText('Conexão perdida.');
-        liveMsg('Conexão perdida. Toque em “Abrir câmera” de novo (ou recarregue a página).', true);
+        liveMsg('Conexão perdida. Toque na câmera de novo (ou recarregue a página).', true);
       }
     };
   }
 
-  $('live-start').addEventListener('click', async () => {
-    const cam = $('cam').value; if (!cam) return;
-    $('live-start').disabled = true; liveMsg(''); screenText('Conectando à câmera… (pode levar alguns segundos)');
-    try {
-      await api(`/api/live/start?camera_id=${encodeURIComponent(cam)}`, { method: 'POST' });
-      setLive(true, true); watch();
-    } catch (e) { screenText('Câmera não aberta.'); liveMsg(e.message, true); }
-    finally { $('live-start').disabled = false; }
-  });
-  $('live-stop').addEventListener('click', async () => {
-    if (mine) {
-      try { await api('/api/live/stop', { method: 'POST' }); }
-      catch (e) { liveMsg(e.message, true); return; }
-    }
+  async function openCam(cam) {
+    if (!cam || switching || cam === current) return;
+    const from = current;
+    switching = true; pending = cam; renderCams(); liveMsg('');
     if (es) { es.close(); es = null; }
-    const own = mine; setLive(false); liveMsg('');
-    screenText(own ? 'Câmera fechada.' : 'Você saiu da transmissão. A câmera continua aberta para quem a abriu.');
+    screenText(from ? 'Trocando de câmera… (pode levar alguns segundos)' : 'Conectando à câmera… (pode levar alguns segundos)');
+    try {
+      const r = await api(`/api/live/start?camera_id=${encodeURIComponent(cam)}`, { method: 'POST' });
+      current = cam; pending = null; setLive(true); watch();
+      if (r.status === 'already_running') liveMsg('Esta câmera já estava aberta: você está assistindo junto.');
+    } catch (e) {
+      // o servidor pode ainda nos ter na câmera anterior: sai dela para o estado ficar igual ao da tela
+      if (from) { try { await api('/api/live/stop', { method: 'POST' }); } catch (_) {} }
+      pending = null; setLive(false);
+      screenText(from ? 'Não deu para trocar de câmera.' : 'Câmera não aberta.'); liveMsg(e.message, true);
+    } finally { switching = false; refreshCams(); }
+  }
+  $('live-stop').addEventListener('click', async () => {
+    // Sair da câmera: ela só fecha de fato quando ninguém mais está assistindo
+    try { await api('/api/live/stop', { method: 'POST' }); } catch (_) {}
+    if (es) { es.close(); es = null; }
+    setLive(false); liveMsg(''); pending = null;
+    screenText('Você saiu. A câmera continua aberta para quem ainda estiver assistindo.'); refreshCams();
   });
 
   // ── Início ────────────────────────────────────────────────────────────────
@@ -610,17 +653,14 @@
       if (u.role && u.role !== 'visitante') $('to-panel').hidden = false;
       if (info.survey_url) { $('survey-link').href = info.survey_url; $('survey').hidden = false; }
       if (info.live_max_minutes) $('live-hint').textContent =
-        `Um veículo é contado ao cruzar a linha azul. Linhas vermelhas são regras (PARE, proibido seguir em frente) e contornos brancos, faixas de pedestres. A câmera fecha sozinha em ${Math.round(info.live_max_minutes)} minutos.`;
+        `Um veículo é contado ao cruzar a linha azul. Linhas vermelhas são regras (PARE, proibido seguir em frente) e contornos brancos, faixas de pedestres. Até 3 câmeras podem ficar abertas ao mesmo tempo; se a sua já estiver aberta, você assiste junto. Cada câmera fecha sozinha em ${Math.round(info.live_max_minutes)} minutos, ou antes, se ninguém estiver assistindo.`;
     } catch (e) { $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
     try {
       const { cameras } = await api('/api/live/cameras');
-      $('cam').innerHTML = cameras.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('');
-      const desc = () => { const c = cameras.find(x => x.id === $('cam').value); $('cam-desc').textContent = c ? c.description : ''; };
-      $('cam').addEventListener('change', desc); desc();
+      fillCams(cameras);
       const st = await api('/api/live/status');
       if (st.running && st.camera_id) {
-        if ([...$('cam').options].some(o => o.value === st.camera_id)) { $('cam').value = st.camera_id; desc(); }
-        setLive(true, !!st.opened_by_me); screenText('Carregando…'); watch();
+        current = st.camera_id; setLive(true); screenText('Reconectando à câmera que você estava assistindo…'); watch();
       } else if (st.busy) {
         screenText('A equipe está usando o processamento agora. Tente daqui a pouco.');
       }
