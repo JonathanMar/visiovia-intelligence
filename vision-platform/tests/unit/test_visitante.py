@@ -569,3 +569,63 @@ def test_trocar_de_camera_no_limite_usa_a_vaga_da_anterior(admin, sem_threads, m
     r = demo().post("/api/live/start", params={"camera_id": "itaocara_rotatoria"})
     assert r.status_code == 409
     trava.set(); viva.join()
+
+
+# ── Painel de infrações ao lado da câmera ───────────────────────────────────
+
+def test_monitoradas_dependem_da_configuracao():
+    m = live._monitored(True, True, True, False, "subindo",
+                        [{"kind": "crosswalk"}, {"kind": "sidewalk"}], [{"kind": "forbidden"}, {"kind": "stop"}])
+    assert m[:4] == ["speed_violation", "helmet_violation", "moto_overload_violation", "seatbelt_violation"]
+    assert live._monitored(False, False, False, False, None, [], []) == ["moto_overload_violation"]
+    assert {"wrong_way_violation", "forbidden_crossing_violation", "stop_sign_violation", "sidewalk_violation",
+            "pedestrian_priority_violation", "crosswalk_stop_violation"} <= set(m)
+    assert "phone_violation" not in m
+
+
+def test_item_de_infracao_tem_rotulo_foto_e_velocidade():
+    img = np.full((720, 1280, 3), 120, np.uint8)
+    it = live._infraction_item({"category": "speed_violation", "label": "car", "speed_kmh": 71.6,
+                                "bbox": [100, 100, 400, 300]}, img, 7)
+    assert it["id"] == 7 and it["rotulo"] == "Excesso de velocidade" and it["veiculo"] == "carro"
+    assert it["detalhe"] == "72 km/h" and it["foto"] and len(it["foto"]) < 20000 and it["ts"] > 0
+    norm = live._infraction_item({"category": "sidewalk_violation", "label": "car",
+                                  "bbox": [0.1, 0.1, 0.3, 0.4]}, img, 9)       # caixa normalizada (laço)
+    assert norm["foto"] and norm["rotulo"] == "Na calçada"
+    it = live._infraction_item({"category": "helmet_violation", "label": "BikesNoHelmets", "bbox": [0, 0, 2, 2]}, img, 8)
+    assert it["rotulo"] == "Sem capacete" and it["foto"] is None      # caixa pequena demais: sem recorte
+
+
+def test_stream_e_status_mandam_as_infracoes(admin, sem_threads):
+    import json as _json
+    import threading as th
+    a = demo()
+    a.post("/api/live/start", params={"camera_id": "tubarao_cruzamento"})
+    st = live._public_sessions["tubarao_cruzamento"]
+
+    def item(i):
+        return {"id": i, "categoria": "forbidden_crossing_violation", "rotulo": "Conversão proibida",
+                "veiculo": "moto", "detalhe": "", "ts": 1.0, "foto": None}
+    st.update({"infractions": [item(1), item(2)], "infractions_seq": 2, "last_frame_b64": "QUFB",
+               "infraction_counts": {"forbidden_crossing_violation": 2}, "monitored": ["forbidden_crossing_violation"]})
+    status = a.get("/api/live/status").json()
+    assert [i["id"] for i in status["infractions"]] == [1, 2] and status["infr_session"]
+
+    def muda():   # novo quadro sem infração nova; depois a sessão recomeça (ids voltam a 1); depois fecha
+        live.time.sleep(0.3)
+        with live._state_lock:
+            st["last_frame_b64"] = "QkJC"
+        live.time.sleep(0.3)
+        with live._state_lock:
+            st.update({"started_at": st["started_at"] + 1, "infractions": [item(1)], "infractions_seq": 1,
+                       "last_frame_b64": "Q0ND"})
+        live.time.sleep(0.3)
+        with live._state_lock:
+            st["running"] = False
+    live._REAL_THREAD(target=muda, daemon=True).start()   # sem_threads troca threading.Thread
+    datas = [_json.loads(l[6:]) for l in a.get("/api/live/stream").text.splitlines() if l.startswith("data: {\"frame")]
+    enviados = [[i["id"] for i in d["infractions_new"]] for d in datas]
+    assert enviados[0] == [1, 2]                 # ao entrar: histórico da sessão
+    assert enviados[1] == []                     # quadro seguinte: nada repetido
+    assert enviados[2] == [1]                    # sessão nova: recomeça do 1
+    assert datas[2]["infr_session"] != datas[0]["infr_session"]
