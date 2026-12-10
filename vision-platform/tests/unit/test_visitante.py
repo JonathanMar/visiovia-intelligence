@@ -31,6 +31,29 @@ def _limpa_limites(monkeypatch):
     monkeypatch.setitem(live._live_state, "camera_id", None)
     monkeypatch.setitem(live._live_state, "started_by_role", None)
     monkeypatch.setitem(live._live_state, "thread", None)
+    live._public_sessions.clear()
+    live._visitor_cam.clear()
+    yield
+    for st in live._public_sessions.values():
+        st["running"] = False
+    live._public_sessions.clear()
+    live._visitor_cam.clear()
+
+
+class FakeThread:
+    def __init__(self, target=None, args=(), **kw):
+        self.args = args
+
+    def start(self):
+        pass
+
+    def is_alive(self):
+        return False
+
+
+@pytest.fixture
+def sem_threads(monkeypatch):
+    monkeypatch.setattr(live.threading, "Thread", FakeThread)
 
 
 def visitante(username="maria"):
@@ -190,7 +213,7 @@ def test_lista_de_cameras_sem_videos_gravados(admin, monkeypatch, tmp_path):
     assert r.status_code == 404
 
 
-def test_status_e_stream_escondem_video_da_equipe(admin, monkeypatch):
+def test_status_e_stream_escondem_video_da_equipe(admin, monkeypatch, sem_threads):
     monkeypatch.setitem(live._live_state, "running", True)
     monkeypatch.setitem(live._live_state, "camera_id", "video:IMG_campus.mov")
     monkeypatch.setitem(live._live_state, "camera_label", "Vídeo gravado: IMG_campus.mov")
@@ -201,11 +224,12 @@ def test_status_e_stream_escondem_video_da_equipe(admin, monkeypatch):
     assert st == {"running": False, "busy": True, "camera_id": None, "camera_label": None}
     body = c.get("/api/live/stream").text
     assert "busy" in body and "QUFB" not in body and "IMG_campus" not in body
-    # não para nem troca a câmera da equipe
+    # não para nem troca a câmera da equipe; abre a câmera pública em sessão própria
     assert c.post("/api/live/stop").status_code == 403
     r = c.post("/api/live/start", params={"camera_id": "br101_itajai"})
-    assert r.status_code == 409 and r.json()["code"] == "busy"
+    assert r.status_code == 200 and r.json()["status"] == "started"
     assert admin.get("/api/live/status").json()["camera_id"] == "video:IMG_campus.mov"
+    assert c.get("/api/live/status").json()["camera_id"] == "br101_itajai"
 
 
 def test_camera_publica_aberta_pela_equipe_nao_fecha(admin, monkeypatch):
@@ -217,30 +241,95 @@ def test_camera_publica_aberta_pela_equipe_nao_fecha(admin, monkeypatch):
     assert c.post("/api/live/stop").status_code == 403
 
 
-def test_visitante_abre_camera_publica_sem_gravar(admin, monkeypatch):
-    iniciadas = []
-
-    class FakeThread:
-        def __init__(self, target=None, args=(), **kw):
-            iniciadas.append(args)
-
-        def start(self):
-            pass
-
-        def is_alive(self):
-            return False
-
-    monkeypatch.setattr(live.threading, "Thread", FakeThread)
+def test_visitante_abre_camera_publica_sem_gravar(admin, sem_threads):
     c = visitante()
     r = c.post("/api/live/start", params={"camera_id": "br101_itajai"})
     assert r.status_code == 200, r.text
-    assert live._live_state["persist"] is False and live._live_state["started_by_role"] == "visitante"
+    st = live._public_sessions["br101_itajai"]
+    assert st["persist"] is False and st["started_by_role"] == "visitante"
+    assert live._live_state["running"] is False          # a sessão da equipe não é usada
     assert c.post("/api/live/stop").json()["status"] == "stopped"
+    assert st["running"] is False
     # a equipe grava normalmente
-    monkeypatch.setitem(live._live_state, "running", False)
     assert admin.post("/api/live/start", params={"camera_id": "br101_itajai"}).status_code == 200
     assert live._live_state["persist"] is True
     live._live_state["running"] = False
+
+
+def test_varias_cameras_publicas_ao_mesmo_tempo(admin, sem_threads, monkeypatch):
+    monkeypatch.setattr(settings, "DEMO_LIVE_MAX_SESSIONS", 2)
+    a, b, c = demo(), demo(), demo()
+    assert a.post("/api/live/start", params={"camera_id": "br101_itajai"}).json()["status"] == "started"
+    assert b.post("/api/live/start", params={"camera_id": "tubarao_cruzamento"}).json()["status"] == "started"
+    assert a.get("/api/live/status").json()["camera_id"] == "br101_itajai"
+    assert b.get("/api/live/status").json()["camera_id"] == "tubarao_cruzamento"
+    # limite atingido: avisa quais estão abertas
+    r = c.post("/api/live/start", params={"camera_id": "itaocara_rotatoria"})
+    assert r.status_code == 409 and set(r.json()["in_use"]) == {"br101_itajai", "tubarao_cruzamento"}
+    # escolher uma já aberta: assiste junto
+    r = c.post("/api/live/start", params={"camera_id": "tubarao_cruzamento"})
+    assert r.json()["status"] == "already_running" and r.json()["opened_by_me"] is False
+    assert c.get("/api/live/status").json()["camera_id"] == "tubarao_cruzamento"
+
+
+def test_camera_fecha_quando_o_ultimo_sai(admin, sem_threads):
+    a, b = demo(), demo()
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    b.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    st = live._public_sessions["br101_itajai"]
+    assert a.post("/api/live/stop").json()["status"] == "stopped"
+    assert st["running"] is True                         # b ainda assiste
+    assert b.post("/api/live/stop").json()["status"] == "stopped"
+    assert st["running"] is False
+
+
+def test_trocar_de_camera_libera_a_anterior(admin, sem_threads):
+    a = demo()
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    a.post("/api/live/start", params={"camera_id": "tubarao_cruzamento"})
+    assert live._public_sessions["br101_itajai"]["running"] is False
+    assert live._public_sessions["tubarao_cruzamento"]["running"] is True
+
+
+def test_laco_da_camera_publica_usa_o_proprio_estado(monkeypatch):
+    """O laço escreve só na sessão dele: a da equipe não muda."""
+    monkeypatch.setattr(live, "_get_detector", lambda: None)
+
+    class Cap:
+        def __init__(self, *a): pass
+        def isOpened(self): return True
+        def get(self, *_): return 30.0
+        def read(self): return True, np.zeros((48, 64, 3), np.uint8)
+        def grab(self): return True
+        def release(self): pass
+
+    monkeypatch.setattr(live.cv2, "VideoCapture", Cap)
+    st = {**live.copy.deepcopy(live._BASE_STATE), "running": True, "session": 1, "public_session": True,
+          "camera_id": "br101_itajai", "persist": False, "viewers": {"x": live.time.time()}}
+    live._public_sessions["br101_itajai"] = st
+    antes = dict(live._live_state)
+    live._live_processing_loop("rtsp://exemplo", "br101_itajai", st)
+    assert st["running"] is False and "Modelo COCO" in (st["error"] or "")
+    assert "br101_itajai" not in live._public_sessions          # sessão encerrada sai da lista
+    assert live._live_state["error"] == antes["error"] and live._live_state["running"] == antes["running"]
+
+
+def test_camera_sem_ninguem_assistindo_fecha(monkeypatch):
+    monkeypatch.setattr(live, "_get_detector", lambda: None)
+
+    class Cap:
+        def __init__(self, *a): pass
+        def isOpened(self): return True
+        def get(self, *_): return 30.0
+        def read(self): raise AssertionError("não devia ler quadro")
+        def release(self): pass
+
+    monkeypatch.setattr(live.cv2, "VideoCapture", Cap)
+    velho = live.time.time() - live.VIEWER_TIMEOUT_S - 5
+    st = {**live.copy.deepcopy(live._BASE_STATE), "running": True, "session": 1, "public_session": True,
+          "camera_id": "br101_itajai", "persist": False, "viewers": {"x": velho}, "started_at": velho}
+    live._live_processing_loop("rtsp://exemplo", "br101_itajai", st)
+    assert st["running"] is False and not st["error"]
 
 
 # ── Teste de imagens ─────────────────────────────────────────────────────────
@@ -365,14 +454,13 @@ def test_thread_antiga_nao_escreve_na_sessao_seguinte(admin, monkeypatch):
     live._live_state["running"] = False
 
 
-def test_start_espera_a_thread_anterior(admin, monkeypatch):
+def test_start_espera_a_thread_anterior(admin, monkeypatch):   # sessão da equipe
     import threading as th
     trava = th.Event()
     velha = th.Thread(target=trava.wait, daemon=True); velha.start()
     monkeypatch.setitem(live._live_state, "thread", velha)
     velha.join = lambda timeout=None: None   # não espera 5 s no teste
-    c = visitante()
-    r = c.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    r = admin.post("/api/live/start", params={"camera_id": "br101_itajai"})
     assert r.status_code == 409 and r.json()["code"] == "busy"
     trava.set(); velha.join()
 
@@ -414,18 +502,15 @@ def test_link_demo_nao_enche_a_auditoria(admin, db_factory):
 
 # ── Revisão de UX ────────────────────────────────────────────────────────────
 
-def test_so_quem_abriu_fecha_a_camera(admin, monkeypatch):
-    class FakeThread:
-        def __init__(self, target=None, args=(), **kw): pass
-        def start(self): pass
-        def is_alive(self): return False
-    monkeypatch.setattr(live.threading, "Thread", FakeThread)
+def test_quem_entra_depois_assiste_junto(admin, sem_threads):
     a, b = demo(), demo()      # mesma conta compartilhada, sessões diferentes
     assert a.post("/api/live/start", params={"camera_id": "br101_itajai"}).status_code == 200
     assert a.get("/api/live/status").json()["opened_by_me"] is True
+    r = b.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    assert r.json()["status"] == "already_running"
     assert b.get("/api/live/status").json()["opened_by_me"] is False
-    assert b.post("/api/live/stop").status_code == 403
-    assert a.post("/api/live/stop").json()["status"] == "stopped"
+    assert b.post("/api/live/stop").json()["status"] == "stopped"     # b sai; a continua
+    assert live._public_sessions["br101_itajai"]["running"] is True
 
 
 def test_visitante_nao_ve_camera_sintetica(admin):
@@ -438,3 +523,32 @@ def test_resumo_nao_mostra_com_cinto_em_foto_de_moto():
     dets = [{"category": "motorcycle"}, {"category": "seatbelt_ok"}, {"category": "helmet_violation"}]
     assert demo_api._summary(dets) == {"moto": 1, "sem capacete": 1}
     assert demo_api._summary(dets + [{"category": "vehicle"}])["com cinto"] == 1
+
+
+def test_visitante_nao_descobre_nome_de_video_em_processamento(admin, sem_threads, monkeypatch):
+    monkeypatch.setitem(live._live_state, "running", True)
+    monkeypatch.setitem(live._live_state, "camera_id", "video:IMG_campus.mov")
+    monkeypatch.setitem(live._live_state, "camera_label", "Vídeo gravado: IMG_campus.mov")
+    r = visitante().post("/api/live/start", params={"camera_id": "video:IMG_campus.mov"})
+    assert r.status_code in (403, 404) and "IMG_campus" not in r.text.replace("video:IMG_campus.mov", "")
+    assert "Vídeo gravado" not in r.text
+
+
+def test_lista_marca_cameras_abertas(admin, sem_threads):
+    a = demo()
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    cams = {c["id"]: c["open"] for c in demo().get("/api/live/cameras").json()["cameras"]}
+    assert cams["br101_itajai"] is True and cams["tubarao_cruzamento"] is False
+
+
+def test_stream_termina_quando_o_visitante_troca_de_camera(admin, sem_threads):
+    a = demo()
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    st = live._public_sessions["br101_itajai"]
+    live._visitor_cam.clear()          # saiu (ou trocou) enquanto o stream estava aberto
+    live._visitor_cam["outra"] = "br101_itajai"
+    assert st["running"] is True
+    # sem mapeamento, o stream cai na sessão da equipe (parada) e encerra sem frames da câmera
+    body = a.get("/api/live/stream").text
+    assert "event: stopped" in body and "frame" not in body
+    assert list(st["viewers"]) == [next(iter(st["viewers"]))]   # não foi re-adicionado como espectador novo
