@@ -1566,11 +1566,15 @@ def _start_public_session(request: Request, camera_id: str, cam: Optional[dict])
             _touch(cur, request)
             return {"status": "already_running", "camera_id": camera_id, "label": cur.get("camera_label"),
                     "opened_by_me": cur.get("started_by_session") == key}
+        prev = _visitor_cam.get(key or "")
         _leave(key)
-        active = [s for s in _public_sessions.values()
-                  if s["running"] or (isinstance(s.get("thread"), _REAL_THREAD) and s["thread"].is_alive())]
+        # Trocar de câmera libera a vaga da anterior (se ficou vazia), mesmo com a thread dela ainda fechando
+        active = [s for cid, s in _public_sessions.items()
+                  if s["running"] or (cid != prev and isinstance(s.get("thread"), _REAL_THREAD)
+                                      and s["thread"].is_alive())]
         if len(active) >= settings.DEMO_LIVE_MAX_SESSIONS:
-            nomes = ", ".join(_visitor_label(s.get("camera_label") or "") for s in active)
+            nomes = ", ".join(_visitor_label(s.get("camera_label") or "") for s in active if s["running"])
+            nomes = nomes or "algumas ainda terminando de fechar"
             return JSONResponse(status_code=409, content={
                 "detail": (f"As {len(active)} câmeras de teste já estão abertas ({nomes}). Escolha uma delas "
                            "para assistir junto ou tente de novo em alguns minutos."),

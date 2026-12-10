@@ -552,3 +552,20 @@ def test_stream_termina_quando_o_visitante_troca_de_camera(admin, sem_threads):
     body = a.get("/api/live/stream").text
     assert "event: stopped" in body and "frame" not in body
     assert list(st["viewers"]) == [next(iter(st["viewers"]))]   # não foi re-adicionado como espectador novo
+
+
+def test_trocar_de_camera_no_limite_usa_a_vaga_da_anterior(admin, sem_threads, monkeypatch):
+    import threading as th
+    monkeypatch.setattr(settings, "DEMO_LIVE_MAX_SESSIONS", 1)
+    a = demo()
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    trava = th.Event()
+    viva = live._REAL_THREAD(target=trava.wait, daemon=True); viva.start()   # a thread anterior ainda está fechando
+    live._public_sessions["br101_itajai"]["thread"] = viva
+    r = a.post("/api/live/start", params={"camera_id": "tubarao_cruzamento"})
+    assert r.status_code == 200 and r.json()["status"] == "started"
+    assert live._public_sessions["br101_itajai"]["running"] is False
+    # outro visitante não ganha vaga extra enquanto aquela thread vive
+    r = demo().post("/api/live/start", params={"camera_id": "itaocara_rotatoria"})
+    assert r.status_code == 409
+    trava.set(); viva.join()
