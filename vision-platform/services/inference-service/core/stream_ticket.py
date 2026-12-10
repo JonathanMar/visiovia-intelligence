@@ -95,6 +95,8 @@ def _query_tailnet_host() -> Optional[str]:
 
 def _refresh_tailnet() -> None:
     host = _query_tailnet_host()
+    if host != _tailnet_cache["host"]:
+        logging.getLogger(__name__).info("[LIVE] Stream direto pelo túnel: %s", host or "indisponível (tailscale não respondeu)")
     with _tailnet_lock:
         _tailnet_cache.update(host=host, at=time.time(), busy=False)
 
@@ -126,8 +128,10 @@ def direct_origin(headers: dict) -> Optional[str]:
         logging.getLogger(__name__).warning("LIVE_DIRECT_STREAM_ORIGIN sem esquema (use https://...): stream direto desligado")
     if not direct:
         return None
-    host = headers.get("host", "")
-    fwd = headers.get("x-forwarded-host", "")
-    if host == direct and (not fwd or fwd == direct):     # acesso direto pelo túnel: não precisa
+    # Quem decide é a origem da página (cabeçalho Origin, que o navegador manda no POST do ticket):
+    # pela Vercel, Host/X-Forwarded-Host chegam iguais aos do acesso direto (medido em produção).
+    origin = headers.get("origin", "")
+    page = urlsplit(origin).netloc if origin else ""
+    if page and page in (direct, headers.get("host", "")):  # página no túnel ou acesso local direto
         return None
     return cfg or f"https://{direct}"
