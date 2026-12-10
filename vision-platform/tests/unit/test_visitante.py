@@ -644,12 +644,24 @@ def test_imagem_transmitida_e_reduzida(monkeypatch):
 PROXY_HDRS = {"host": "pop-os-1.tail93ef9e.ts.net", "x-forwarded-host": "visiovia-intelligence.vercel.app"}
 
 
+@pytest.fixture(autouse=True)
+def _tunel_fixo(monkeypatch):
+    from core import stream_ticket as stk
+    monkeypatch.setattr(stk, "_tailnet_host", lambda: "pop-os-1.tail93ef9e.ts.net")
+
+
 def test_origem_direta_so_atras_de_proxy(monkeypatch):
     from core import stream_ticket as stk
     monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "")
     assert stk.direct_origin(PROXY_HDRS) == "https://pop-os-1.tail93ef9e.ts.net"
+    # pela Vercel o Host pode ser o do site: o nome do túnel vem do tailscale, não do cabeçalho
+    assert stk.direct_origin({"host": "visiovia-intelligence.vercel.app",
+                              "x-forwarded-host": "visiovia-intelligence.vercel.app"}) == "https://pop-os-1.tail93ef9e.ts.net"
     assert stk.direct_origin({"host": "pop-os-1.tail93ef9e.ts.net"}) is None          # acesso direto
-    assert stk.direct_origin({"host": "evil.com", "x-forwarded-host": "x"}) is None
+    monkeypatch.setattr(stk, "_tailnet_host", lambda: None)                            # sem tailscale
+    assert stk.direct_origin(PROXY_HDRS) is None
+    monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "https://tunel.exemplo.ts.net")
+    assert stk.direct_origin(PROXY_HDRS) == "https://tunel.exemplo.ts.net"
     monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "off")
     assert stk.direct_origin(PROXY_HDRS) is None
 
@@ -658,7 +670,7 @@ def test_ticket_abre_so_o_stream(admin, sem_threads, monkeypatch):
     from test_auth import new_client as novo
     monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "")
     a = demo()
-    assert a.post("/api/live/stream-ticket").json()["url"] is None                     # sem proxy na frente
+    assert a.post("/api/live/stream-ticket", headers={"host": "pop-os-1.tail93ef9e.ts.net"}).json()["url"] is None  # direto
     url = a.post("/api/live/stream-ticket", headers=PROXY_HDRS).json()["url"]
     assert url.startswith("https://pop-os-1.tail93ef9e.ts.net/api/live/stream?ticket=")
     ticket = url.split("ticket=")[1]
@@ -680,7 +692,8 @@ def test_csp_libera_o_tunel_so_atras_de_proxy(admin):
     c = demo()
     csp = c.get("/teste", headers=PROXY_HDRS).headers["content-security-policy"]
     assert "connect-src 'self' https://pop-os-1.tail93ef9e.ts.net " in csp
-    assert "ts.net" not in c.get("/teste").headers["content-security-policy"]
+    direto = {"host": "pop-os-1.tail93ef9e.ts.net"}
+    assert "ts.net" not in c.get("/teste", headers=direto).headers["content-security-policy"]
 
 
 def test_tickets_limitados_por_sessao_e_fora_do_log():

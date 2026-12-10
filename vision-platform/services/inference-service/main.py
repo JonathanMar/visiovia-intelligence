@@ -48,6 +48,10 @@ async def lifespan(application: FastAPI):
 
     # ── Diretório de frames ──
     os.makedirs(settings.FRAMES_DIR, exist_ok=True)
+
+    # ── Nome do túnel para o stream ao vivo direto (consulta em thread, não atrasa o início) ──
+    from core import stream_ticket
+    stream_ticket._tailnet_host()
     logger.info(f"Frames serão salvos em: {settings.FRAMES_DIR}")
 
     processes: list[mp.Process] = []
