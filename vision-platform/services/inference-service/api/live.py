@@ -1017,6 +1017,15 @@ def _persist_worker(q: "queue.Queue") -> None:
             q.task_done()
 
 
+def _stream_view(img: np.ndarray) -> np.ndarray:
+    """Reduz o quadro anotado para a largura de transmissão (sem ampliar)."""
+    h, w = img.shape[:2]
+    max_w = settings.LIVE_STREAM_MAX_WIDTH
+    if max_w > 0 and w > max_w:   # 0 (ou negativo) desliga a redução
+        return cv2.resize(img, (max_w, max(1, round(h * max_w / w))), interpolation=cv2.INTER_AREA)
+    return img
+
+
 def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None):
     """Loop de captura e inferência em thread separada com Rastreamento & Linha Virtuais.
 
@@ -1153,7 +1162,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
     frame_idx = 0
     fps_counter = 0
     fps_start = time.time()
-    JPEG_QUALITY = 75
+    JPEG_QUALITY = settings.LIVE_STREAM_JPEG_QUALITY
     _last_saved_time: dict = {}   # track_id → timestamp da última vez que foi salvo no DB
     prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
     dup_streak = 0
@@ -1447,8 +1456,11 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     # Fila limitada: se encher, o laço espera; nenhum registro é descartado.
                     persist_q.put((annotated, frame, to_save, camera_id))
 
-                # Codifica como JPEG base64
-                ret2, buf = cv2.imencode(".jpg", annotated, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+                # Codifica como JPEG base64 a imagem que vai para o navegador. Ela é reduzida
+                # (LIVE_STREAM_MAX_WIDTH): pelo site (Vercel → Tailscale) passam ~300 KB/s, e o quadro
+                # de 1280 px (~280 KB em base64) chegava a ~1 quadro/s. A detecção e as evidências
+                # gravadas continuam na resolução cheia.
+                ret2, buf = cv2.imencode(".jpg", _stream_view(annotated), [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
                 if not ret2:
                     continue
                 b64 = base64.b64encode(buf).decode("ascii")

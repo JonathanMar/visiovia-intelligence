@@ -629,3 +629,11 @@ def test_stream_e_status_mandam_as_infracoes(admin, sem_threads):
     assert enviados[1] == []                     # quadro seguinte: nada repetido
     assert enviados[2] == [1]                    # sessão nova: recomeça do 1
     assert datas[2]["infr_session"] != datas[0]["infr_session"]
+
+
+def test_imagem_transmitida_e_reduzida(monkeypatch):
+    monkeypatch.setattr(settings, "LIVE_STREAM_MAX_WIDTH", 640)
+    assert live._stream_view(np.zeros((720, 1280, 3), np.uint8)).shape == (360, 640, 3)
+    assert live._stream_view(np.zeros((240, 320, 3), np.uint8)).shape == (240, 320, 3)   # não amplia
+    monkeypatch.setattr(settings, "LIVE_STREAM_MAX_WIDTH", 0)
+    assert live._stream_view(np.zeros((720, 1280, 3), np.uint8)).shape == (720, 1280, 3)
