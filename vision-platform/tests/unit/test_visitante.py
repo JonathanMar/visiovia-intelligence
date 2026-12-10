@@ -586,9 +586,9 @@ def test_monitoradas_dependem_da_configuracao():
 def test_monitoradas_faixas_cruzamento_e_linha_continua():
     m = live._monitored(False, False, False, False, None,
                         [{"kind": "bike_lane"}, {"kind": "bus_lane"}, {"kind": "bus_stop"}, {"kind": "intersection"}],
-                        [{"kind": "solid"}])
+                        [{"kind": "solid"}, {"kind": "red_light"}])
     assert {"bike_lane_violation", "bus_lane_violation", "bus_stop_violation", "intersection_block_violation",
-            "solid_line_violation"} <= set(m)
+            "solid_line_violation", "red_light_violation"} <= set(m)
     for c in m:                                    # todo item monitorado tem nome no painel
         assert c in live.INFRACTION_LABELS
 
@@ -806,3 +806,37 @@ def test_parametro_ruim_no_arquivo_e_ignorado_e_reconstrucao_mantem_votos():
     eng._bus_votes[7] = [5, 6]
     novo = live._build_zone_engine([], {}, previous=eng)
     assert novo._bus_votes == {7: [5, 6]}
+
+
+def test_semaforo_no_video_mostra_estado_em_texto_e_nome_na_caixa(monkeypatch):
+    import numpy as np
+    from domain.zone_rules import RuleLine, ZoneRuleEngine
+    textos = []
+    real = live.cv2.putText
+    monkeypatch.setattr(live.cv2, "putText", lambda img, t, *a, **k: (textos.append(t), real(img, t, *a, **k)))
+    ln = RuleLine("semáforo 1", "red_light", ((0.2, 0.5), (0.8, 0.5)), "descendo", light=(0.1, 0.1, 0.12, 0.15))
+    eng = ZoneRuleEngine(lines=[ln])
+    for i in range(3):
+        eng.update([], i, i * 0.1, light_colors={"semáforo 1": "green"})
+    live._draw_zones(np.zeros((200, 300, 3), np.uint8), eng, [], True)
+    assert "semaforo 1: VERDE" in textos and "semaforo 1" in textos
+
+
+def test_arquivo_com_numero_gigante_ou_nome_repetido_nao_derruba_as_regras():
+    luz = [0.1, 0.1, 0.12, 0.15]
+    lines = [{"name": "s", "kind": "red_light", "points": [[0.2, 0.5], [0.8, 0.5]], "direction": "descendo", "light": luz},
+             {"name": "s", "kind": "red_light", "points": [[0.2, 0.6], [0.8, 0.6]], "direction": "descendo", "light": luz},
+             {"name": "x", "kind": "red_light", "points": [[0.2, 0.5], [0.8, 0.5]], "direction": "descendo",
+              "light": [10 ** 400, 0, 0, 0]}]
+    eng = live._build_zone_engine([{"name": "z", "kind": "sidewalk", "points": [[10 ** 400, 0], [1, 0], [0, 1]]}], {}, None, lines)
+    assert [ln.name for ln in eng.lines] == ["s"] and eng.zones == []
+
+
+def test_limites_de_zonas_e_linhas_na_api():
+    import pydantic
+    ln = {"name": "l", "kind": "solid", "points": [[0.1, 0.1], [0.9, 0.9]]}
+    with pytest.raises(pydantic.ValidationError):
+        live.ZonesConfigRequest(lines=[ln] * 31)
+    with pytest.raises(pydantic.ValidationError):
+        live.ZonesConfigRequest(lines=[{**ln, "name": "n" * 81}])
+    assert len(live.ZonesConfigRequest(lines=[ln] * 30).lines) == 30

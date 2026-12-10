@@ -227,6 +227,11 @@ class RuleLine:
                 raise ValueError(f"Linha {self.name!r}: caixa do semáforo inválida.")
             if (x2 - x1) * (y2 - y1) > 0.05:
                 raise ValueError(f"Linha {self.name!r}: caixa do semáforo grande demais; marque só o semáforo.")
+            if x2 - x1 < 0.004 or y2 - y1 < 0.004:
+                raise ValueError(f"Linha {self.name!r}: caixa do semáforo pequena demais; marque as luzes inteiras.")
+            if self.direction is None:
+                raise ValueError(f"Linha {self.name!r}: escolha o sentido de quem chega ao semáforo "
+                                 "(em qualquer sentido, quem sai do cruzamento pela rua seria acusado).")
         elif self.light is not None:
             raise ValueError(f"Linha {self.name!r}: só a linha de semáforo tem caixa de semáforo.")
         if self.direction is not None and self.direction not in self.direction_labels():
@@ -273,6 +278,7 @@ class ZoneRuleParams:
     bus_confirm_s: float = 3.0          # "truck" (ou já visto como "bus"): espera mais isso antes de acusar
     red_grace_s: float = 1.0           # semáforo: vermelho confirmado há pelo menos isso ao cruzar
     light_confirm: int = 3              # semáforo: leituras iguais seguidas para trocar o estado
+    light_gap_s: float = 3.0            # semáforo: salto no tempo maior que isso zera a leitura
     track_gap_s: float = 1.0            # falha de detecção até isso não zera tempo/quadros das regras novas
     moving_min_px: float = 0.004        # deslocamento mín. por quadro (fração) para "em movimento"
     overload_votes: int = 5             # contagens de ocupantes antes de decidir
@@ -419,6 +425,7 @@ class ZoneRuleEngine:
         self.params = params or ZoneRuleParams()
         # Um detector por linha de regra (ponto de apoio do veículo, não o centróide)
         self._lights = {ln.name: LightState(self.params.light_confirm) for ln in self.lines if ln.kind == "red_light"}
+        self._last_t: Optional[float] = None
         self._line_det = LineCrossingDetector([ln.virtual_line() for ln in self.lines],
                                               classes=MOTOR_VEHICLE_LABELS) if self.lines else None
         self._history: dict[int, deque] = {}           # tid -> deque[(t, x, y)] do ponto de apoio
@@ -684,6 +691,10 @@ class ZoneRuleEngine:
             self.reset_timers()
             return new
 
+        # Transmissão travou/reconectou (salto no tempo): a leitura dos semáforos recomeça
+        if self._lights and self._last_t is not None and timestamp_s - self._last_t > p.light_gap_s:
+            self._lights = {k: LightState(p.light_confirm) for k in self._lights}
+        self._last_t = timestamp_s
         for ln in self.lines:                      # semáforos: leitura antes dos cruzamentos deste quadro
             if ln.kind != "red_light":
                 continue

@@ -14,6 +14,10 @@ vermelho conta. Com a faixa de vermelho larga (tom < 12) ele piscava como vermel
 Limitações (declarar no TCC): a caixa precisa ser justa (uma parede turquesa iluminada por
 farol caiu como "verde" numa caixa folgada); sol batendo de frente no semáforo pode apagar
 as cores; semáforo de pedestres ou de outra aproximação dentro da caixa confunde a leitura.
+Nesta câmera o amarelo da lâmpada da direita alterna com o vermelho por ~3 s antes do vermelho
+fixo: cada piscada recomeça a contagem, então ninguém é acusado nessa transição (conservador).
+Na transmissão ao vivo o tempo é o do processamento, não o do vídeo: se o processamento fica
+mais lento que a transmissão, a tolerância de ``red_grace_s`` encolhe em tempo de vídeo.
 """
 
 from __future__ import annotations
@@ -64,10 +68,12 @@ class LightState:
     def __init__(self, confirm: int = 3):
         self.confirm = max(1, int(confirm))
         self.state = UNKNOWN
+        self.raw = UNKNOWN                       # leitura do último quadro, sem suavização
         self.red_since: Optional[float] = None
         self._cand, self._cand_n, self._cand_t = UNKNOWN, 0, 0.0
 
     def update(self, color: str, t: float) -> str:
+        self.raw = color
         if color == self._cand:
             self._cand_n += 1
         else:
@@ -78,5 +84,9 @@ class LightState:
         return self.state
 
     def red_for(self, t: float) -> float:
-        """Segundos de vermelho confirmado até ``t`` (0 se não está vermelho)."""
-        return t - self.red_since if self.state == RED and self.red_since is not None else 0.0
+        """Segundos de vermelho confirmado até ``t``; 0 se não está vermelho OU se o quadro atual
+        já não lê vermelho (o estado suavizado demora ``confirm`` leituras para sair do vermelho:
+        sem isso, quem cruza no primeiro quadro do verde seria acusado)."""
+        if self.state != RED or self.raw != RED or self.red_since is None:
+            return 0.0
+        return t - self.red_since

@@ -559,7 +559,7 @@
 </head>
 <body class="mode-op">
 
-<div id="toasts"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <!-- HEADER -->
 <header>
@@ -980,6 +980,7 @@
             </select>
             <button class="btn" id="zn-draw-btn" onclick="toggleZoneDraw()" style="flex:0 0 auto;white-space:nowrap;font-size:.72rem;padding:.25rem .55rem;">Desenhar</button>
           </div>
+          <div id="zn-step" aria-live="polite" style="margin-top:.25rem;font-size:.74rem;font-weight:600;color:#1f4f8a;"></div>
           <label style="display:flex;align-items:center;gap:.4rem;margin-top:.4rem;font-size:.74rem;color:#5f6f82;">
             Proibido estacionar: parado após (s):
             <input id="zn-dwell" type="number" min="5" step="5" value="60" onchange="saveZones()" style="width:4.5rem;padding:.2rem .3rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;">
@@ -988,7 +989,7 @@
             Ponto de ônibus: parado após (s):
             <input id="zn-busstop" type="number" min="5" step="5" value="20" onchange="saveZones()" style="width:4.5rem;padding:.2rem .3rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;">
           </label>
-          <div id="zn-hint" style="margin-top:.25rem;font-size:.72rem;color:#66788c;">Clique em "Desenhar" e marque os vértices no vídeo; termine com duplo clique. Linha de regra: 2 cliques, e escolha na lista o sentido em que ela vale (PARE: o sentido de quem chega à placa). Linha contínua: deixe "qualquer sentido". Semáforo: a linha na faixa de retenção e uma caixa justa só nas luzes do semáforo daquela aproximação; amarelo não gera suspeita. Ônibus é isento nas zonas de faixa e ponto de ônibus. Essas linhas são independentes da linha de contagem. Tudo fica salvo por câmera e só vale com câmera fixa. A moto com 3 ou mais ocupantes é avaliada sempre.</div>
+          <div id="zn-hint" style="margin-top:.25rem;font-size:.72rem;color:#66788c;">Clique em "Desenhar" e marque os vértices no vídeo; termine com duplo clique. Linha de regra: 2 cliques, e escolha na lista o sentido em que ela vale (PARE: o sentido de quem chega à placa). Linha contínua: deixe "qualquer sentido". Semáforo: a linha logo após a faixa de pedestres (conta quem a ultrapassou) e uma caixa justa só nas luzes do semáforo daquela aproximação; o sentido é o de quem chega; amarelo não gera suspeita. Ônibus é isento nas zonas de faixa e ponto de ônibus. Essas linhas são independentes da linha de contagem. Tudo fica salvo por câmera e só vale com câmera fixa. A moto com 3 ou mais ocupantes é avaliada sempre.</div>
         </div>
         <div class="feed-title">Eventos recentes</div>
         <div class="feed-list" id="live-feed">
@@ -2725,7 +2726,7 @@
     intersection_block_violation: 'parado no cruzamento',
     solid_line_violation: 'cruzou linha contínua', red_light_violation: 'avançou o sinal vermelho' };
   const LINE_KIND_NAMES = { forbidden: 'conversão proibida', stop: 'PARE', solid: 'linha contínua', red_light: 'semáforo' };
-  let zones = [], ruleLines = [], zoneParams = {}, zoneDrawing = null;
+  let zones = [], ruleLines = [], zoneParams = {}, zoneDrawing = null, zonesSaved = null;
   // Mesmo critério do servidor (image_direction_labels) para nomear os sentidos de uma linha
   function lineLabels(p) {
     const [[x1, y1], [x2, y2]] = p; const nx = -(y2 - y1), ny = (x2 - x1);
@@ -2739,14 +2740,14 @@
     const el = document.getElementById('lv-zone-list'); if (!el) return;
     el.innerHTML = zones.length ? zones.map((z, i) =>
       `<div style="display:flex;justify-content:space-between;align-items:center;font-size:.74rem;padding:.1rem 0;">
-         <span>${escHtml(z.name)} <span style="color:#66788c;">(${ZONE_KIND_NAMES[z.kind] || z.kind}, ${z.points.length} pts)</span></span>
+         <span>${escHtml(z.name)} <span style="color:#66788c;">(${escHtml(ZONE_KIND_NAMES[z.kind] || z.kind)}, ${z.points.length} pts)</span></span>
          <a href="#" onclick="removeZone(${i});return false;" style="color:var(--danger, #c0392b);">remover</a></div>`).join('')
       : '<span style="font-size:.74rem;color:#66788c;">Nenhuma zona definida.</span>';
     el.innerHTML += ruleLines.map((l, i) =>
       `<div style="display:flex;justify-content:space-between;align-items:center;gap:.3rem;font-size:.74rem;padding:.1rem 0;">
-         <span>${escHtml(l.name)} <span style="color:#66788c;">(${LINE_KIND_NAMES[l.kind] || l.kind})</span></span>
-         <select onchange="setLineDirection(${i}, this.value)" style="font-size:.7rem;padding:.1rem;border:1px solid #cfd8e3;border-radius:4px;">
-           <option value="">qualquer sentido</option>
+         <span>${escHtml(l.name)} <span style="color:#66788c;">(${escHtml(l.kind === 'red_light' ? 'avanço do vermelho' : (LINE_KIND_NAMES[l.kind] || l.kind))})</span></span>
+         <select onchange="setLineDirection(${i}, this.value)" aria-label="Sentido em que a linha ${escHtml(l.name)} vale" style="font-size:.7rem;padding:.1rem;border:1px solid #cfd8e3;border-radius:4px;">
+           ${l.kind === 'red_light' ? '' : '<option value="">qualquer sentido</option>'}
            ${lineLabels(l.points).map(d => `<option value="${d}" ${l.direction === d ? 'selected' : ''}>${d}</option>`).join('')}
          </select>
          <a href="#" onclick="removeRuleLine(${i});return false;" style="color:var(--danger, #c0392b);">remover</a></div>`).join('');
@@ -2758,6 +2759,7 @@
     try {
       const d = await fetch('/api/live/zones').then(r => r.json());
       zones = d.zones || []; ruleLines = d.lines || []; zoneParams = d.custom_params || {};
+      zonesSaved = JSON.stringify([zones, ruleLines]);
       const all = d.params || {};
       if (all.parking_dwell_s) document.getElementById('zn-dwell').value = all.parking_dwell_s;
       if (all.bus_stop_dwell_s) document.getElementById('zn-busstop').value = all.bus_stop_dwell_s;
@@ -2772,10 +2774,15 @@
       const r = await fetch('/api/live/zones', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ zones, lines: ruleLines, params: { ...zoneParams, parking_dwell_s: dwell, bus_stop_dwell_s: busStop } }) });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.detail);
+      if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : (d.detail?.[0]?.msg || 'dados inválidos'));
       zones = d.zones; ruleLines = d.lines || []; zoneParams = d.params || zoneParams;
+      zonesSaved = JSON.stringify([zones, ruleLines]);
       if (!d.saved) toast('Zonas aplicadas, mas não salvas: inicie uma câmera para salvá-las nela.', 'warn');
-    } catch(e) { toast('Erro ao salvar zonas: ' + e.message, 'err'); }
+    } catch(e) {
+      // volta ao último estado aceito pelo servidor: o item inválido não fica preso na lista
+      if (zonesSaved) [zones, ruleLines] = JSON.parse(zonesSaved);
+      toast('Erro ao salvar zonas: ' + e.message, 'err');
+    }
     renderZoneList();
   }
 
@@ -2810,14 +2817,37 @@
     zoneDrawing.points.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(ox + x * rr.width, oy + y * rr.height, 4, 0, 6.3); ctx.fillStyle = '#ffd400'; ctx.fill(); });
   }
 
+  // Passo atual do desenho, sempre visível (o toast some em 3,5 s)
+  function drawStep() {
+    const el = document.getElementById('zn-step'); if (!el) return;
+    const zd = zoneDrawing;
+    if (!zd) { el.textContent = ''; return; }
+    const n = zd.points.length;
+    el.textContent = zd.kind === 'line:red_light'
+      ? (n < 2 ? `Passo 1 de 2: pontas da linha logo após a faixa (${n}/2)` : `Passo 2 de 2: cantos opostos do semáforo (${n - 2}/2)`)
+      : zd.kind.startsWith('line:') ? `Pontas da linha (${n}/2)` : `Vértices da zona: ${n} (duplo clique fecha)`;
+    el.textContent += ' · Esc cancela';
+  }
+  function cancelZoneDraw() {
+    const btn = document.getElementById('zn-draw-btn'), ov = document.getElementById('zone-draw');
+    zoneDrawing = null; ov.style.pointerEvents = 'none'; ov.style.cursor = ''; btn.textContent = 'Desenhar';
+    drawZonePreview(); drawStep();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && zoneDrawing) cancelZoneDraw(); });
+
   function toggleZoneDraw() {
     const btn = document.getElementById('zn-draw-btn'), ov = document.getElementById('zone-draw');
-    if (zoneDrawing) { finishZone(); return; }
+    if (zoneDrawing) {
+      // linha incompleta: o botão é "Cancelar" (não há o que concluir)
+      if (zoneDrawing.kind.startsWith('line:')) cancelZoneDraw(); else finishZone();
+      return;
+    }
     const kind = document.getElementById('zn-kind').value;
     zoneDrawing = { kind, points: [] };
     ov.style.pointerEvents = 'auto'; ov.style.cursor = 'crosshair';
-    btn.textContent = 'Concluir';
-    toast(kind === 'line:red_light' ? 'Clique nas duas pontas da faixa de retenção; depois, em dois cantos opostos do semáforo.'
+    btn.textContent = kind.startsWith('line:') ? 'Cancelar' : 'Concluir';
+    drawStep();
+    toast(kind === 'line:red_light' ? 'Clique nas duas pontas da linha logo após a faixa de pedestres; depois, em dois cantos opostos do semáforo.'
           : kind.startsWith('line:') ? 'Clique nas duas pontas da linha sobre o vídeo.'
           : 'Clique nos vértices da zona sobre o vídeo; duplo clique ou "Concluir" para fechar.', 'ok');
     drawZonePreview();
@@ -2827,7 +2857,7 @@
     const btn = document.getElementById('zn-draw-btn'), ov = document.getElementById('zone-draw');
     const zd = zoneDrawing; zoneDrawing = null;
     ov.style.pointerEvents = 'none'; ov.style.cursor = ''; btn.textContent = 'Desenhar';
-    drawZonePreview();
+    drawZonePreview(); drawStep();
     if (zd && zd.kind.startsWith('line:')) {
       const kind = zd.kind.slice(5), need = kind === 'red_light' ? 4 : 2;
       if (zd.points.length !== need) {
@@ -2859,8 +2889,18 @@
       const rr = liveContentRect();
       const x = (e.clientX - rr.left) / rr.width, y = (e.clientY - rr.top) / rr.height;
       if (x < 0 || x > 1 || y < 0 || y > 1) return;
-      zoneDrawing.points.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
-      drawZonePreview();
+      const pts = zoneDrawing.points, last = pts[pts.length - 1];
+      if (last && Math.hypot(x - last[0], y - last[1]) < 0.005) return;   // duplo clique / clique repetido
+      if (zoneDrawing.kind === 'line:red_light' && pts.length === 3) {
+        const [ax, ay] = pts[2], bw = Math.abs(x - ax), bh = Math.abs(y - ay);
+        const [[l1x, l1y], [l2x, l2y]] = pts, lineLen = Math.hypot(l2x - l1x, l2y - l1y);
+        if (bw < 0.004 || bh < 0.004) { toast('Caixa fina demais: clique no canto oposto do semáforo.', 'warn'); return; }
+        if (bw * bh > 0.05 || Math.hypot(bw, bh) > lineLen) {
+          toast('A caixa ficou maior que a linha: a ordem é linha primeiro (2 cliques) e depois o semáforo. Marque só as luzes.', 'warn'); return;
+        }
+      }
+      pts.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+      drawZonePreview(); drawStep();
       const need = zoneDrawing.kind === 'line:red_light' ? 4 : 2;
       if (zoneDrawing.kind === 'line:red_light' && zoneDrawing.points.length === 2)
         toast('Agora clique em dois cantos opostos do semáforo (caixa justa, só as luzes).', 'ok');
@@ -3627,7 +3667,7 @@
   }
 
   function getCategoryColor(cat) {
-    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', illegal_parking_violation:'#d97706', sidewalk_violation:'#9333ea', pedestrian_priority_violation:'#e11d48', crosswalk_stop_violation:'#a16207', moto_overload_violation:'#db2777', forbidden_crossing_violation:'#ea580c', stop_sign_violation:'#b91c1c', bike_lane_violation:'#0891b2', bus_lane_violation:'#2563eb', bus_stop_violation:'#475569', intersection_block_violation:'#6d28d9', solid_line_violation:'#65a30d', red_light_violation:'#dc2626', other:'#4b5563', phone_violation:'#9f1239' };
+    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', illegal_parking_violation:'#d97706', sidewalk_violation:'#9333ea', pedestrian_priority_violation:'#e11d48', crosswalk_stop_violation:'#a16207', moto_overload_violation:'#db2777', forbidden_crossing_violation:'#ea580c', stop_sign_violation:'#b91c1c', bike_lane_violation:'#0891b2', bus_lane_violation:'#2563eb', bus_stop_violation:'#475569', intersection_block_violation:'#6d28d9', solid_line_violation:'#65a30d', red_light_violation:'#ff1744', other:'#4b5563', phone_violation:'#9f1239' };
     return colors[cat] || '#4b5563';
   }
   function getCategoryTagClass(cat) {

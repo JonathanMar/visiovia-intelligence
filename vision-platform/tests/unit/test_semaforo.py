@@ -87,13 +87,17 @@ def test_sentido_contrario_nao_dispara():
 
 def test_linha_de_semaforo_exige_caixa():
     with pytest.raises(ValueError):
-        RuleLine("s", "red_light", ((0.2, 0.5), (0.8, 0.5)))
+        RuleLine("s", "red_light", ((0.2, 0.5), (0.8, 0.5)), "descendo")       # sem caixa
     with pytest.raises(ValueError):
-        RuleLine("s", "red_light", ((0.2, 0.5), (0.8, 0.5)), light=(0.0, 0.0, 0.5, 0.5))   # grande demais
+        RuleLine("s", "red_light", ((0.2, 0.5), (0.8, 0.5)), light=(0.1, 0.1, 0.12, 0.15))   # sem sentido
+    with pytest.raises(ValueError):
+        RuleLine("s", "red_light", ((0.2, 0.5), (0.8, 0.5)), "descendo", light=(0.1, 0.1, 0.101, 0.15))  # fina
+    with pytest.raises(ValueError):
+        RuleLine("s", "red_light", ((0.2, 0.5), (0.8, 0.5)), "descendo", light=(0.0, 0.0, 0.5, 0.5))   # grande
     with pytest.raises(ValueError):
         RuleLine("s", "stop", ((0.2, 0.5), (0.8, 0.5)), light=(0.1, 0.1, 0.12, 0.15))
     ln = RuleLine.from_dict({"name": "s", "kind": "red_light", "points": [[0.2, 0.5], [0.8, 0.5]],
-                             "light": [0.1, 0.1, 0.12, 0.15]})
+                             "direction": "descendo", "light": [0.1, 0.1, 0.12, 0.15]})
     assert RuleLine.from_dict(ln.as_dict()) == ln
 
 
@@ -114,3 +118,25 @@ def test_tom_do_amarelo_nao_vira_vermelho(hue, esperado):
     hsv[5:15, 5:15] = (hue, 220, 230)                  # lâmpada acesa (tom do OpenCV, 0-179)
     img = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
     assert light_color(img, (0.0, 0.0, 1.0, 1.0)) == esperado
+
+
+def test_cruzar_no_primeiro_quadro_do_verde_nao_dispara():
+    # vermelho por 5 s; abre o verde e o carro cruza logo no 2º quadro (estado suavizado ainda "red")
+    eng = _engine()
+    evs = []
+    for i in range(60):
+        cor = RED if i < 50 else GREEN
+        y = 0.40 if i < 50 else 0.40 + 0.1 * (i - 50)
+        evs += eng.update([veh(1, 0.5, y)], i, i * 0.1, light_colors={"semáforo 1": cor})
+    assert evs == []
+
+
+def test_transmissao_travada_zera_leitura_do_semaforo():
+    eng = _engine()
+    for i in range(50):
+        eng.update([veh(1, 0.5, 0.40)], i, i * 0.1, light_colors={"semáforo 1": RED})
+    # 60 s sem quadros; volta com vermelho e o carro já cruzando: o vermelho ainda não tem 1 s de leitura
+    evs = []
+    for k, y in enumerate((0.45, 0.50, 0.55, 0.60)):
+        evs += eng.update([veh(1, 0.5, y)], 50 + k, 65.0 + k * 0.1, light_colors={"semáforo 1": RED})
+    assert evs == []
