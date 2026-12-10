@@ -270,7 +270,92 @@ _live_state: dict = {
     "frames_skipped": 0,           # quadros pulados para acompanhar o tempo real (VIDEO_DROP_FRAMES)
     "zone_counts": {},             # {categoria: n}
     "zone_events": [],             # eventos {categoria, track_id, classe, zona, frame, tempo_s, ...}
+    # Painel de infrações ao lado da câmera: últimas ocorrências (com recorte) e contagem por tipo
+    "infractions": [],             # [{id, categoria, rotulo, veiculo, detalhe, hora, foto}]
+    "infraction_counts": {},       # {categoria: n}
+    "infractions_seq": 0,
+    "monitored": [],               # categorias que esta câmera consegue detectar agora
 }
+INFRACTIONS_MAX = 30
+
+# Nomes das infrações e dos veículos para o painel (mesmos termos do painel da equipe)
+INFRACTION_LABELS = {
+    "speed_violation": "Excesso de velocidade",
+    "helmet_violation": "Sem capacete",
+    "seatbelt_violation": "Sem cinto",
+    "phone_violation": "Celular ao volante",
+    "wrong_way_violation": "Contramão",
+    "forbidden_crossing_violation": "Conversão proibida",
+    "stop_sign_violation": "Não parou no PARE",
+    "illegal_parking_violation": "Estacionamento proibido",
+    "sidewalk_violation": "Na calçada",
+    "pedestrian_priority_violation": "Não deu preferência ao pedestre",
+    "crosswalk_stop_violation": "Parado na faixa",
+    "moto_overload_violation": "Moto com 3 ou mais pessoas",
+    "animal_abandoned_violation": "Abandono de animal",
+    "animal_transport_violation": "Animal solto no veículo",
+}
+VEHICLE_LABELS = {"car": "carro", "motorcycle": "moto", "bus": "ônibus", "truck": "caminhão",
+                  "bicycle": "bicicleta", "person": "pessoa"}
+_ZONE_KIND_CATEGORIES = {"no_parking": ["illegal_parking_violation"], "sidewalk": ["sidewalk_violation"],
+                         "crosswalk": ["pedestrian_priority_violation", "crosswalk_stop_violation"]}
+_LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"]}
+
+
+def _monitored(speed: bool, helmet: bool, seatbelt: bool, phone: bool, allowed_dir: Optional[str],
+               zones: list, lines: list) -> list[str]:
+    """Infrações que a câmera consegue apontar com a configuração atual (ordem do painel)."""
+    cats = []
+    if speed:
+        cats.append("speed_violation")
+    if helmet:
+        cats.append("helmet_violation")
+    cats.append("moto_overload_violation")       # regra de zona: vale sempre
+    if seatbelt:
+        cats.append("seatbelt_violation")
+    if phone:
+        cats.append("phone_violation")
+    if allowed_dir:
+        cats.append("wrong_way_violation")
+    for ln in lines:
+        cats += _LINE_KIND_CATEGORIES.get(ln.get("kind"), [])
+    for z in zones:
+        cats += _ZONE_KIND_CATEGORIES.get(z.get("kind"), [])
+    return list(dict.fromkeys(cats))
+
+
+def _thumb(img: np.ndarray, bbox) -> Optional[str]:
+    """Recorte do veículo (com margem) em JPEG base64 pequeno, para o painel de infrações."""
+    try:
+        h, w = img.shape[:2]
+        x1, y1, x2, y2 = (float(v) for v in bbox)
+        if max(x1, y1, x2, y2) <= 1.0:            # caixas do laço são normalizadas (0–1)
+            x1, x2, y1, y2 = x1 * w, x2 * w, y1 * h, y2 * h
+        mx, my = (x2 - x1) * 0.25, (y2 - y1) * 0.25
+        x1, y1 = max(0, int(x1 - mx)), max(0, int(y1 - my))
+        x2, y2 = min(w, int(x2 + mx)), min(h, int(y2 + my))
+        if x2 - x1 < 8 or y2 - y1 < 8:
+            return None
+        crop = img[y1:y2, x1:x2]
+        k = 160 / max(crop.shape[:2])
+        if k < 1:
+            crop = cv2.resize(crop, (max(1, int(crop.shape[1] * k)), max(1, int(crop.shape[0] * k))),
+                              interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+        return base64.b64encode(buf).decode("ascii") if ok else None
+    except Exception:
+        return None
+
+
+def _infraction_item(d: dict, img: np.ndarray, seq: int) -> dict:
+    cat = d.get("category", "")
+    veh = d.get("vehicle_class") or d.get("classe") or d.get("label") or ""
+    detalhe = ""
+    if cat == "speed_violation" and d.get("speed_kmh"):
+        detalhe = f"{round(float(d['speed_kmh']))} km/h"
+    return {"id": seq, "categoria": cat, "rotulo": INFRACTION_LABELS.get(cat, cat),
+            "veiculo": VEHICLE_LABELS.get(str(veh).lower(), ""), "detalhe": detalhe,
+            "ts": time.time(), "foto": _thumb(img, d["bbox"]) if d.get("bbox") else None}
 ZONE_EVENTS_MAX = 500
 
 # Classes que geram eventos de circulação na linha
@@ -1083,6 +1168,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
     dup_streak = 0
     MAX_DUP_SKIP = 10
     frames_skipped = 0
+    speed_ids: set = set()        # veículos já listados no painel por excesso de velocidade
     with _state_lock:
         drop_frames = bool(st.get("drop_frames", settings.VIDEO_DROP_FRAMES))
         persist = bool(st.get("persist", True))   # sessão aberta por visitante não grava
@@ -1296,6 +1382,39 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     phone.draw(annotated, detections)
                 _draw_zones(annotated, zone_engine, detections, cam_stable)
 
+                # ── Painel de infrações (ao lado da câmera) ─────────────────────
+                new_infr = list(wrong_way_dets) + list(helmet_dets) + list(zone_dets)
+                for d in detections:
+                    tid = d.get("track_id")
+                    if d.get("is_speed_violation") and tid is not None and tid not in speed_ids:
+                        speed_ids.add(tid)
+                        new_infr.append({**d, "category": "speed_violation"})
+                if len(speed_ids) > 5000:
+                    speed_ids.clear()
+                if new_infr:
+                    items = []
+                    with _state_lock:
+                        seq = st.get("infractions_seq", 0)
+                    for d in new_infr:
+                        if d.get("category") not in INFRACTION_LABELS:
+                            continue
+                        seq += 1
+                        items.append(_infraction_item(d, frame, seq))   # recorte sem caixas/rótulos
+                    if items:
+                        with _state_lock:
+                            if mine():
+                                st["infractions_seq"] = seq
+                                st["infractions"] = (st.get("infractions", []) + items)[-INFRACTIONS_MAX:]
+                                counts = dict(st.get("infraction_counts", {}))
+                                for it in items:
+                                    counts[it["categoria"]] = counts.get(it["categoria"], 0) + 1
+                                st["infraction_counts"] = counts
+                mon = _monitored(not (is_file or no_speed), helmet is not None, seatbelt is not None,
+                                 phone is not None, allowed_dir, zones_cfg, lines_cfg)
+                with _state_lock:
+                    if mine():
+                        st["monitored"] = mon
+
                 # ── Salva no banco de dados ──────────────────────────────────────
                 SAVE_COOLDOWN_S = 3.0
                 SAVE_CATEGORIES = {"vehicle", "car", "bus", "truck", "motorcycle",
@@ -1507,6 +1626,10 @@ def start_live(request: Request, camera_id: str = "demo_synthetic", realtime: Op
             "phone_counts": {},
             "zone_counts": {},
             "zone_events": [],
+            "infractions": [],
+            "infraction_counts": {},
+            "infractions_seq": 0,
+            "monitored": [],
             "frames_skipped": 0,
             # Vídeo gravado: pular quadros para tocar em tempo real (painel: "Tempo real").
             # Sem o parâmetro, vale VIDEO_DROP_FRAMES (padrão: processa todos os quadros).
@@ -1713,6 +1836,11 @@ def live_status(request: Request = None):   # None: chamada direta (testes)
             "frames_skipped": s.get("frames_skipped", 0),
             "drop_frames": s.get("drop_frames", False),
             "opened_by_me": opened_by_me,
+            "infractions": list(s.get("infractions", [])),
+            "infr_session": f'{s.get("session")}:{s.get("started_at")}',
+            "infraction_counts": dict(s.get("infraction_counts", {})),
+            "monitored": list(s.get("monitored", [])),
+            "infraction_labels": INFRACTION_LABELS,
         }
 
 
@@ -1851,6 +1979,8 @@ async def live_stream(request: Request):
 
     async def event_generator() -> AsyncGenerator[str, None]:
         last_frame_sent = None
+        last_infr = 0                  # última infração já enviada a este navegador
+        infr_session = None            # sessão (início) a que last_infr se refere
         next_session_check = time.monotonic() + 30
         while True:
             await asyncio.sleep(0.03)  # ~33 Hz: antes era 10 Hz, o que limitava a exibição a 10 fps
@@ -1887,6 +2017,13 @@ async def live_stream(request: Request):
                 zones_now = list(st.get("zones", []))
                 lines_now = list(st.get("rule_lines", []))
                 skipped = st.get("frames_skipped", 0)
+                infr_seq = st.get("infractions_seq", 0)
+                sess_mark = f'{st.get("session")}:{st.get("started_at")}'
+                if sess_mark != infr_session:   # sessão nova (a contagem recomeçou)
+                    infr_session, last_infr = sess_mark, 0
+                infr_new = [i for i in st.get("infractions", []) if i["id"] > last_infr] if infr_seq != last_infr else []
+                infr_counts = dict(st.get("infraction_counts", {}))
+                monitored = list(st.get("monitored", []))
 
             if left:     # o visitante saiu desta câmera (ou trocou de câmera)
                 yield "event: stopped\ndata: {}\n\n"
@@ -1914,6 +2051,7 @@ async def live_stream(request: Request):
                         "seatbelt_counts": dict(st.get("seatbelt_counts", {})),
                         "zone_counts": dict(st.get("zone_counts", {})),
                         "frames_skipped": st.get("frames_skipped", 0),
+                        "infraction_counts": dict(st.get("infraction_counts", {})),
                     }
                 yield f"event: stopped\ndata: {json.dumps(payload)}\n\n"
                 break
@@ -1922,6 +2060,7 @@ async def live_stream(request: Request):
                 continue  # sem frame novo
 
             last_frame_sent = b64
+            last_infr = max(last_infr, infr_seq)
 
             import json
             payload = json.dumps({
@@ -1946,6 +2085,10 @@ async def live_stream(request: Request):
                 "zones": zones_now,
                 "rule_lines": lines_now,
                 "frames_skipped": skipped,
+                "infractions_new": infr_new,
+                "infr_session": infr_session,
+                "infraction_counts": infr_counts,
+                "monitored": monitored,
             })
             yield f"data: {payload}\n\n"
 

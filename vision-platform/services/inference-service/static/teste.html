@@ -83,6 +83,33 @@
     .screen { max-width: 860px; max-height: 70vh; margin-top: 12px; background: #0f1720; border-radius: 8px; aspect-ratio: 16 / 9; display: flex;
               align-items: center; justify-content: center; overflow: hidden; color: #c8d3df; font-size: .9rem; text-align: center; padding: 0; }
     .screen img { width: 100%; height: 100%; object-fit: contain; }
+    .live-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; margin-top: 12px; }
+    .live-wrap .screen { margin-top: 0; max-width: none; }
+    .infr { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--surface2);
+            display: flex; flex-direction: column; gap: 10px; max-height: 70vh; min-height: 0; }
+    .infr h3 { font-size: .92rem; margin: 0; }
+    .infr-counts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .infr-count { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .76rem; padding: 5px 8px;
+                  border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+    .infr-count b { font-size: .95rem; color: var(--text); }
+    .infr-count.hit { background: #f8e9e9; border-color: #e5bcbc; color: var(--danger); font-weight: 600; }
+    .infr-count.hit b { color: var(--danger); }
+    .infr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; overflow-y: auto; min-height: 0; }
+    .infr-list li { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: center; background: var(--surface);
+                    border: 1px solid var(--border); border-left: 4px solid var(--danger); border-radius: 6px; padding: 5px; }
+    .infr-list img, .infr-list .nofoto { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: #0f1720; }
+    .infr-list strong { display: block; font-size: .84rem; color: var(--danger); }
+    .infr-list span { font-size: .76rem; color: var(--muted); }
+    .infr-list li.new { animation: flash 1.6s ease-out; }
+    @keyframes flash { from { background: #fbd5d5; } to { background: var(--surface); } }
+    @media (prefers-reduced-motion: reduce) { .infr-list li.new { animation: none; } }
+    .infr-empty { font-size: .8rem; color: var(--muted); }
+    .infr-note { font-size: .72rem; color: var(--muted); }
+    @media (max-width: 900px) {
+      .live-wrap { grid-template-columns: 1fr; }
+      .infr { max-height: none; }
+      .infr-list { max-height: 320px; }
+    }
     .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: .82rem; color: var(--muted); }
     .stats b { color: var(--text); }
     .msg { font-size: .84rem; min-height: 1.2em; margin-top: 8px; }
@@ -234,7 +261,17 @@
         <p class="muted cam-desc" id="cam-desc" style="flex:1;margin:0"></p>
         <button class="btn ghost" id="live-stop" type="button" hidden>Sair da câmera</button>
       </div>
-      <div class="screen" id="screen" aria-live="polite"><span>Toque numa câmera acima para abrir.</span></div>
+      <div class="live-wrap">
+        <div class="screen" id="screen" aria-live="polite"><span>Toque numa câmera acima para abrir.</span></div>
+        <aside class="infr" id="infr" aria-labelledby="t-infr" hidden>
+          <h3 id="t-infr">Infrações nesta câmera</h3>
+          <div class="infr-counts" id="infr-counts"></div>
+          <p class="infr-empty" id="infr-empty">Nenhuma infração até agora. Elas aparecem aqui assim que acontecem.</p>
+          <ol class="infr-list" id="infr-list" aria-label="Últimas infrações, da mais recente para a mais antiga"></ol>
+          <p class="infr-note">Detecção automática, pode errar. No uso real, cada alerta é conferido por uma pessoa antes de virar registro.</p>
+          <p class="sr" id="infr-live" role="status" aria-live="polite"></p>
+        </aside>
+      </div>
       <div class="stats" id="stats" hidden>
         <span>Veículos que cruzaram a linha: <b id="s-veh">0</b></span>
         <span>Quadros: <b id="s-frames">0</b></span>
@@ -545,9 +582,68 @@
 
   // ── Câmeras ao vivo ───────────────────────────────────────────────────────
   let es = null, current = null, switching = false;
+  // ── Painel de infrações ao lado da câmera ──
+  const INFR = {
+    speed_violation: 'Excesso de velocidade', helmet_violation: 'Sem capacete', seatbelt_violation: 'Sem cinto',
+    phone_violation: 'Celular ao volante', wrong_way_violation: 'Contramão', forbidden_crossing_violation: 'Conversão proibida',
+    stop_sign_violation: 'Não parou no PARE', illegal_parking_violation: 'Estacionamento proibido',
+    sidewalk_violation: 'Na calçada', pedestrian_priority_violation: 'Não deu preferência ao pedestre',
+    crosswalk_stop_violation: 'Parado na faixa', moto_overload_violation: 'Moto com 3 ou mais pessoas',
+    animal_abandoned_violation: 'Abandono de animal', animal_transport_violation: 'Animal solto no veículo',
+  };
+  let infrMon = [], infrCounts = {}, infrMax = 0, infrSession = null, infrAnnounced = 0, infrPending = 0, infrQuiet = true;   // infrMax: o navegador reconecta sozinho e recebe tudo de novo
+  function infrReset() {
+    infrMon = []; infrCounts = {}; infrMax = 0; infrSession = null; infrPending = 0; infrQuiet = true; $('infr-list').innerHTML = ''; $('infr-live').textContent = ''; renderInfrCounts();
+  }
+  function renderInfrCounts() {
+    const cats = [...new Set([...infrMon, ...Object.keys(infrCounts)])].filter(c => INFR[c])
+;   // ordem fixa (não pula enquanto se lê); as que aconteceram ficam em vermelho
+    $('infr-counts').innerHTML = cats.map(c => {
+      const n = infrCounts[c] || 0;
+      return `<div class="infr-count${n ? ' hit' : ''}"><span>${esc(INFR[c])}</span><b>${n}</b></div>`;
+    }).join('');
+    $('infr-empty').hidden = !!$('infr-list').children.length;
+  }
+  function addInfractions(items) {
+    items = (items || []).filter(it => it.id > infrMax);
+    if (!items.length) { renderInfrCounts(); return; }
+    infrMax = Math.max(infrMax, ...items.map(it => it.id));
+    const list = $('infr-list');
+    for (const it of items) {
+      const li = document.createElement('li'); li.className = 'new';
+      const foto = it.foto ? `<img src="data:image/jpeg;base64,${esc(it.foto)}" alt="">` : '<div class="nofoto"></div>';
+      const extra = [it.veiculo, it.detalhe].filter(Boolean).join(' · ');
+      const hora = it.ts ? new Date(it.ts * 1000).toLocaleTimeString('pt-BR') : '';   // fuso do visitante
+      li.innerHTML = `${foto}<div><strong>${esc(it.rotulo || INFR[it.categoria] || '')}</strong>` +
+                     `<span>${esc(extra ? extra + ' · ' : '')}${esc(hora)}</span></div>`;
+      list.prepend(li);
+    }
+    while (list.children.length > 30) list.lastElementChild.remove();
+    // Leitor de tela: não lê o histórico ao entrar e avisa no máximo a cada 10 s
+    if (infrQuiet) { infrQuiet = false; renderInfrCounts(); return; }
+    infrPending += items.length;
+    const last = items[items.length - 1];
+    if (Date.now() - infrAnnounced > 10000) {
+      infrAnnounced = Date.now();
+      $('infr-live').textContent = (infrPending > 1 ? `${infrPending} novas infrações; última: ` : 'Infração: ') +
+        `${last.rotulo || ''}${last.veiculo ? ', ' + last.veiculo : ''}.`;
+      infrPending = 0;
+    }
+    renderInfrCounts();
+  }
+  function updateInfr(d) {
+    if (d.infr_session && d.infr_session !== infrSession) {   // sessão nova (ex.: a equipe reabriu a câmera)
+      const first = infrSession === null;
+      infrSession = d.infr_session; infrMax = 0; $('infr-list').innerHTML = ''; infrQuiet = first || infrQuiet;
+    }
+    if (d.monitored) infrMon = d.monitored;
+    if (d.infraction_counts) infrCounts = d.infraction_counts;
+    if (d.infractions_new && d.infractions_new.length) addInfractions(d.infractions_new); else renderInfrCounts();
+  }
+
   function setLive(on) {
     if (!on) current = null;
-    $('live-stop').hidden = !on; $('stats').hidden = !on;
+    $('live-stop').hidden = !on; $('stats').hidden = !on; $('infr').hidden = !on;
     renderCams();
   }
   // Mensagens do servidor (yt-dlp, URL da câmera) não são para o visitante
@@ -593,6 +689,7 @@
         img.src = 'data:image/jpeg;base64,' + d.frame;
       }
       $('s-veh').textContent = (d.vehicle_count_live || 0).toLocaleString('pt-BR');
+      updateInfr(d);
       $('s-frames').textContent = (d.frames_processed || 0).toLocaleString('pt-BR');
       $('s-fps').textContent = Number(d.fps || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
     };
@@ -618,6 +715,7 @@
     const from = current;
     switching = true; pending = cam; renderCams(); liveMsg('');
     if (es) { es.close(); es = null; }
+    infrReset();
     screenText(from ? 'Trocando de câmera… (pode levar alguns segundos)' : 'Conectando à câmera… (pode levar alguns segundos)');
     try {
       const r = await api(`/api/live/start?camera_id=${encodeURIComponent(cam)}`, { method: 'POST' });
