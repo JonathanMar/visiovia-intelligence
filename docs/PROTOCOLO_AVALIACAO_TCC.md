@@ -35,16 +35,17 @@ foram ampliadas (eventos 6 a 12) apenas com regras sem modelo novo, e cada uma e
 | 15 | **Parado no ponto de ônibus** (`bus_stop_violation`), art. 181, XIII | Veículo que não é ônibus parado numa zona `bus_stop` por ≥ 20 s (configurável no painel). | `domain/zone_rules.py` |
 | 16 | **Parado no cruzamento** (`intersection_block_violation`), art. 182, VII | Veículo parado na zona `intersection` por ≥ 5 s; sumiço maior que 1 s (oclusão) recomeça o tempo observado. Parada por semáforo dentro da área também dispara: validar. | `domain/zone_rules.py` |
 | 17 | **Cruzou linha contínua** (`solid_line_violation`), art. 203, V se amarela de fluxos opostos | Linha de regra `solid` sobre a faixa contínua; cruzá-la (no sentido configurado, ou em qualquer sentido) gera um evento por objeto. Linha branca entre faixas do mesmo sentido: conferir o enquadramento no MBFT. | `domain/zone_rules.py` (`RuleLine`) |
+| 18 | **Avançou o sinal vermelho** (`red_light_violation`), art. 208 | Linha de regra `red_light` na saída da faixa de pedestres, com a caixa do semáforo daquela aproximação. A cor acesa é lida da imagem (pixels brilhantes e saturados; vermelho = tom 0-6/165-179, verde/ciano = 45-100) e só troca de estado após 3 leituras iguais. Cruzar no sentido controlado com o vermelho confirmado há ≥ 1 s gera a suspeita; amarelo e estado desconhecido nunca geram. Tubarão, 4 min (3 ciclos): 61 cruzamentos, todos no verde, 0 suspeitas. | `domain/traffic_light.py`, `domain/zone_rules.py` |
 
-As linhas de regra (11, 12 e 17) são **independentes** da linha de contagem (evento 5) e da contramão (3), que não
-mudam. As regras 6 a 9 e 11 a 17 usam **zonas e linhas desenhadas pelo operador** no painel Live (salvas por câmera em
+As linhas de regra (11, 12, 17 e 18) são **independentes** da linha de contagem (evento 5) e da contramão (3), que não
+mudam. As regras 6 a 9 e 11 a 18 usam **zonas e linhas desenhadas pelo operador** no painel Live (salvas por câmera em
 `validacao/zonas.json`) e só valem com **câmera fixa**: enquanto o `CameraMotionGuard` acusa movimento, os
 cronômetros zeram e nenhum evento é gerado. Nenhuma delas usa modelo novo: são regras geométricas sobre as
 detecções COCO já rastreadas. Todas geram **suspeitas** para a fila de validação, não autuações. A gravidade do
 art. 231, VII deve ser conferida no MBFT antes de citada.
 
 Fora do escopo, como trabalho futuro (justificativa em `docs/NOVAS_INFRACOES_TCC.md`): uso de celular (sem modelo
-pronto com licença permissiva para câmera de via), avanço de sinal vermelho (não há semáforo no campus) e leitura de placas (ANPR), que exigiria outro tratamento de dados pessoais.
+pronto com licença permissiva para câmera de via) e leitura de placas (ANPR), que exigiria outro tratamento de dados pessoais.
 
 ## 3. Unidade de análise
 

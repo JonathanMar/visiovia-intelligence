@@ -66,7 +66,7 @@ PUBLIC_CAMERAS = {
         "label": "Tubarão (SC) - cruzamento (Real)",
         "url": "youtube:aL0NXRp-dcY",
         "speed": False,                       # sem calibração: não estima km/h
-        "description": "Cruzamento das ruas Expedicionário e Padre Nóbrega: semáforo, duas faixas de pedestres, "
+        "description": "Cruzamento das ruas Expedicionário e Padre Nóbrega: dois semáforos, duas faixas de pedestres, "
                        "placa de proibido seguir em frente e muitas motos",
         "line": [0.5, 0.45, 0.5, 0.95],
         "rules": {
@@ -81,6 +81,15 @@ PUBLIC_CAMERAS = {
                 # direita a partir do cruzamento (subindo na imagem) é proibido
                 {"name": "proibido seguir em frente", "kind": "forbidden",
                  "points": [[0.71, 0.445], [0.92, 0.515]], "direction": "subindo"},
+                # semáforos (conferidos em 43 quadros de 2026-12-10, à noite): o de x≈0,54 controla a
+                # rua da esquerda e o de x≈0,38, a rua da direita (fases opostas).
+                # Linha na borda de saída de cada faixa de pedestres: só conta quem atravessou a faixa
+                {"name": "semáforo rua da esquerda", "kind": "red_light",
+                 "points": [[0.09, 0.61], [0.355, 0.50]], "direction": "descendo",
+                 "light": [0.536, 0.294, 0.55, 0.344]},
+                {"name": "semáforo rua da direita", "kind": "red_light",
+                 "points": [[0.585, 0.49], [0.82, 0.59]], "direction": "descendo",
+                 "light": [0.378, 0.292, 0.393, 0.347]},
             ],
             "params": {},
         },
@@ -191,7 +200,7 @@ def _available_cameras() -> dict[str, dict]:
     return {**PUBLIC_CAMERAS, **_video_cameras()}
 
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class LineConfigRequest(BaseModel):
     x1: float = 0.0
@@ -205,21 +214,23 @@ DIRECTION_CHOICES = ("descendo", "subindo", "para a direita", "para a esquerda")
 
 
 class ZoneIn(BaseModel):
-    name: str
+    name: str = Field(max_length=80)
     kind: str                       # no_parking | sidewalk | crosswalk
     points: list[list[float]]       # [[x, y], ...] normalizados [0-1]
 
 
 class RuleLineIn(BaseModel):
-    name: str
-    kind: str                       # forbidden | stop
+    name: str = Field(max_length=80)
+    kind: str                       # forbidden | stop | solid | red_light
     points: list[list[float]]       # [[x1, y1], [x2, y2]] normalizados
     direction: Optional[str] = None # sentido na imagem em que a regra vale; None = qualquer
+    light: Optional[list[float]] = None   # red_light: caixa do semáforo [x1, y1, x2, y2] normalizada
 
 
 class ZonesConfigRequest(BaseModel):
-    zones: list[ZoneIn] = []
-    lines: Optional[list[RuleLineIn]] = None   # None = mantém as linhas atuais
+    # limites: cada linha de semáforo recorta e converte a imagem em todo quadro
+    zones: list[ZoneIn] = Field(default_factory=list, max_length=50)
+    lines: Optional[list[RuleLineIn]] = Field(default=None, max_length=30)   # None = mantém as linhas atuais
     params: Optional[dict] = None   # campos de ZoneRuleParams (ex.: {"parking_dwell_s": 120})
     camera_id: Optional[str] = None # padrão: câmera da sessão atual
 
@@ -301,6 +312,7 @@ INFRACTION_LABELS = {
     "bus_stop_violation": "Parado no ponto de ônibus",
     "intersection_block_violation": "Parado no cruzamento",
     "solid_line_violation": "Cruzou linha contínua",
+    "red_light_violation": "Avançou o sinal vermelho",
 }
 VEHICLE_LABELS = {"car": "carro", "motorcycle": "moto", "bus": "ônibus", "truck": "caminhão",
                   "bicycle": "bicicleta", "person": "pessoa"}
@@ -309,7 +321,7 @@ _ZONE_KIND_CATEGORIES = {"no_parking": ["illegal_parking_violation"], "sidewalk"
                          "bike_lane": ["bike_lane_violation"], "bus_lane": ["bus_lane_violation"],
                          "bus_stop": ["bus_stop_violation"], "intersection": ["intersection_block_violation"]}
 _LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"],
-                         "solid": ["solid_line_violation"]}
+                         "solid": ["solid_line_violation"], "red_light": ["red_light_violation"]}
 
 
 def _monitored(speed: bool, helmet: bool, seatbelt: bool, phone: bool, allowed_dir: Optional[str],
@@ -861,8 +873,10 @@ def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDe
 ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255),
                "bike_lane": (200, 170, 0), "bus_lane": (220, 90, 30), "bus_stop": (60, 160, 230),
                "intersection": (180, 60, 220)}
-LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200), "solid": (255, 0, 255)}
-LINE_TAGS = {"forbidden": "PROIBIDO", "stop": "PARE", "solid": "CONTINUA"}
+LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200), "solid": (255, 0, 255), "red_light": (0, 0, 255)}
+LIGHT_STATE_COLORS = {"red": (0, 0, 255), "yellow": (0, 215, 255), "green": (0, 200, 0)}
+LIGHT_STATE_TEXT = {"red": "VERMELHO", "yellow": "AMARELO", "green": "VERDE"}
+LINE_TAGS = {"forbidden": "PROIBIDO", "stop": "PARE", "solid": "CONTINUA", "red_light": "SEMAFORO"}
 
 
 def _ascii(text: str) -> str:
@@ -876,7 +890,7 @@ ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_v
               "bus_lane_violation": "NA FAIXA DE ONIBUS",
               "bus_stop_violation": "PARADO NO PONTO",
               "intersection_block_violation": "PARADO NO CRUZAMENTO",
-              "solid_line_violation": "CRUZOU LINHA CONT."}
+              "solid_line_violation": "CRUZOU LINHA CONT.", "red_light_violation": "AVANCOU O VERMELHO"}
 
 
 def _load_zones_file() -> dict:
@@ -912,13 +926,18 @@ def _build_zone_engine(zones: list[dict], params: dict, previous: Optional[ZoneR
     for z in zones:
         try:
             valid.append(Zone.from_dict(z))
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, OverflowError) as e:
             logger.warning("[LIVE] zona ignorada: %s", e)
     for ln in lines or []:
         try:
-            valid_lines.append(RuleLine.from_dict(ln))
-        except (ValueError, TypeError) as e:
+            rl = RuleLine.from_dict(ln)
+        except (ValueError, TypeError, OverflowError) as e:
             logger.warning("[LIVE] linha de regra ignorada: %s", e)
+            continue
+        if any(o.name == rl.name for o in valid_lines):   # zonas.json à mão: o semáforo é indexado pelo nome
+            logger.warning("[LIVE] linha de regra com nome repetido ignorada: %s", rl.name)
+            continue
+        valid_lines.append(rl)
     known = ZoneRuleParams.__dataclass_fields__
     prm = ZoneRuleParams()
     for k, v in (params or {}).items():          # zonas.json editado à mão: ignora só o valor ruim
@@ -959,9 +978,13 @@ def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: l
         (x1, y1), (x2, y2) = ln.points
         p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
         color = LINE_COLORS.get(ln.kind, (0, 0, 255))
+        if ln.kind == "red_light":                 # a linha mostra a cor lida, não "vermelho" fixo
+            color = LIGHT_STATE_COLORS.get(engine.light_states().get(ln.name, "unknown"), (160, 160, 160))
         cv2.line(img, p1, p2, (0, 0, 0), 6, cv2.LINE_AA)        # contorno: a linha contínua fica sobre a pintura
         cv2.line(img, p1, p2, color, 3, cv2.LINE_AA)
         tag = LINE_TAGS.get(ln.kind, "PROIBIDO")
+        if ln.kind == "red_light":                 # estado em texto também (não só por cor)
+            tag = LIGHT_STATE_TEXT.get(engine.light_states().get(ln.name, "unknown"), "SEM LEITURA")
         name = _ascii(ln.name)
         text = tag if name.upper() == tag else f"{name}: {tag}"   # sem "PARE: PARE"
         (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
@@ -969,6 +992,18 @@ def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: l
         ty = max(th + 4, min(p1[1], p2[1]) - 8)
         cv2.rectangle(img, (tx - 3, ty - th - 4), (tx + tw + 3, ty + 4), (0, 0, 0), -1)
         cv2.putText(img, text, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        if ln.light is not None:                   # caixa do semáforo na cor que está sendo lida
+            st = engine.light_states().get(ln.name, "unknown")
+            lc = LIGHT_STATE_COLORS.get(st, (160, 160, 160))
+            bx1, by1, bx2, by2 = ln.light
+            q1, q2 = (int(bx1 * w) - 2, int(by1 * h) - 2), (int(bx2 * w) + 2, int(by2 * h) + 2)
+            cv2.rectangle(img, q1, q2, (0, 0, 0), 5)
+            cv2.rectangle(img, q1, q2, lc, 3)
+            # rótulo com o nome da linha: liga cada semáforo à sua linha
+            (bw, bh), _ = cv2.getTextSize(name, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)
+            bxl, byl = max(2, min(q1[0], w - bw - 4)), max(bh + 3, q1[1] - 5)
+            cv2.rectangle(img, (bxl - 2, byl - bh - 3), (bxl + bw + 2, byl + 3), (0, 0, 0), -1)
+            cv2.putText(img, name, (bxl, byl), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
     flagged = engine.flagged()
     for d in detections:
         cat = flagged.get(d.get("track_id"))
@@ -1396,11 +1431,11 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                 # ── Regras de zona (calçada, faixa, estacionamento) e lotação da moto ──
                 zkey = (repr(zones_cfg), repr(lines_cfg), repr(sorted(zone_params_cfg.items())))
                 if zkey != zone_key:
-                    zone_key = zkey
                     zone_engine = _build_zone_engine(zones_cfg, zone_params_cfg, zone_engine, lines_cfg)
+                    zone_key = zkey                # só depois de construir: falha tenta de novo no próximo quadro
                 zone_dets, new_zone_events = [], []
                 for zev in zone_engine.update(detections, frame_idx, frame_time if is_file else frame_time - wall_start,
-                                              camera_stable=cam_stable):
+                                              camera_stable=cam_stable, frame=frame):
                     new_zone_events.append(zev.as_dict())
                     det_z = next((d for d in detections if d.get("track_id") == zev.track_id), None)
                     if det_z is not None:
@@ -1913,7 +1948,7 @@ def update_zones(req: ZonesConfigRequest):
     for z in req.zones:
         try:
             zones.append(Zone.from_dict(z.model_dump()).as_dict())
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, OverflowError) as e:
             return JSONResponse(status_code=422, content={"detail": str(e)})
     lines = None
     if req.lines is not None:
@@ -1921,7 +1956,7 @@ def update_zones(req: ZonesConfigRequest):
         for ln in req.lines:
             try:
                 lines.append(RuleLine.from_dict(ln.model_dump()).as_dict())
-            except (ValueError, TypeError) as e:
+            except (ValueError, TypeError, OverflowError) as e:
                 return JSONResponse(status_code=422, content={"detail": str(e)})
         if len({ln["name"] for ln in lines}) != len(lines):
             return JSONResponse(status_code=422, content={"detail": "Nomes de linha repetidos."})

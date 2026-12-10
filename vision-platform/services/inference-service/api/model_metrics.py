@@ -55,6 +55,7 @@ CATEGORY_NAMES = {
     "bus_stop_violation": "parado no ponto de ônibus",
     "intersection_block_violation": "parado no cruzamento",
     "solid_line_violation": "cruzou linha contínua",
+    "red_light_violation": "avançou o sinal vermelho",
 }
 
 # Métricas medidas fora do dashboard, em imagens que o modelo não viu no treino.

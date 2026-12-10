@@ -53,6 +53,12 @@ Regras (CTB, Lei 9.503/1997)
   faixa contínua; cruzá-la (no sentido configurado, ou em qualquer sentido) é a suspeita. O
   enquadramento depende da linha: amarela de fluxos opostos = ultrapassagem pela contramão
   (art. 203, V, gravíssima); branca entre faixas do mesmo sentido: conferir no MBFT.
+- ``red_light_violation`` — avançar o sinal vermelho (art. 208, gravíssima). Linha de regra
+  ``red_light`` sobre a faixa de retenção, com a caixa do semáforo que controla a aproximação
+  (``RuleLine.light``). O estado do semáforo é lido da imagem (domain/traffic_light.py); cruzar a
+  linha no sentido configurado com o vermelho confirmado há ``red_grace_s`` segundos é a suspeita
+  (a tolerância cobre quem já estava sobre a linha quando o amarelo virou vermelho e a latência
+  da leitura). Amarelo e estado desconhecido nunca geram evento.
 - ``moto_overload_violation`` — motocicleta com mais de um passageiro, isto é,
   lotação excedente (art. 231, VII; a gravidade deve ser conferida no MBFT).
   Pessoas associadas à caixa da moto, por votação: ``overload_votes`` contagens;
@@ -104,6 +110,7 @@ from dataclasses import dataclass, field, fields
 from typing import Iterable, Optional
 
 from domain.line_crossing import LineCrossingDetector, VirtualLine, image_direction_labels
+from domain.traffic_light import RED, LightState, light_color
 
 ZONE_KINDS = ("no_parking", "sidewalk", "crosswalk", "bike_lane", "bus_lane", "bus_stop", "intersection")
 ZONE_KIND_LABELS = {"no_parking": "proibido estacionar", "sidewalk": "calçada/canteiro",
@@ -126,12 +133,13 @@ BUS_LANE = "bus_lane_violation"
 BUS_STOP = "bus_stop_violation"
 INTERSECTION_BLOCK = "intersection_block_violation"
 SOLID_LINE = "solid_line_violation"
+RED_LIGHT = "red_light_violation"
 ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STOP, FORBIDDEN_CROSSING,
                    STOP_SIGN, MOTO_OVERLOAD, ANIMAL_ABANDONED, ANIMAL_TRANSPORT,
-                   BIKE_LANE, BUS_LANE, BUS_STOP, INTERSECTION_BLOCK, SOLID_LINE)
-RULE_LINE_KINDS = ("forbidden", "stop", "solid")
+                   BIKE_LANE, BUS_LANE, BUS_STOP, INTERSECTION_BLOCK, SOLID_LINE, RED_LIGHT)
+RULE_LINE_KINDS = ("forbidden", "stop", "solid", "red_light")
 RULE_LINE_KIND_LABELS = {"forbidden": "conversão/retorno proibido", "stop": "PARE (parada obrigatória)",
-                         "solid": "linha contínua"}
+                         "solid": "linha contínua", "red_light": "semáforo (avanço do vermelho)"}
 # Espaço de trabalho das linhas: coordenadas normalizadas × 1000 (mesmo critério de sentido
 # do painel, que usa coordenadas normalizadas). A histerese de 6 unidades = 0,6% do quadro.
 _LINE_SPACE = 1000.0
@@ -198,6 +206,7 @@ class RuleLine:
     kind: str
     points: tuple[tuple[float, float], tuple[float, float]]
     direction: Optional[str] = None
+    light: Optional[tuple[float, float, float, float]] = None   # caixa do semáforo (só red_light)
 
     def __post_init__(self):
         if self.kind not in RULE_LINE_KINDS:
@@ -210,6 +219,21 @@ class RuleLine:
         (x1, y1), (x2, y2) = self.points
         if abs(x2 - x1) + abs(y2 - y1) < 0.005:
             raise ValueError(f"Linha {self.name!r} degenerada.")
+        if self.kind == "red_light":
+            if self.light is None or len(self.light) != 4:
+                raise ValueError(f"Linha {self.name!r}: marque a caixa do semáforo (4 números).")
+            x1, y1, x2, y2 = self.light
+            if not all(0.0 <= v <= 1.0 for v in self.light) or x2 <= x1 or y2 <= y1:
+                raise ValueError(f"Linha {self.name!r}: caixa do semáforo inválida.")
+            if (x2 - x1) * (y2 - y1) > 0.05:
+                raise ValueError(f"Linha {self.name!r}: caixa do semáforo grande demais; marque só o semáforo.")
+            if x2 - x1 < 0.004 or y2 - y1 < 0.004:
+                raise ValueError(f"Linha {self.name!r}: caixa do semáforo pequena demais; marque as luzes inteiras.")
+            if self.direction is None:
+                raise ValueError(f"Linha {self.name!r}: escolha o sentido de quem chega ao semáforo "
+                                 "(em qualquer sentido, quem sai do cruzamento pela rua seria acusado).")
+        elif self.light is not None:
+            raise ValueError(f"Linha {self.name!r}: só a linha de semáforo tem caixa de semáforo.")
         if self.direction is not None and self.direction not in self.direction_labels():
             raise ValueError(f"Linha {self.name!r}: sentido {self.direction!r} não se aplica; "
                              f"use {list(self.direction_labels())} ou vazio.")
@@ -226,12 +250,17 @@ class RuleLine:
     @classmethod
     def from_dict(cls, d: dict) -> "RuleLine":
         pts = tuple((float(p[0]), float(p[1])) for p in d.get("points", []))
+        light = d.get("light")
+        light = tuple(float(v) for v in light) if light else None
         return cls(name=str(d.get("name") or d.get("kind")), kind=str(d.get("kind")), points=pts,
-                   direction=(d.get("direction") or None))
+                   direction=(d.get("direction") or None), light=light)
 
     def as_dict(self) -> dict:
-        return {"name": self.name, "kind": self.kind, "points": [list(p) for p in self.points],
-                "direction": self.direction}
+        out = {"name": self.name, "kind": self.kind, "points": [list(p) for p in self.points],
+               "direction": self.direction}
+        if self.light is not None:
+            out["light"] = list(self.light)
+        return out
 
 
 @dataclass
@@ -247,6 +276,9 @@ class ZoneRuleParams:
     intersection_stop_s: float = 5.0    # área do cruzamento: parado por mais que isso
     bus_vote_frac: float = 0.2          # trilha vista como "bus" em ao menos isso dos quadros = ônibus
     bus_confirm_s: float = 3.0          # "truck" (ou já visto como "bus"): espera mais isso antes de acusar
+    red_grace_s: float = 1.0           # semáforo: vermelho confirmado há pelo menos isso ao cruzar
+    light_confirm: int = 3              # semáforo: leituras iguais seguidas para trocar o estado
+    light_gap_s: float = 3.0            # semáforo: salto no tempo maior que isso zera a leitura
     track_gap_s: float = 1.0            # falha de detecção até isso não zera tempo/quadros das regras novas
     moving_min_px: float = 0.004        # deslocamento mín. por quadro (fração) para "em movimento"
     overload_votes: int = 5             # contagens de ocupantes antes de decidir
@@ -274,7 +306,7 @@ class ZoneRuleParams:
     # faixa conferidos aqui, para um valor ruim não travar o laço ao vivo nem desligar uma regra
     _MAX = 86400.0
     _FRACTIONS = ("bus_vote_frac",)
-    _MIN_ONE = ("sidewalk_min_frames", "crosswalk_min_frames", "lane_min_frames", "overload_votes",
+    _MIN_ONE = ("light_confirm", "sidewalk_min_frames", "crosswalk_min_frames", "lane_min_frames", "overload_votes",
                 "overload_min_occupants")
 
     def __post_init__(self):
@@ -392,6 +424,8 @@ class ZoneRuleEngine:
         self.lines = list(lines)
         self.params = params or ZoneRuleParams()
         # Um detector por linha de regra (ponto de apoio do veículo, não o centróide)
+        self._lights = {ln.name: LightState(self.params.light_confirm) for ln in self.lines if ln.kind == "red_light"}
+        self._last_t: Optional[float] = None
         self._line_det = LineCrossingDetector([ln.virtual_line() for ln in self.lines],
                                               classes=MOTOR_VEHICLE_LABELS) if self.lines else None
         self._history: dict[int, deque] = {}           # tid -> deque[(t, x, y)] do ponto de apoio
@@ -455,6 +489,11 @@ class ZoneRuleEngine:
         self._seen_at.clear()
         if self._line_det is not None:
             self._line_det.reset_positions()
+        self._lights = {ln.name: LightState(self.params.light_confirm) for ln in self.lines if ln.kind == "red_light"}
+
+    def light_states(self) -> dict[str, str]:
+        """Estado confirmado de cada semáforo (nome da linha -> red/yellow/green/unknown)."""
+        return {k: v.state for k, v in self._lights.items()}
 
     def counts(self) -> dict:
         out = {c: 0 for c in ZONE_CATEGORIES}
@@ -621,7 +660,9 @@ class ZoneRuleEngine:
 
     # ── laço principal ───────────────────────────────────────────────────────
     def update(self, detections: list[dict], frame_idx: int, timestamp_s: float,
-               camera_stable: bool = True) -> list[ZoneEvent]:
+               camera_stable: bool = True, frame=None, light_colors: Optional[dict] = None) -> list[ZoneEvent]:
+        """``frame`` (BGR) é usado só para ler os semáforos das linhas ``red_light``; em teste,
+        ``light_colors`` ({nome da linha: "red"/"yellow"/"green"/"unknown"}) substitui a leitura."""
         p = self.params
         new: list[ZoneEvent] = []
         vehicles = [d for d in detections
@@ -650,6 +691,21 @@ class ZoneRuleEngine:
             self.reset_timers()
             return new
 
+        # Transmissão travou/reconectou (salto no tempo): a leitura dos semáforos recomeça
+        if self._lights and self._last_t is not None and timestamp_s - self._last_t > p.light_gap_s:
+            self._lights = {k: LightState(p.light_confirm) for k in self._lights}
+        self._last_t = timestamp_s
+        for ln in self.lines:                      # semáforos: leitura antes dos cruzamentos deste quadro
+            if ln.kind != "red_light":
+                continue
+            if light_colors is not None and ln.name in light_colors:
+                color = light_colors[ln.name]
+            elif frame is not None:
+                color = light_color(frame, ln.light)
+            else:
+                continue
+            self._lights[ln.name].update(color, timestamp_s)
+
         self._animals(detections, vehicles, persons, frame_idx, timestamp_s, new)
 
         if not self.zones and not self.lines:
@@ -672,6 +728,11 @@ class ZoneRuleEngine:
                 if ln.kind == "forbidden":
                     self._emit(new, FORBIDDEN_CROSSING, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
                                sentido=ev.direction)
+                elif ln.kind == "red_light":
+                    red_s = self._lights[ln.name].red_for(timestamp_s)
+                    if red_s >= p.red_grace_s:
+                        self._emit(new, RED_LIGHT, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
+                                   sentido=ev.direction, vermelho_ha_s=round(red_s, 1))
                 elif ln.kind == "solid":
                     self._emit(new, SOLID_LINE, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
                                sentido=ev.direction)
