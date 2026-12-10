@@ -188,7 +188,9 @@ def _summary(detections: list[dict]) -> dict[str, int]:
     for d in detections:
         if d.get("category") == "seatbelt_ok" and not has_car:
             continue   # o modelo de cinto às vezes acerta "com cinto" em quem está de moto
-        name = SUMMARY.get(d.get("category") or "")
+        # O modelo de capacete marca "com capacete" com a categoria "motorcycle" (mesma do banco e do
+        # painel); no resumo isso contava cada piloto com capacete como mais uma moto.
+        name = "com capacete" if d.get("label") == "BikesHelmets" else SUMMARY.get(d.get("category") or "")
         if name:
             out[name] = out.get(name, 0) + 1
     return out

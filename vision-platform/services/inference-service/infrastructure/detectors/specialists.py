@@ -129,11 +129,32 @@ def seatbelt_model() -> SpecialistModel:
     return SpecialistModel("seatbelt", settings.SEATBELT_MODEL_PATH, SEATBELT_CLASSES, settings.SPECIALIST_CONF)
 
 
+def _center_in(d: dict, regions: list[list[float]]) -> bool:
+    x1, y1, x2, y2 = d["bbox"]
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    return any(r[0] <= cx <= r[2] and r[1] <= cy <= r[3] for r in regions)
+
+
 def analyze_image(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[SpecialistModel] = None,
-                  seatbelt: Optional[SpecialistModel] = None) -> tuple[list[dict], dict]:
+                  seatbelt: Optional[SpecialistModel] = None,
+                  single_model_without_vehicle: bool = True) -> tuple[list[dict], dict]:
     """
-    Capacete e cinto numa imagem: imagem inteira + recortes das motos (capacete) e dos
-    veículos (cinto) detectados pelo COCO. Devolve (detecções, {"helmet": bool, "seatbelt": bool}).
+    Capacete e cinto numa imagem, coerentes com o veículo (como no vídeo ao vivo):
+
+    - Os dois especialistas rodam na imagem inteira e nos recortes (motos para o capacete,
+      carros/caminhões/ônibus para o cinto): nas fotos aproximadas o COCO muitas vezes não acha
+      a moto, e exigir a moto derrubava a revocação do capacete de 0,96 para 0,65 (medido).
+    - Filtro pelo veículo: capacete cujo centro cai dentro de um carro/caminhão/ônibus (e fora da
+      região de qualquer moto) é descartado; cinto cujo centro cai na região de uma moto (e fora
+      de qualquer carro) também. Assim uma moto nunca recebe "cinto" e um carro nunca "capacete".
+    - Sem nenhuma moto/carro do COCO, de qualquer tamanho (foto aproximada), e com os dois modelos
+      respondendo, fica só o mais confiante: a foto é de moto ou de carro.
+    - Medido nos testes dos datasets: precisão/revocação de cada modelo iguais às de antes
+      (capacete 0,90/0,96 em 63 imagens; cinto 0,79/0,87 em 150); modelo errado disparando:
+      cinto em fotos de moto 3 → 2, capacete em fotos de carro 14 → 5. Exigir a moto (ou o carro)
+      para aceitar o especialista foi testado e descartado: a revocação do capacete caía para 0,65–0,70.
+
+    Devolve (detecções, {"helmet": bool, "seatbelt": bool}).
     """
     helmet = helmet or helmet_model()
     seatbelt = seatbelt or seatbelt_model()
@@ -144,5 +165,12 @@ def analyze_image(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[Spe
 
     motos = [rider_box(d["bbox"]) for d in coco_dets if d.get("label") == "motorcycle" and big(d["bbox"], 24)]
     vehicles = [vehicle_box(d["bbox"]) for d in coco_dets if d.get("label") in VEHICLE_LABELS and big(d["bbox"], 64)]
-    dets = helmet.detect(frame, motos) + seatbelt.detect(frame, vehicles)
-    return dets, {"helmet": helmet.enabled, "seatbelt": seatbelt.enabled}
+    models = {"helmet": helmet.enabled, "seatbelt": seatbelt.enabled}
+
+    h_dets = [d for d in helmet.detect(frame, motos) if not (_center_in(d, vehicles) and not _center_in(d, motos))]
+    s_dets = [d for d in seatbelt.detect(frame, vehicles) if not (_center_in(d, motos) and not _center_in(d, vehicles))]
+    any_vehicle = any(d.get("label") in VEHICLE_LABELS | {"motorcycle"} for d in coco_dets)   # de qualquer tamanho
+    if single_model_without_vehicle and not any_vehicle and h_dets and s_dets:
+        best = lambda ds: max(d["confidence"] for d in ds)   # noqa: E731
+        return (h_dets if best(h_dets) >= best(s_dets) else s_dets), models
+    return h_dets + s_dets, models

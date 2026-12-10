@@ -724,3 +724,43 @@ def test_cookie_com_ticket_falso_nao_ganha_cors(admin, sem_threads):
     live._public_sessions["br101_itajai"]["running"] = False
     r = a.get("/api/live/stream", params={"ticket": "qualquer"})   # autenticado pelo cookie
     assert r.status_code == 200 and "access-control-allow-origin" not in r.headers
+
+
+# ── Testar com imagens: especialista coerente com o veículo ──────────────────
+
+class _Esp:
+    """Especialista falso: devolve as caixas dadas (imagem inteira) e nada nos recortes."""
+    def __init__(self, name, dets):
+        self.name, self.dets, self.enabled = name, dets, True
+
+    def detect(self, frame, regions=(), full_frame=True):
+        return [dict(d, source_model=self.name) for d in self.dets]
+
+
+def test_capacete_em_carro_e_cinto_em_moto_sao_descartados():
+    from infrastructure.detectors.specialists import analyze_image
+    img = np.zeros((1000, 1000, 3), np.uint8)
+    coco = [{"label": "car", "bbox": [0.05, 0.4, 0.45, 0.9]},
+            {"label": "motorcycle", "bbox": [0.6, 0.6, 0.9, 0.95]}]
+    capacete = _Esp("helmet", [{"label": "BikesHelmets", "confidence": 0.5, "bbox": [0.1, 0.45, 0.4, 0.85]},   # no carro
+                               {"label": "BikesNoHelmets", "confidence": 0.8, "bbox": [0.7, 0.3, 0.8, 0.4]}])  # piloto
+    cinto = _Esp("seatbelt", [{"label": "person_with_seatbelt", "confidence": 0.4, "bbox": [0.7, 0.8, 0.8, 0.9]},  # na moto
+                              {"label": "person_without_seatbelt", "confidence": 0.7, "bbox": [0.2, 0.5, 0.3, 0.6]}])  # no carro
+    dets, _ = analyze_image(img, coco, capacete, cinto)
+    assert sorted(d["label"] for d in dets) == ["BikesNoHelmets", "person_without_seatbelt"]
+
+
+def test_foto_sem_veiculo_fica_com_o_modelo_mais_confiante():
+    from infrastructure.detectors.specialists import analyze_image
+    img = np.zeros((500, 500, 3), np.uint8)
+    capacete = _Esp("helmet", [{"label": "BikesNoHelmets", "confidence": 0.9, "bbox": [0.3, 0.1, 0.6, 0.4]}])
+    cinto = _Esp("seatbelt", [{"label": "person_with_seatbelt", "confidence": 0.4, "bbox": [0.3, 0.5, 0.6, 0.9]}])
+    dets, _ = analyze_image(img, [{"label": "person", "bbox": [0.2, 0.1, 0.7, 0.95]}], capacete, cinto)
+    assert [d["label"] for d in dets] == ["BikesNoHelmets"]
+
+
+def test_resumo_conta_piloto_com_capacete_separado_da_moto():
+    dets = [{"label": "motorcycle", "category": "motorcycle"},
+            {"label": "BikesHelmets", "category": "motorcycle"}, {"label": "BikesHelmets", "category": "motorcycle"},
+            {"label": "BikesNoHelmets", "category": "helmet_violation"}]
+    assert demo_api._summary(dets) == {"moto": 1, "com capacete": 2, "sem capacete": 1}
