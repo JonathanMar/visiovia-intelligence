@@ -678,11 +678,39 @@
     const b = ev.target.closest('button[data-cam]'); if (b) openCam(b.dataset.cam);
   });
 
-  function watch() {
-    if (es) es.close();
-    es = new EventSource('/api/live/stream');
+
+  // Vídeo ao vivo direto pelo túnel: pela Vercel o streaming chega a ~1 quadro/s. Se o caminho
+  // direto não abrir em 6 s (rede que bloqueia, por exemplo), usa o caminho normal pelo site.
+  async function liveEventSource() {
+    const PROXY = '/api/live/stream';
+    let url = null;
+    try {
+      const r = await fetch('/api/live/stream-ticket', { method: 'POST', credentials: 'same-origin' });
+      if (r.ok) url = (await r.json()).url;
+    } catch (_) {}
+    if (!url) return new EventSource(PROXY);
+    return new Promise(resolve => {
+      const direct = new EventSource(url); let done = false;
+      const fallback = () => { if (done) return; done = true; direct.close(); resolve(new EventSource(PROXY)); };
+      const timer = setTimeout(fallback, 6000);
+      direct.addEventListener('open', () => { if (done) return; done = true; clearTimeout(timer); resolve(direct); }, { once: true });
+      direct.addEventListener('error', () => {
+        if (direct.readyState === EventSource.CLOSED) { clearTimeout(timer); fallback(); }
+      });
+    });
+  }
+
+  let watchSeq = 0, retries = 0;
+  async function watch(retry = false) {
+    if (!retry) retries = 0;
+    if (es) { es.close(); es = null; }
+    const seq = ++watchSeq;
+    const s = await liveEventSource();
+    if (seq !== watchSeq || !current) { s.close(); return; }   // trocou de câmera ou saiu enquanto conectava
+    es = s;
     let img = null;
     es.onmessage = ev => {
+      retries = 0;
       const d = JSON.parse(ev.data);
       if (d.frame) {
         if (!img) { $('screen').innerHTML = ''; img = new Image(); img.alt = 'Imagem ao vivo da câmera'; $('screen').appendChild(img); }
@@ -702,9 +730,11 @@
         : 'Câmera fechada.');
       const [t, err] = friendlyLiveError(d.error); liveMsg(t, err);
     });
-    es.onerror = () => {   // o navegador reconecta sozinho; se desistiu (sessão vencida), avisa
+    es.onerror = () => {   // o navegador reconecta sozinho; se desistiu (ticket vencido, servidor reiniciado), tenta de novo
       if (es && es.readyState === EventSource.CLOSED) {
-        es = null; setLive(false); screenText('Conexão perdida.');
+        es = null;
+        if (current && retries < 4) { retries++; setTimeout(() => { if (current && !es) watch(true); }, 1500 * retries); return; }
+        setLive(false); screenText('Conexão perdida.');
         liveMsg('Conexão perdida. Toque na câmera de novo (ou recarregue a página).', true);
       }
     };

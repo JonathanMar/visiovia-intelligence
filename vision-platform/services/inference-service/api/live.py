@@ -1962,6 +1962,17 @@ def live_line_events(format: str = "json"):
                            if allowed else "Sem sentido permitido definido: eventos de circulação, sem infração.")}
 
 
+@router.post("/stream-ticket")
+def live_stream_ticket(request: Request):
+    """URL do stream direto pelo túnel (a Vercel segura o SSE). url=None: use /api/live/stream."""
+    from core import stream_ticket
+    origin = stream_ticket.direct_origin({k.lower(): v for k, v in request.headers.items()})
+    token = request.cookies.get(settings.AUTH_COOKIE_NAME)
+    if not origin or not token:
+        return {"url": None}
+    return {"url": f"{origin}{stream_ticket.STREAM_PATH}?ticket={stream_ticket.issue(token)}"}
+
+
 @router.get("/stream")
 async def live_stream(request: Request):
     """
@@ -2098,5 +2109,7 @@ async def live_stream(request: Request):
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
+            # Stream direto pelo túnel: a página está em outra origem; sem cookies (o ticket autentica)
+            **({"Access-Control-Allow-Origin": "*"} if getattr(request.state, "via_ticket", False) else {}),
         },
     )
