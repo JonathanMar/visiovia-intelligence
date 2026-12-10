@@ -2583,6 +2583,7 @@
   }
 
   /* ── Live Camera ─────────────────────────────────────────── */
+  let liveESListeners = [];
   let liveES = null, liveRunning = false, uptimeTimer = null, uptimeStart = null;
   const liveCanvas = document.getElementById('live-canvas');
   const liveCtx    = liveCanvas.getContext('2d');
@@ -2891,7 +2892,10 @@
 
       onSliderChange(); onSpeedConfigChange();
 
-      liveES = new EventSource('/api/live/stream');
+      const es = await liveEventSource();
+      if (!liveRunning) { es.close(); return; }   // parou enquanto conectava
+      if (liveES) liveES.close();
+      liveES = es;
       liveES.onmessage = evt => {
         try {
           const data = JSON.parse(evt.data);
@@ -2917,7 +2921,8 @@
           updateAcademic(data);
         } catch(e) { console.warn('[SSE] parse error:', e); }
       };
-      liveES.addEventListener('stopped', (evt) => {
+      liveESListeners = [];
+      const onStopped = (evt) => {
         let msg = 'Stream encerrado pelo servidor.', color = 'var(--warning)';
         try {
           const d = JSON.parse(evt.data || '{}');
@@ -2948,9 +2953,47 @@
           }
         } catch(_) {}
         stopLive(false).then(() => setStatus(msg, color));
-      });
-      liveES.onerror = () => { if (liveRunning) setStatus('Reconectando...', 'var(--warning)'); };
+      };
+      liveESListeners.push(['stopped', onStopped]);
+      liveES.addEventListener('stopped', onStopped);
+      liveES.onerror = () => {
+        if (!liveRunning) return;
+        setStatus('Reconectando...', 'var(--warning)');
+        // O navegador desiste quando o ticket do stream direto venceu ou o servidor reiniciou: pede outro
+        if (liveES && liveES.readyState === EventSource.CLOSED) {
+          const old = liveES;
+          setTimeout(async () => {
+            if (!liveRunning || liveES !== old) return;
+            const es2 = await liveEventSource();
+            if (!liveRunning || liveES !== old) { es2.close(); return; }
+            es2.onmessage = old.onmessage; es2.onerror = old.onerror;
+            for (const [t, fn] of liveESListeners) es2.addEventListener(t, fn);
+            liveES = es2;
+          }, 2000);
+        }
+      };
     } catch(e) { setStatus(`Erro: ${e.message}`, 'var(--danger)'); }
+  }
+
+  // Vídeo ao vivo direto pelo túnel: pela Vercel o streaming chega a ~1 quadro/s. Se o caminho
+  // direto não abrir em 6 s (rede que bloqueia, por exemplo), usa o caminho normal pelo site.
+  async function liveEventSource() {
+    const PROXY = '/api/live/stream';
+    let url = null;
+    try {
+      const r = await fetch('/api/live/stream-ticket', { method: 'POST', credentials: 'same-origin' });
+      if (r.ok) url = (await r.json()).url;
+    } catch (_) {}
+    if (!url) return new EventSource(PROXY);
+    return new Promise(resolve => {
+      const direct = new EventSource(url); let done = false;
+      const fallback = () => { if (done) return; done = true; direct.close(); resolve(new EventSource(PROXY)); };
+      const timer = setTimeout(fallback, 6000);
+      direct.addEventListener('open', () => { if (done) return; done = true; clearTimeout(timer); resolve(direct); }, { once: true });
+      direct.addEventListener('error', () => {
+        if (direct.readyState === EventSource.CLOSED) { clearTimeout(timer); fallback(); }
+      });
+    });
   }
 
   async function stopLive(callApi = true) {

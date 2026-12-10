@@ -637,3 +637,68 @@ def test_imagem_transmitida_e_reduzida(monkeypatch):
     assert live._stream_view(np.zeros((240, 320, 3), np.uint8)).shape == (240, 320, 3)   # não amplia
     monkeypatch.setattr(settings, "LIVE_STREAM_MAX_WIDTH", 0)
     assert live._stream_view(np.zeros((720, 1280, 3), np.uint8)).shape == (720, 1280, 3)
+
+
+# ── Stream direto pelo túnel (a Vercel segura o SSE) ─────────────────────────
+
+PROXY_HDRS = {"host": "pop-os-1.tail93ef9e.ts.net", "x-forwarded-host": "visiovia-intelligence.vercel.app"}
+
+
+def test_origem_direta_so_atras_de_proxy(monkeypatch):
+    from core import stream_ticket as stk
+    monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "")
+    assert stk.direct_origin(PROXY_HDRS) == "https://pop-os-1.tail93ef9e.ts.net"
+    assert stk.direct_origin({"host": "pop-os-1.tail93ef9e.ts.net"}) is None          # acesso direto
+    assert stk.direct_origin({"host": "evil.com", "x-forwarded-host": "x"}) is None
+    monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "off")
+    assert stk.direct_origin(PROXY_HDRS) is None
+
+
+def test_ticket_abre_so_o_stream(admin, sem_threads, monkeypatch):
+    from test_auth import new_client as novo
+    monkeypatch.setattr(settings, "LIVE_DIRECT_STREAM_ORIGIN", "")
+    a = demo()
+    assert a.post("/api/live/stream-ticket").json()["url"] is None                     # sem proxy na frente
+    url = a.post("/api/live/stream-ticket", headers=PROXY_HDRS).json()["url"]
+    assert url.startswith("https://pop-os-1.tail93ef9e.ts.net/api/live/stream?ticket=")
+    ticket = url.split("ticket=")[1]
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    live._public_sessions["br101_itajai"]["running"] = False       # o stream termina logo
+    sem_cookie = novo()
+    r = sem_cookie.get("/api/live/stream", params={"ticket": ticket})
+    assert r.status_code == 200 and r.headers["access-control-allow-origin"] == "*"
+    assert "event: stopped" in r.text                                # entrou como o visitante
+    # o ticket não abre outras rotas nem vale se inventado
+    assert sem_cookie.get("/api/live/status", params={"ticket": ticket}).status_code == 401
+    assert sem_cookie.get("/api/live/stream", params={"ticket": "inventado"}).status_code == 401
+    # depois do logout a sessão morre e o ticket junto
+    a.post("/api/auth/logout")
+    assert sem_cookie.get("/api/live/stream", params={"ticket": ticket}).status_code == 401
+
+
+def test_csp_libera_o_tunel_so_atras_de_proxy(admin):
+    c = demo()
+    csp = c.get("/teste", headers=PROXY_HDRS).headers["content-security-policy"]
+    assert "connect-src 'self' https://pop-os-1.tail93ef9e.ts.net " in csp
+    assert "ts.net" not in c.get("/teste").headers["content-security-policy"]
+
+
+def test_tickets_limitados_por_sessao_e_fora_do_log():
+    import logging
+    from core import stream_ticket as stk
+    ts = [stk.issue("sessao-x") for _ in range(8)]
+    assert sum(1 for t in ts if stk.redeem(t)) == 5                  # só os 5 mais novos valem
+    assert stk.redeem(ts[-1]) == "sessao-x" and stk.redeem(ts[0]) is None
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                            ("1.2.3.4", "GET", f"/api/live/stream?ticket={ts[-1]}", "1.1", 200), None)
+    for f in logging.getLogger("uvicorn.access").filters:
+        f.filter(rec)
+    assert ts[-1] not in rec.getMessage() and "ticket=***" in rec.getMessage()
+
+
+def test_cookie_com_ticket_falso_nao_ganha_cors(admin, sem_threads):
+    a = demo()
+    a.post("/api/live/start", params={"camera_id": "br101_itajai"})
+    live._public_sessions["br101_itajai"]["running"] = False
+    r = a.get("/api/live/stream", params={"ticket": "qualquer"})   # autenticado pelo cookie
+    assert r.status_code == 200 and "access-control-allow-origin" not in r.headers

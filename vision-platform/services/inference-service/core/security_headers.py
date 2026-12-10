@@ -5,6 +5,8 @@ ASGI puro para não atrapalhar o stream SSE.
 
 from __future__ import annotations
 
+from core import stream_ticket
+
 # Só os caminhos dos tiles (não qualquer bucket S3 / serviço Esri)
 _MAP_TILES = ("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/ "
               "https://s3.amazonaws.com/elevation-tiles-prod/")
@@ -47,11 +49,16 @@ class SecurityHeadersMiddleware:
         https = headers_in.get(b"x-forwarded-proto", b"") == b"https" or scope.get("scheme") == "https"
         # API, painel e login nunca ficam em cache (frames têm pessoas; dados mudam a cada validação)
         no_store = path.startswith("/api/") or path in ("/", "/login", "/teste", "/demo")
+        direct = stream_ticket.direct_origin({k.decode("latin-1").lower(): v.decode("latin-1")
+                                              for k, v in scope.get("headers", [])})
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 names = {k.lower() for k, _ in message.get("headers", [])}
                 extra = [(k, v) for k, v in _STATIC if k not in names]
+                if direct:   # o stream ao vivo pode vir direto do túnel (core/stream_ticket.py)
+                    extra = [(k, v.replace(b"connect-src 'self' ", b"connect-src 'self' " + direct.encode() + b" "))
+                             if k == b"content-security-policy" else (k, v) for k, v in extra]
                 if https:
                     extra.append((b"strict-transport-security", b"max-age=31536000"))
                 hdrs = list(message.get("headers", []))

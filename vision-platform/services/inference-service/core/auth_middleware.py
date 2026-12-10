@@ -23,10 +23,11 @@ from __future__ import annotations
 import json
 import re
 from typing import Optional
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import anyio
 
+from core import stream_ticket
 from core.settings import settings
 
 PUBLIC_EXACT = {"/login", "/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/logout",
@@ -43,7 +44,7 @@ VISITOR_GET = {"/teste", "/api/auth/me", "/api/live/cameras", "/api/live/status"
 # Só os arquivos de exemplo (nome exato, sem "..": o StaticFiles normaliza o caminho sozinho)
 VISITOR_STATIC_RE = re.compile(r"^/static/demo/[a-z0-9-]+\.jpg$")
 VISITOR_UNSAFE = {"/api/auth/password", "/api/auth/logout", "/api/live/start", "/api/live/stop",
-                  "/api/demo/detect"}
+                  "/api/live/stream-ticket", "/api/demo/detect"}
 
 
 def _is_public(path: str) -> bool:
@@ -130,6 +131,15 @@ class AuthMiddleware:
             return await self.app(scope, receive, send)
 
         token = _cookie(headers, settings.AUTH_COOKIE_NAME)
+        if token is None and path == stream_ticket.STREAM_PATH and method == "GET":
+            # Stream direto pelo túnel (core/stream_ticket.py): o ticket vale só para este caminho
+            qs = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+            token = stream_ticket.redeem((qs.get("ticket") or [None])[0])
+            if token:
+                cookie = f"{settings.AUTH_COOKIE_NAME}={token}".encode("latin-1")
+                scope = {**scope, "headers": [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"cookie"]
+                         + [(b"cookie", cookie)]}
+                scope.setdefault("state", {})["via_ticket"] = True
         user = await anyio.to_thread.run_sync(_resolve_user, token) if token else None
         if user is None:
             if is_api:
