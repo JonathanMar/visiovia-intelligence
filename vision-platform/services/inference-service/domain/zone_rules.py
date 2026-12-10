@@ -37,8 +37,11 @@ Regras (CTB, Lei 9.503/1997)
 - ``bus_lane_violation`` — transitar na faixa exclusiva do transporte coletivo (art. 184, III,
   gravíssima; MBFT 758-70). Veículo que não é ônibus com o ponto de apoio numa zona ``bus_lane``
   por ``bus_lane_min_s`` segundos (a conversão à direita atravessa a faixa rápido; o tempo mínimo
-  separa travessia de circulação). Micro-ônibus/vans do transporte coletivo não são distinguidos
-  pelo COCO: validar.
+  separa travessia de circulação). O COCO alterna "bus"/"truck" no mesmo ônibus: a trilha vista como
+  "bus" em ``bus_vote_frac`` dos quadros é ônibus, e "truck" espera ``bus_confirm_s`` a mais antes de
+  ser acusado. Micro-ônibus/vans do transporte coletivo não são distinguidos pelo COCO: validar.
+  Nas regras novas, falha de detecção de até ``track_gap_s`` não zera a contagem; sumiço maior
+  (oclusão) recomeça o tempo observado.
 - ``bus_stop_violation`` — estacionar no ponto de embarque/desembarque do transporte coletivo
   (art. 181, XIII, média). Veículo que não é ônibus parado numa zona ``bus_stop`` por
   ``bus_stop_dwell_s`` segundos.
@@ -95,8 +98,9 @@ Limitações (declarar no TCC)
 
 from __future__ import annotations
 
+import math
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Iterable, Optional
 
 from domain.line_crossing import LineCrossingDetector, VirtualLine, image_direction_labels
@@ -241,7 +245,9 @@ class ZoneRuleParams:
     bus_lane_min_s: float = 3.0         # faixa de ônibus: tempo dentro (travessia para converter é rápida)
     bus_stop_dwell_s: float = 20.0      # ponto de ônibus: parado por mais que isso = estacionado
     intersection_stop_s: float = 5.0    # área do cruzamento: parado por mais que isso
-    bus_vote_frac: float = 0.3          # trilha vista como "bus" em ao menos isso dos quadros = ônibus
+    bus_vote_frac: float = 0.2          # trilha vista como "bus" em ao menos isso dos quadros = ônibus
+    bus_confirm_s: float = 3.0          # "truck" (ou já visto como "bus"): espera mais isso antes de acusar
+    track_gap_s: float = 1.0            # falha de detecção até isso não zera tempo/quadros das regras novas
     moving_min_px: float = 0.004        # deslocamento mín. por quadro (fração) para "em movimento"
     overload_votes: int = 5             # contagens de ocupantes antes de decidir
     overload_min_occupants: int = 3     # > 1 passageiro = 3 ou mais pessoas na moto
@@ -262,6 +268,29 @@ class ZoneRuleParams:
     animal_ride_s: float = 1.0          # animal andando junto com o veículo por pelo menos isso
     animal_ride_frac: float = 0.5       # ... e o veículo andou mais que isso × sua largura
     animal_grace_s: float = 3.0         # some por até isso (detecção falhou) sem zerar o tempo
+    track_forget_s: float = 30.0        # trilha sumida há mais que isso: o estado dela é descartado
+
+    # Os parâmetros chegam do painel (POST /api/live/zones) e ficam salvos em zonas.json: tipo e
+    # faixa conferidos aqui, para um valor ruim não travar o laço ao vivo nem desligar uma regra
+    _MAX = 86400.0
+    _FRACTIONS = ("bus_vote_frac",)
+    _MIN_ONE = ("sidewalk_min_frames", "crosswalk_min_frames", "lane_min_frames", "overload_votes",
+                "overload_min_occupants")
+
+    def __post_init__(self):
+        for f in fields(self):
+            v = getattr(self, f.name)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(f"Parâmetro {f.name!r} deve ser um número finito.")
+            if f.type in ("int", int):
+                if v != int(v):
+                    raise ValueError(f"Parâmetro {f.name!r} deve ser inteiro.")
+                v = int(v)
+            hi = 1.0 if f.name in self._FRACTIONS else self._MAX
+            lo = 1 if f.name in self._MIN_ONE else 0
+            if not (lo <= v <= hi):
+                raise ValueError(f"Parâmetro {f.name!r} fora da faixa [{lo}, {hi:g}].")
+            setattr(self, f.name, v)
 
 
 @dataclass
@@ -375,6 +404,7 @@ class ZoneRuleEngine:
         self._bike_run: dict[int, int] = {}
         self._bus_since: dict[int, float] = {}
         self._bus_votes: dict[int, list[int]] = {}       # tid -> [quadros como "bus", quadros no total]
+        self._track_seen: dict[int, float] = {}          # veículo tid -> último instante visto
         self._sidewalk_run: dict[int, int] = {}
         self._crosswalk_run: dict[int, int] = {}
         self._last_foot: dict[int, tuple[float, float]] = {}
@@ -672,6 +702,12 @@ class ZoneRuleEngine:
                 self._emit(new, CROSSWALK_STOP, tid, label, zc.name, frame_idx, timestamp_s,
                            parado_s=round(still, 1))
 
+            # Sumiu por mais que track_gap_s (ocluído no cruzamento, p. ex.): o tempo observado recomeça;
+            # falha de um ou dois quadros não zera nada
+            if timestamp_s - self._track_seen.get(tid, timestamp_s) > p.track_gap_s:
+                for st in (self._bike_run, self._bus_since, self._stop_anchor, self._box_anchor):
+                    st.pop(tid, None)
+
             # Veículo automotor na ciclofaixa / ciclovia
             z = self._zone_at("bike_lane", fx, fy)
             run = self._bike_run.get(tid, 0) + 1 if z is not None else 0
@@ -685,6 +721,9 @@ class ZoneRuleEngine:
             bv[0] += label == "bus"
             bv[1] += 1
             is_bus = bv[0] >= max(1, p.bus_vote_frac * bv[1])
+            # O ônibus que chega de longe costuma começar como "truck": quem é "truck" agora, ou já foi
+            # visto como "bus", só é acusado depois de bus_confirm_s a mais de votos
+            extra = p.bus_confirm_s if (label == "truck" or bv[0] > 0) else 0.0
 
             # Faixa exclusiva de ônibus (quem não é ônibus, por tempo: converter à direita é rápido)
             z = self._zone_at("bus_lane", fx, fy) if not is_bus else None
@@ -692,14 +731,14 @@ class ZoneRuleEngine:
                 self._bus_since.pop(tid, None)
             else:
                 t0 = self._bus_since.setdefault(tid, timestamp_s)
-                if timestamp_s - t0 >= p.bus_lane_min_s:
+                if timestamp_s - t0 >= p.bus_lane_min_s + extra:
                     self._emit(new, BUS_LANE, tid, label, z.name, frame_idx, timestamp_s,
                                dentro_s=round(timestamp_s - t0, 1))
 
             # Parado no ponto de ônibus (ônibus pode)
             z = self._zone_at("bus_stop", fx, fy) if not is_bus else None
             still = self._stationary_for(self._stop_anchor, tid, z, fx, fy, timestamp_s)
-            if still is not None and still >= p.bus_stop_dwell_s:
+            if still is not None and still >= p.bus_stop_dwell_s + extra:
                 self._emit(new, BUS_STOP, tid, label, z.name, frame_idx, timestamp_s, parado_s=round(still, 1))
 
             # Parado na área do cruzamento
@@ -726,12 +765,32 @@ class ZoneRuleEngine:
                 self._emit(new, PEDESTRIAN_PRIORITY, tid, label, z.name, frame_idx, timestamp_s, quadros=run)
 
         # Esquece estados de trilhas que sumiram neste quadro (o tracker reaproveita ids nunca)
-        for store in (self._sidewalk_run, self._crosswalk_run, self._bike_run):
+        for store in (self._sidewalk_run, self._crosswalk_run):
             for tid in [t for t in store if t not in seen]:
                 store[tid] = 0
-        for tid in [t for t in self._bus_since if t not in seen]:
-            del self._bus_since[tid]
+        self._forget_tracks(seen, timestamp_s)
         return new
+
+    def _forget_tracks(self, seen: set, t: float) -> None:
+        """Descarta o estado de trilhas sumidas há mais de ``track_forget_s`` (memória limitada 24/7).
+
+        O tracker não reaproveita ids, então uma trilha esquecida não volta: apagar também a
+        marca de "já sinalizada" não gera evento repetido.
+        """
+        for tid in seen:
+            self._track_seen[tid] = t
+        old = [k for k, ts in self._track_seen.items() if t - ts > self.params.track_forget_s]
+        if not old:
+            return
+        stores = (self._bus_votes, self._sidewalk_run, self._crosswalk_run, self._bike_run, self._stop_anchor,
+                  self._box_anchor, self._park_anchor, self._cw_anchor, self._last_foot, self._votes,
+                  self._history, self._bus_since)
+        gone = set(old)
+        for k in old:
+            del self._track_seen[k]
+            for st in stores:
+                st.pop(k, None)
+        self._fired = {key for key in self._fired if key[1] not in gone}
 
 
 

@@ -785,3 +785,24 @@ def test_resumo_conta_piloto_com_capacete_separado_da_moto():
             {"label": "BikesHelmets", "category": "motorcycle"}, {"label": "BikesHelmets", "category": "motorcycle"},
             {"label": "BikesNoHelmets", "category": "helmet_violation"}]
     assert demo_api._summary(dets) == {"moto": 1, "com capacete": 2, "sem capacete": 1}
+
+
+def test_linha_continua_rotulada_como_continua_no_video(monkeypatch):
+    import numpy as np
+    from domain.zone_rules import RuleLine, Zone, ZoneRuleEngine
+    textos = []
+    real = live.cv2.putText
+    monkeypatch.setattr(live.cv2, "putText", lambda img, t, *a, **k: (textos.append(t), real(img, t, *a, **k)))
+    eng = ZoneRuleEngine([Zone("ponto de ônibus 1", "bus_stop", ((0.4, 0.4), (0.6, 0.4), (0.6, 0.6)))],
+                         lines=[RuleLine("linha contínua 1", "solid", ((0.5, 0.1), (0.5, 0.9)))])
+    live._draw_zones(np.zeros((120, 160, 3), np.uint8), eng, [], True)
+    assert "linha continua 1: CONTINUA" in textos and "ponto de onibus 1" in textos
+    assert all(t.isascii() for t in textos)
+
+
+def test_parametro_ruim_no_arquivo_e_ignorado_e_reconstrucao_mantem_votos():
+    eng = live._build_zone_engine([], {"bus_vote_frac": "x", "bus_stop_dwell_s": 30})
+    assert eng.params.bus_vote_frac == 0.2 and eng.params.bus_stop_dwell_s == 30
+    eng._bus_votes[7] = [5, 6]
+    novo = live._build_zone_engine([], {}, previous=eng)
+    assert novo._bus_votes == {7: [5, 6]}

@@ -55,7 +55,7 @@ CLASS_NAMES = {
     "animal_abandoned_violation": "animal abandonado ao sair do veículo", "animal_transport_violation": "animal solto em veículo em movimento",
     "phone_violation": "celular ao volante",
     "bike_lane_violation": "veículo na ciclofaixa",
-    "bus_lane_violation": "na faixa exclusiva de ônibus",
+    "bus_lane_violation": "veículo na faixa de ônibus",
     "bus_stop_violation": "parado no ponto de ônibus",
     "intersection_block_violation": "parado no cruzamento",
     "solid_line_violation": "cruzou linha contínua",
