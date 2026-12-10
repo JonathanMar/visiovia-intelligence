@@ -31,6 +31,7 @@ from infrastructure.database.models import DetectionModel
 from infrastructure.storage.frame_storage import save_frame, generate_frame_id, save_original
 from core.settings import settings
 from infrastructure.detectors.helmet_live import LiveHelmetChecker, LiveSeatbeltChecker
+from infrastructure.detectors.phone_live import LivePhoneChecker
 from domain.line_crossing import (
     CameraMotionGuard, LineCrossingDetector, VirtualLine, image_direction_labels,
 )
@@ -259,6 +260,9 @@ _live_state: dict = {
     # Cinto (seatbelt.onnx em recortes dos carros/caminhões/ônibus rastreados)
     "seatbelt_enabled": False,
     "seatbelt_counts": {},         # {"com_cinto": n, "sem_cinto": m} (veículos decididos)
+    # Celular ao volante (experimental, LIVE_PHONE)
+    "phone_enabled": False,
+    "phone_counts": {},            # {"com_celular": n}
     # Regras de zona (domain/zone_rules.py): polígonos normalizados por câmera
     "zones": [],                   # [{"name", "kind", "points": [[x, y], ...]}]
     "rule_lines": [],              # linhas de regra (PARE, conversão proibida); não mexem na linha de contagem
@@ -518,7 +522,7 @@ def _draw_detections(frame: np.ndarray, detections: list[dict], tracker: Optiona
 
     # Categorias de infração → destaque vermelho
     VIOLATION_CATEGORIES = {"speed_violation", "helmet_violation", "no_helmet", "wrong_way_violation",
-                            "seatbelt_violation", *ZONE_CATEGORIES}
+                            "seatbelt_violation", "phone_violation", *ZONE_CATEGORIES}
 
     COLOR_MAP = {
         "vehicle":          (255, 140,   0),   # laranja
@@ -840,6 +844,14 @@ def _make_seatbelt_checker() -> Optional[LiveSeatbeltChecker]:
     return checker if checker.enabled else None
 
 
+def _make_phone_checker() -> Optional[LivePhoneChecker]:
+    """Celular ao volante (experimental; None se desligado em LIVE_PHONE ou sem modelo)."""
+    if not settings.LIVE_PHONE:
+        return None
+    checker = LivePhoneChecker()
+    return checker if checker.enabled else None
+
+
 def _persist_records(annotated: np.ndarray, frame: np.ndarray, to_save: list[dict], camera_id: str) -> None:
     """Salva o snapshot (anotado + original) e os registros de um quadro no banco."""
     try:
@@ -914,11 +926,13 @@ def _live_processing_loop(url: str, camera_id: str):
     wrong_way_ids: set = set()       # track_ids que cruzaram na contramão (destacados no vídeo)
     helmet = _make_helmet_checker()
     seatbelt = _make_seatbelt_checker()
+    phone = _make_phone_checker()
     zone_engine: Optional[ZoneRuleEngine] = None
     zone_key = None
     with _state_lock:
         _live_state["helmet_enabled"] = helmet is not None
         _live_state["seatbelt_enabled"] = seatbelt is not None
+        _live_state["phone_enabled"] = phone is not None
     wall_start = time.time()
 
     cap = None
@@ -1192,6 +1206,17 @@ def _live_processing_loop(url: str, camera_id: str):
                     for d in seatbelt.update(frame, detections, frame_idx):
                         helmet_dets.append({**d, "label": "person_without_seatbelt", "category": "seatbelt_violation",
                                             "source_model": "seatbelt-live"})
+                if phone is not None:
+                    try:
+                        phone_new = phone.update(frame, detections, frame_idx,
+                                                 frame_time if is_file else frame_time - wall_start,
+                                                 camera_stable=cam_stable)
+                    except Exception as e:           # experimental: nunca derruba o laço
+                        logger.warning("[LIVE-PHONE] %s", e)
+                        phone_new = []
+                    for d in phone_new:
+                        helmet_dets.append({**d, "label": "driver_phone", "category": "phone_violation",
+                                            "source_model": "phone-live"})
 
                 # ── Regras de zona (calçada, faixa, estacionamento) e lotação da moto ──
                 zkey = (repr(zones_cfg), repr(lines_cfg), repr(sorted(zone_params_cfg.items())))
@@ -1215,6 +1240,8 @@ def _live_processing_loop(url: str, camera_id: str):
                     helmet.draw(annotated, detections)
                 if seatbelt is not None:
                     seatbelt.draw(annotated, detections)
+                if phone is not None:
+                    phone.draw(annotated, detections)
                 _draw_zones(annotated, zone_engine, detections, cam_stable)
 
                 # ── Salva no banco de dados ──────────────────────────────────────
@@ -1288,6 +1315,8 @@ def _live_processing_loop(url: str, camera_id: str):
                         _live_state["helmet_counts"] = helmet.counts()
                     if seatbelt is not None:
                         _live_state["seatbelt_counts"] = seatbelt.counts()
+                    if phone is not None:
+                        _live_state["phone_counts"] = phone.counts()
                     _live_state["zone_counts"] = zone_engine.counts()
                     if new_zone_events:
                         _live_state["zone_events"] = (_live_state["zone_events"] + new_zone_events)[-ZONE_EVENTS_MAX:]
@@ -1410,6 +1439,7 @@ def start_live(request: Request, camera_id: str = "demo_synthetic", realtime: Op
             "wrong_way_count": 0,          # allowed_direction é mantido entre sessões
             "helmet_counts": {},
             "seatbelt_counts": {},
+            "phone_counts": {},
             "zone_counts": {},
             "zone_events": [],
             "frames_skipped": 0,
@@ -1539,6 +1569,8 @@ def live_status(request: Request = None):   # None: chamada direta (testes)
             "helmet_counts": dict(s.get("helmet_counts", {})),
             "seatbelt_enabled": s.get("seatbelt_enabled", False),
             "seatbelt_counts": dict(s.get("seatbelt_counts", {})),
+            "phone_enabled": s.get("phone_enabled", False),
+            "phone_counts": dict(s.get("phone_counts", {})),
             "zones": list(s.get("zones", [])),
             "rule_lines": list(s.get("rule_lines", [])),
             "zone_counts": dict(s.get("zone_counts", {})),

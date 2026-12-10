@@ -133,6 +133,7 @@ COLOR_MAP = {
     "animal": (180, 105, 255),   # rosa
     "animal_abandoned_violation": (0, 0, 255),
     "animal_transport_violation": (0, 0, 255),
+    "phone_violation": (0, 0, 255),
     "forbidden_crossing_violation": (0, 0, 255),
     "stop_sign_violation": (0, 0, 255),
 }
