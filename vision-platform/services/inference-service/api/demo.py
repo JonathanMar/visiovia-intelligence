@@ -65,6 +65,7 @@ SUMMARY = {
     "animal": "animal",
     "animal_abandoned_violation": "animal abandonado ao sair do veículo",
     "animal_transport_violation": "animal solto em veículo em movimento",
+    "phone_violation": "celular ao volante",
 }
 
 # A inferência usa CPU: no máximo 2 ao mesmo tempo, e 20 por minuto por pessoa

@@ -1,0 +1,61 @@
+{
+ "limiar": 0.25,
+ "metodo": "recorte do para-brisa + phone_in_driver_hand (igual ao Live)",
+ "negativas": {
+  "imagens": 600,
+  "quadro_inteiro_com_celular": 34,
+  "recorte_com_algum_celular": 31,
+  "verificador_acusou": 0
+ },
+ "positivas": [
+  {
+   "arquivo": "Cell_phone_use_while_driving.jpg",
+   "vista": "interna",
+   "celular_quadro_inteiro": 0.983,
+   "celulares_no_recorte": 0,
+   "verificador_acusou": false
+  },
+  {
+   "arquivo": "Hand_held_phone_in_car.JPG",
+   "vista": "interna",
+   "celular_quadro_inteiro": 0.038,
+   "celulares_no_recorte": 0,
+   "verificador_acusou": false
+  },
+  {
+   "arquivo": "Man_texting_while_driving.jpg",
+   "vista": "externa",
+   "celular_quadro_inteiro": 0.005,
+   "celulares_no_recorte": 0,
+   "verificador_acusou": false
+  },
+  {
+   "arquivo": "Riding_with_calling.jpg",
+   "vista": "externa (moto)",
+   "celular_quadro_inteiro": 0.001,
+   "celulares_no_recorte": 0,
+   "verificador_acusou": false
+  },
+  {
+   "arquivo": "TEXTING_WHILE_DRIVING.jpg",
+   "vista": "externa",
+   "celular_quadro_inteiro": 0.0,
+   "celulares_no_recorte": 0,
+   "verificador_acusou": false
+  },
+  {
+   "arquivo": "Texting_while_Driving__March_28__2013_.jpg",
+   "vista": "interna",
+   "celular_quadro_inteiro": 0.953,
+   "celulares_no_recorte": 10,
+   "verificador_acusou": true
+  },
+  {
+   "arquivo": "Texting_while_at_the_wheel__4351110509_.jpg",
+   "vista": "interna",
+   "celular_quadro_inteiro": 0.849,
+   "celulares_no_recorte": 11,
+   "verificador_acusou": true
+  }
+ ]
+}

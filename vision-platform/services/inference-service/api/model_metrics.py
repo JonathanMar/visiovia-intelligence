@@ -36,6 +36,7 @@ MODELS = {
     "seatbelt": "Cinto de segurança (YOLOv8n, seatbelt.onnx v1.0.0)",
     "wrong_way": "Contramão (regra da linha virtual + rastreador)",
     "zone_rules": "Regras de zona, linhas de regra e lotação (geometria + rastreador, sem modelo novo)",
+    "phone": "Celular ao volante (experimental: para-brisa + lado do motorista, detector trocável)",
 }
 
 CATEGORY_NAMES = {
@@ -48,6 +49,7 @@ CATEGORY_NAMES = {
     "moto_overload_violation": "moto com mais de um passageiro",
     "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
     "animal_abandoned_violation": "animal abandonado ao sair do veículo", "animal_transport_violation": "animal solto em veículo em movimento",
+    "phone_violation": "celular ao volante",
 }
 
 # Métricas medidas fora do dashboard, em imagens que o modelo não viu no treino.
@@ -64,13 +66,14 @@ OFFLINE_METRICS = {
         "fonte": "ultralytics val em models_local/helmet.onnx (2026-12-07)",
     },
     "seatbelt": {
-        "conjunto": "57 fotos originais nunca vistas pelo v1.0.0 (sem vazamento)",
-        "imagens": 57, "precision": 0.765, "recall": 0.650, "map50": 0.732, "map50_95": 0.378,
-        "por_classe_map50": {"sem cinto": 0.772, "com cinto": 0.692},
-        "fonte": "ultralytics val no best.pt da release v1.0.0 (2026-12-07)",
+        "conjunto": "47 fotos sem cópia no treino (57 originais menos 10 cópias achadas por dHash)",
+        "imagens": 47, "precision": 0.782, "recall": 0.667, "map50": 0.735, "map50_95": 0.404,
+        "por_classe_map50": {"sem cinto": 0.809, "com cinto": 0.662},
+        "fonte": "validacao/modelos/cinto_47.json, seatbelt.onnx v1.0.0 (2026-12-09)",
     },
     "wrong_way": None,   # regra geométrica: só validação em campo
     "zone_rules": None,  # idem
+    "phone": None,       # sem base de teste com vista externa: ver docs/CELULAR_AO_VOLANTE.md
 }
 
 MIN_RELIABLE_N = 30
@@ -87,6 +90,8 @@ def model_of(source_model: Optional[str], category: Optional[str], label: Option
         return "helmet"
     if src.startswith("seatbelt") or cat in ("seatbelt_violation", "seatbelt_ok"):
         return "seatbelt"
+    if src.startswith("phone") or cat == "phone_violation":
+        return "phone"
     return "coco"
 
 

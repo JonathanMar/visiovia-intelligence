@@ -102,6 +102,14 @@ class Settings(BaseSettings):
     # O modelo foi treinado com câmeras de trânsito elevadas (vista pelo para-brisa).
     LIVE_SEATBELT: bool = True
     LIVE_SEATBELT_MIN_BOX_PX: int = 96    # veículos menores que isso (altura) não são avaliados
+    # Celular ao volante (experimental, docs/CELULAR_AO_VOLANTE.md): desligado por padrão porque o
+    # detector COCO genérico não acha o celular em vistas externas; PHONE_MODEL_PATH aceita um modelo
+    # especialista treinado com câmeras de via, com as classes (pessoa, celular) em PHONE_CLASS_IDS.
+    LIVE_PHONE: bool = False
+    PHONE_MODEL_PATH: str = ""            # vazio = YOLOv8n COCO (person = 0, cell phone = 67)
+    PHONE_CLASS_IDS: tuple[int, int] = (0, 67)
+    PHONE_CONF: float = 0.25
+    LIVE_PHONE_MIN_BOX_PX: int = 160      # carros menores que isso (altura) não são avaliados
 
     # --- Login (api/auth.py, core/auth_middleware.py) ---
     AUTH_ENABLED: bool = True
