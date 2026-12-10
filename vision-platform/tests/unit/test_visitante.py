@@ -569,3 +569,11 @@ def test_trocar_de_camera_no_limite_usa_a_vaga_da_anterior(admin, sem_threads, m
     r = demo().post("/api/live/start", params={"camera_id": "itaocara_rotatoria"})
     assert r.status_code == 409
     trava.set(); viva.join()
+
+
+def test_imagem_transmitida_e_reduzida(monkeypatch):
+    monkeypatch.setattr(settings, "LIVE_STREAM_MAX_WIDTH", 640)
+    assert live._stream_view(np.zeros((720, 1280, 3), np.uint8)).shape == (360, 640, 3)
+    assert live._stream_view(np.zeros((240, 320, 3), np.uint8)).shape == (240, 320, 3)   # não amplia
+    monkeypatch.setattr(settings, "LIVE_STREAM_MAX_WIDTH", 0)
+    assert live._stream_view(np.zeros((720, 1280, 3), np.uint8)).shape == (720, 1280, 3)
