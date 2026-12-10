@@ -975,6 +975,7 @@
                 <option value="line:forbidden">Conversão/retorno proibido (arts. 206/207)</option>
                 <option value="line:stop">PARE, faixa de retenção (art. 208)</option>
                 <option value="line:solid">Linha contínua (art. 203, V se amarela)</option>
+                <option value="line:red_light">Semáforo: avanço do vermelho (art. 208)</option>
               </optgroup>
             </select>
             <button class="btn" id="zn-draw-btn" onclick="toggleZoneDraw()" style="flex:0 0 auto;white-space:nowrap;font-size:.72rem;padding:.25rem .55rem;">Desenhar</button>
@@ -987,7 +988,7 @@
             Ponto de ônibus: parado após (s):
             <input id="zn-busstop" type="number" min="5" step="5" value="20" onchange="saveZones()" style="width:4.5rem;padding:.2rem .3rem;border:1px solid #cfd8e3;border-radius:4px;font:inherit;font-size:.75rem;">
           </label>
-          <div id="zn-hint" style="margin-top:.25rem;font-size:.72rem;color:#66788c;">Clique em "Desenhar" e marque os vértices no vídeo; termine com duplo clique. Linha de regra: 2 cliques, e escolha na lista o sentido em que ela vale (PARE: o sentido de quem chega à placa). Linha contínua: deixe "qualquer sentido". Ônibus é isento nas zonas de faixa e ponto de ônibus. Essas linhas são independentes da linha de contagem. Tudo fica salvo por câmera e só vale com câmera fixa. A moto com 3 ou mais ocupantes é avaliada sempre.</div>
+          <div id="zn-hint" style="margin-top:.25rem;font-size:.72rem;color:#66788c;">Clique em "Desenhar" e marque os vértices no vídeo; termine com duplo clique. Linha de regra: 2 cliques, e escolha na lista o sentido em que ela vale (PARE: o sentido de quem chega à placa). Linha contínua: deixe "qualquer sentido". Semáforo: a linha na faixa de retenção e uma caixa justa só nas luzes do semáforo daquela aproximação; amarelo não gera suspeita. Ônibus é isento nas zonas de faixa e ponto de ônibus. Essas linhas são independentes da linha de contagem. Tudo fica salvo por câmera e só vale com câmera fixa. A moto com 3 ou mais ocupantes é avaliada sempre.</div>
         </div>
         <div class="feed-title">Eventos recentes</div>
         <div class="feed-list" id="live-feed">
@@ -1334,6 +1335,7 @@
           <div class="pill" onclick="setFilter(this,'bus_stop_violation')">Parado no ponto</div>
           <div class="pill" onclick="setFilter(this,'intersection_block_violation')">Parado no cruzamento</div>
           <div class="pill" onclick="setFilter(this,'solid_line_violation')">Linha contínua</div>
+          <div class="pill" onclick="setFilter(this,'red_light_violation')">Avançou o vermelho</div>
           <div class="pill" onclick="setFilter(this,'animal_abandoned_violation')">Abandono de animal</div>
           <div class="pill" onclick="setFilter(this,'animal_transport_violation')">Animal solto no veículo</div>
           <div class="pill" onclick="setFilter(this,'phone_violation')" title="Experimental: desligado por padrão (LIVE_PHONE). Sem registros enquanto estiver desligado.">Celular (exp.)</div>
@@ -1414,6 +1416,7 @@
           <div class="pill" data-cat="bus_stop_violation" onclick="setReviewFilter('bus_stop_violation')">Parado no ponto</div>
           <div class="pill" data-cat="intersection_block_violation" onclick="setReviewFilter('intersection_block_violation')">Parado no cruzamento</div>
           <div class="pill" data-cat="solid_line_violation" onclick="setReviewFilter('solid_line_violation')">Linha contínua</div>
+          <div class="pill" data-cat="red_light_violation" onclick="setReviewFilter('red_light_violation')">Avançou o vermelho</div>
           <div class="pill" data-cat="animal_abandoned_violation" onclick="setReviewFilter('animal_abandoned_violation')">Abandono de animal</div>
           <div class="pill" data-cat="animal_transport_violation" onclick="setReviewFilter('animal_transport_violation')">Animal solto no veículo</div>
           <div class="pill" data-cat="phone_violation" onclick="setReviewFilter('phone_violation')" title="Experimental: desligado por padrão (LIVE_PHONE). Sem registros enquanto estiver desligado.">Celular (exp.)</div>
@@ -1484,6 +1487,7 @@
           <option value="bus_stop_violation">bus_stop_violation (parado no ponto de ônibus)</option>
           <option value="intersection_block_violation">intersection_block_violation (parado no cruzamento)</option>
           <option value="solid_line_violation">solid_line_violation (cruzou linha contínua)</option>
+          <option value="red_light_violation">red_light_violation (avançou o sinal vermelho)</option>
           <option value="seatbelt_ok">seatbelt_ok (com cinto)</option>
           <option value="vehicle">vehicle</option>
           <option value="person">person</option>
@@ -1538,7 +1542,7 @@
     'illegal_parking_violation','sidewalk_violation','pedestrian_priority_violation','crosswalk_stop_violation',
     'moto_overload_violation','forbidden_crossing_violation','stop_sign_violation',
     'animal_abandoned_violation','animal_transport_violation','phone_violation',
-    'bike_lane_violation','bus_lane_violation','bus_stop_violation','intersection_block_violation','solid_line_violation'];
+    'bike_lane_violation','bus_lane_violation','bus_stop_violation','intersection_block_violation','solid_line_violation','red_light_violation'];
 
 
   // ── Login: sessão, perfil e administração de usuários ─────────────────────
@@ -1769,7 +1773,7 @@
     const m = { vehicle:['Veículo','tag-v'], motorcycle:['Moto','tag-m'], person:['Pessoa','tag-p'],
                  speed_violation:['Excesso Vel.','tag-d'], helmet_violation:['S/ Capacete','tag-d'],
                  seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'], wrong_way_violation:['Contramão','tag-d'],
-                 illegal_parking_violation:['Estac. proibido','tag-d'], sidewalk_violation:['Na calçada','tag-d'], pedestrian_priority_violation:['Pref. pedestre','tag-d'], crosswalk_stop_violation:['Parado na faixa','tag-d'], moto_overload_violation:['Moto +1 passag.','tag-d'], forbidden_crossing_violation:['Conversão proibida','tag-d'], stop_sign_violation:['Não parou no PARE','tag-d'], bike_lane_violation:['Na ciclofaixa','tag-d'], bus_lane_violation:['Faixa de ônibus','tag-d'], bus_stop_violation:['Parado no ponto','tag-d'], intersection_block_violation:['Parado no cruzamento','tag-d'], solid_line_violation:['Linha contínua','tag-d'],
+                 illegal_parking_violation:['Estac. proibido','tag-d'], sidewalk_violation:['Na calçada','tag-d'], pedestrian_priority_violation:['Pref. pedestre','tag-d'], crosswalk_stop_violation:['Parado na faixa','tag-d'], moto_overload_violation:['Moto +1 passag.','tag-d'], forbidden_crossing_violation:['Conversão proibida','tag-d'], stop_sign_violation:['Não parou no PARE','tag-d'], bike_lane_violation:['Na ciclofaixa','tag-d'], bus_lane_violation:['Faixa de ônibus','tag-d'], bus_stop_violation:['Parado no ponto','tag-d'], intersection_block_violation:['Parado no cruzamento','tag-d'], solid_line_violation:['Linha contínua','tag-d'], red_light_violation:['Avançou o vermelho','tag-d'],
                  animal_abandoned_violation:['Abandono de animal','tag-d'], animal_transport_violation:['Animal solto no veículo','tag-d'], phone_violation:['Celular ao volante','tag-d'] };
     const [lbl, cls] = m[cat] || [escA(cat||'Outro'),'tag-o'];
     return `<span class="tag ${cls}">${lbl}</span>`;
@@ -1815,8 +1819,8 @@
     }}
   });
 
-  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', wrong_way_violation:'#8e2f6f', illegal_parking_violation:'#9a5b13', sidewalk_violation:'#7b4fa0', pedestrian_priority_violation:'#b03a2e', crosswalk_stop_violation:'#6d4c41', moto_overload_violation:'#c2185b', animal_abandoned_violation:'#ad1457', animal_transport_violation:'#6a1b9a', forbidden_crossing_violation:'#d84315', stop_sign_violation:'#b71c1c', bike_lane_violation:'#00838f', bus_lane_violation:'#1565c0', bus_stop_violation:'#455a64', intersection_block_violation:'#5e35b1', solid_line_violation:'#827717', other:'#7a8796', phone_violation:'#4e342e' };
-  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Excesso de velocidade (estim.)', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', animal_abandoned_violation:'Animal abandonado ao sair do veículo', animal_transport_violation:'Animal solto em veículo em movimento', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', bike_lane_violation:'Veículo na ciclofaixa', bus_lane_violation:'Veículo na faixa de ônibus', bus_stop_violation:'Parado no ponto de ônibus', intersection_block_violation:'Parado no cruzamento', solid_line_violation:'Cruzou linha contínua', other:'Outros', phone_violation:'Celular ao volante' };
+  const COLORS = { vehicle:'#1f4f8a', motorcycle:'#b07a1a', person:'#5b5f97', speed_violation:'#b54a4a', helmet_violation:'#a94444', seatbelt_violation:'#a05a2c', seatbelt_ok:'#2e7d5b', wrong_way_violation:'#8e2f6f', illegal_parking_violation:'#9a5b13', sidewalk_violation:'#7b4fa0', pedestrian_priority_violation:'#b03a2e', crosswalk_stop_violation:'#6d4c41', moto_overload_violation:'#c2185b', animal_abandoned_violation:'#ad1457', animal_transport_violation:'#6a1b9a', forbidden_crossing_violation:'#d84315', stop_sign_violation:'#b71c1c', bike_lane_violation:'#00838f', bus_lane_violation:'#1565c0', bus_stop_violation:'#455a64', intersection_block_violation:'#5e35b1', solid_line_violation:'#827717', red_light_violation:'#d50000', other:'#7a8796', phone_violation:'#4e342e' };
+  const LABELS = { vehicle:'Veículos', motorcycle:'Motos', person:'Pessoas', speed_violation:'Excesso de velocidade (estim.)', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Com Cinto', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', animal_abandoned_violation:'Animal abandonado ao sair do veículo', animal_transport_violation:'Animal solto em veículo em movimento', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', bike_lane_violation:'Veículo na ciclofaixa', bus_lane_violation:'Veículo na faixa de ônibus', bus_stop_violation:'Parado no ponto de ônibus', intersection_block_violation:'Parado no cruzamento', solid_line_violation:'Cruzou linha contínua', red_light_violation:'Avançou o sinal vermelho', other:'Outros', phone_violation:'Celular ao volante' };
 
   const donutChart = new Chart(document.getElementById('donutChart'), {
     type: 'doughnut',
@@ -2719,8 +2723,8 @@
     bus_lane_violation: 'veículo na faixa de ônibus',
     bus_stop_violation: 'parado no ponto de ônibus',
     intersection_block_violation: 'parado no cruzamento',
-    solid_line_violation: 'cruzou linha contínua' };
-  const LINE_KIND_NAMES = { forbidden: 'conversão proibida', stop: 'PARE', solid: 'linha contínua' };
+    solid_line_violation: 'cruzou linha contínua', red_light_violation: 'avançou o sinal vermelho' };
+  const LINE_KIND_NAMES = { forbidden: 'conversão proibida', stop: 'PARE', solid: 'linha contínua', red_light: 'semáforo' };
   let zones = [], ruleLines = [], zoneParams = {}, zoneDrawing = null;
   // Mesmo critério do servidor (image_direction_labels) para nomear os sentidos de uma linha
   function lineLabels(p) {
@@ -2793,9 +2797,15 @@
     if (!zoneDrawing) return;
     const ox = rr.left - rr.box.left, oy = rr.top - rr.box.top;
     ctx.strokeStyle = '#ffd400'; ctx.fillStyle = 'rgba(255,212,0,.25)'; ctx.lineWidth = 2;
+    const pts = zoneDrawing.kind === 'line:red_light' ? zoneDrawing.points.slice(0, 2) : zoneDrawing.points;
+    if (zoneDrawing.points.length >= 3 && zoneDrawing.kind === 'line:red_light') {   // caixa do semáforo
+      const [[ax, ay], [bx, by]] = [zoneDrawing.points[2], zoneDrawing.points[3] || zoneDrawing.points[2]];
+      ctx.strokeRect(ox + Math.min(ax, bx) * rr.width - 3, oy + Math.min(ay, by) * rr.height - 3,
+                     Math.abs(bx - ax) * rr.width + 6, Math.abs(by - ay) * rr.height + 6);
+    }
     ctx.beginPath();
-    zoneDrawing.points.forEach(([x, y], k) => { const px = ox + x * rr.width, py = oy + y * rr.height; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
-    if (zoneDrawing.points.length > 2) { ctx.closePath(); ctx.fill(); }
+    pts.forEach(([x, y], k) => { const px = ox + x * rr.width, py = oy + y * rr.height; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    if (pts.length > 2) { ctx.closePath(); ctx.fill(); }
     ctx.stroke();
     zoneDrawing.points.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(ox + x * rr.width, oy + y * rr.height, 4, 0, 6.3); ctx.fillStyle = '#ffd400'; ctx.fill(); });
   }
@@ -2807,7 +2817,8 @@
     zoneDrawing = { kind, points: [] };
     ov.style.pointerEvents = 'auto'; ov.style.cursor = 'crosshair';
     btn.textContent = 'Concluir';
-    toast(kind.startsWith('line:') ? 'Clique nas duas pontas da linha sobre o vídeo.'
+    toast(kind === 'line:red_light' ? 'Clique nas duas pontas da faixa de retenção; depois, em dois cantos opostos do semáforo.'
+          : kind.startsWith('line:') ? 'Clique nas duas pontas da linha sobre o vídeo.'
           : 'Clique nos vértices da zona sobre o vídeo; duplo clique ou "Concluir" para fechar.', 'ok');
     drawZonePreview();
   }
@@ -2818,12 +2829,21 @@
     ov.style.pointerEvents = 'none'; ov.style.cursor = ''; btn.textContent = 'Desenhar';
     drawZonePreview();
     if (zd && zd.kind.startsWith('line:')) {
-      if (zd.points.length !== 2) { toast('A linha precisa de 2 pontos.', 'warn'); return; }
-      const kind = zd.kind.slice(5);
+      const kind = zd.kind.slice(5), need = kind === 'red_light' ? 4 : 2;
+      if (zd.points.length !== need) {
+        toast(kind === 'red_light' ? 'Marque a linha (2 cliques) e o semáforo (2 cantos).' : 'A linha precisa de 2 pontos.', 'warn'); return;
+      }
+      const line = zd.points.slice(0, 2);
       let n = ruleLines.filter(l => l.kind === kind).length + 1, name;
       do { name = `${LINE_KIND_NAMES[kind]} ${n++}`; } while (ruleLines.some(l => l.name === name));
-      ruleLines.push({ name, kind, points: zd.points, direction: kind === 'stop' ? lineLabels(zd.points)[0] : null });
-      if (kind === 'stop') toast(`PARE: vale para "${ruleLines[ruleLines.length-1].direction}". Ajuste o sentido na lista se preciso.`, 'ok');
+      const directed = kind === 'stop' || kind === 'red_light';
+      const item = { name, kind, points: line, direction: directed ? lineLabels(line)[0] : null };
+      if (kind === 'red_light') {
+        const [[ax, ay], [bx, by]] = zd.points.slice(2);
+        item.light = [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+      }
+      ruleLines.push(item);
+      if (directed) toast(`${kind === 'stop' ? 'PARE' : 'Semáforo'}: vale para "${item.direction}". Ajuste o sentido na lista se preciso.`, 'ok');
       saveZones(); return;
     }
     if (!zd || zd.points.length < 3) { if (zd) toast('A zona precisa de pelo menos 3 pontos.', 'warn'); return; }
@@ -2841,7 +2861,10 @@
       if (x < 0 || x > 1 || y < 0 || y > 1) return;
       zoneDrawing.points.push([Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
       drawZonePreview();
-      if (zoneDrawing.kind.startsWith('line:') && zoneDrawing.points.length === 2) finishZone();
+      const need = zoneDrawing.kind === 'line:red_light' ? 4 : 2;
+      if (zoneDrawing.kind === 'line:red_light' && zoneDrawing.points.length === 2)
+        toast('Agora clique em dois cantos opostos do semáforo (caixa justa, só as luzes).', 'ok');
+      if (zoneDrawing.kind.startsWith('line:') && zoneDrawing.points.length === need) finishZone();
     });
     ov.addEventListener('dblclick', e => { e.preventDefault(); if (zoneDrawing && !zoneDrawing.kind.startsWith('line:')) { zoneDrawing.points.pop(); finishZone(); } });
     window.addEventListener('resize', drawZonePreview);
@@ -3604,15 +3627,15 @@
   }
 
   function getCategoryColor(cat) {
-    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', illegal_parking_violation:'#d97706', sidewalk_violation:'#9333ea', pedestrian_priority_violation:'#e11d48', crosswalk_stop_violation:'#a16207', moto_overload_violation:'#db2777', forbidden_crossing_violation:'#ea580c', stop_sign_violation:'#b91c1c', bike_lane_violation:'#0891b2', bus_lane_violation:'#2563eb', bus_stop_violation:'#475569', intersection_block_violation:'#6d28d9', solid_line_violation:'#65a30d', other:'#4b5563', phone_violation:'#9f1239' };
+    const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', illegal_parking_violation:'#d97706', sidewalk_violation:'#9333ea', pedestrian_priority_violation:'#e11d48', crosswalk_stop_violation:'#a16207', moto_overload_violation:'#db2777', forbidden_crossing_violation:'#ea580c', stop_sign_violation:'#b91c1c', bike_lane_violation:'#0891b2', bus_lane_violation:'#2563eb', bus_stop_violation:'#475569', intersection_block_violation:'#6d28d9', solid_line_violation:'#65a30d', red_light_violation:'#dc2626', other:'#4b5563', phone_violation:'#9f1239' };
     return colors[cat] || '#4b5563';
   }
   function getCategoryTagClass(cat) {
-    const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', wrong_way_violation:'tag-d', illegal_parking_violation:'tag-d', sidewalk_violation:'tag-d', pedestrian_priority_violation:'tag-d', crosswalk_stop_violation:'tag-d', moto_overload_violation:'tag-d', forbidden_crossing_violation:'tag-d', stop_sign_violation:'tag-d', bike_lane_violation:'tag-d', bus_lane_violation:'tag-d', bus_stop_violation:'tag-d', intersection_block_violation:'tag-d', solid_line_violation:'tag-d', other:'tag-o', phone_violation:'tag-d' };
+    const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', wrong_way_violation:'tag-d', illegal_parking_violation:'tag-d', sidewalk_violation:'tag-d', pedestrian_priority_violation:'tag-d', crosswalk_stop_violation:'tag-d', moto_overload_violation:'tag-d', forbidden_crossing_violation:'tag-d', stop_sign_violation:'tag-d', bike_lane_violation:'tag-d', bus_lane_violation:'tag-d', bus_stop_violation:'tag-d', intersection_block_violation:'tag-d', solid_line_violation:'tag-d', red_light_violation:'tag-d', other:'tag-o', phone_violation:'tag-d' };
     return classes[cat] || 'tag-o';
   }
   function getCategoryLabel(cat) {
-    const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', animal_abandoned_violation:'Animal abandonado ao sair do veículo', animal_transport_violation:'Animal solto em veículo em movimento', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', bike_lane_violation:'Veículo na ciclofaixa', bus_lane_violation:'Veículo na faixa de ônibus', bus_stop_violation:'Parado no ponto de ônibus', intersection_block_violation:'Parado no cruzamento', solid_line_violation:'Cruzou linha contínua', other:'Outro', phone_violation:'Celular ao volante' };
+    const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', animal_abandoned_violation:'Animal abandonado ao sair do veículo', animal_transport_violation:'Animal solto em veículo em movimento', forbidden_crossing_violation:'Conversão/retorno proibido', stop_sign_violation:'Não parou no PARE', bike_lane_violation:'Veículo na ciclofaixa', bus_lane_violation:'Veículo na faixa de ônibus', bus_stop_violation:'Parado no ponto de ônibus', intersection_block_violation:'Parado no cruzamento', solid_line_violation:'Cruzou linha contínua', red_light_violation:'Avançou o sinal vermelho', other:'Outro', phone_violation:'Celular ao volante' };
     return labels[cat] || escA(cat);
   }
 
@@ -3750,7 +3773,7 @@
               stop_sign_violation: 'Não parou no PARE', forbidden_crossing_violation: 'Conversão proibida',
               moto_overload_violation: 'Moto com 3+ ocupantes', animal_abandoned_violation: 'Animal abandonado ao sair do veículo',
               animal_transport_violation: 'Animal solto em veículo em movimento', phone_violation: 'Celular ao volante',
-              bike_lane_violation: 'Veículo na ciclofaixa', bus_lane_violation: 'Veículo na faixa de ônibus', bus_stop_violation: 'Parado no ponto de ônibus', intersection_block_violation: 'Parado no cruzamento', solid_line_violation: 'Cruzou linha contínua' })[c] || c.replace(/_violation$/, '').replace(/_/g, ' ');
+              bike_lane_violation: 'Veículo na ciclofaixa', bus_lane_violation: 'Veículo na faixa de ônibus', bus_stop_violation: 'Parado no ponto de ônibus', intersection_block_violation: 'Parado no cruzamento', solid_line_violation: 'Cruzou linha contínua', red_light_violation: 'Avançou o sinal vermelho' })[c] || c.replace(/_violation$/, '').replace(/_/g, ' ');
   }
 
   async function loadCampusHotspots() {

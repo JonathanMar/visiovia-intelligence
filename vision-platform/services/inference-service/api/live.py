@@ -66,7 +66,7 @@ PUBLIC_CAMERAS = {
         "label": "Tubarão (SC) - cruzamento (Real)",
         "url": "youtube:aL0NXRp-dcY",
         "speed": False,                       # sem calibração: não estima km/h
-        "description": "Cruzamento das ruas Expedicionário e Padre Nóbrega: semáforo, duas faixas de pedestres, "
+        "description": "Cruzamento das ruas Expedicionário e Padre Nóbrega: dois semáforos, duas faixas de pedestres, "
                        "placa de proibido seguir em frente e muitas motos",
         "line": [0.5, 0.45, 0.5, 0.95],
         "rules": {
@@ -81,6 +81,15 @@ PUBLIC_CAMERAS = {
                 # direita a partir do cruzamento (subindo na imagem) é proibido
                 {"name": "proibido seguir em frente", "kind": "forbidden",
                  "points": [[0.71, 0.445], [0.92, 0.515]], "direction": "subindo"},
+                # semáforos (conferidos em 43 quadros de 2026-12-10, à noite): o de x≈0,54 controla a
+                # rua da esquerda e o de x≈0,38, a rua da direita (fases opostas).
+                # Linha na borda de saída de cada faixa de pedestres: só conta quem atravessou a faixa
+                {"name": "semáforo rua da esquerda", "kind": "red_light",
+                 "points": [[0.09, 0.61], [0.355, 0.50]], "direction": "descendo",
+                 "light": [0.536, 0.294, 0.55, 0.344]},
+                {"name": "semáforo rua da direita", "kind": "red_light",
+                 "points": [[0.585, 0.49], [0.82, 0.59]], "direction": "descendo",
+                 "light": [0.378, 0.292, 0.393, 0.347]},
             ],
             "params": {},
         },
@@ -212,9 +221,10 @@ class ZoneIn(BaseModel):
 
 class RuleLineIn(BaseModel):
     name: str
-    kind: str                       # forbidden | stop
+    kind: str                       # forbidden | stop | solid | red_light
     points: list[list[float]]       # [[x1, y1], [x2, y2]] normalizados
     direction: Optional[str] = None # sentido na imagem em que a regra vale; None = qualquer
+    light: Optional[list[float]] = None   # red_light: caixa do semáforo [x1, y1, x2, y2] normalizada
 
 
 class ZonesConfigRequest(BaseModel):
@@ -301,6 +311,7 @@ INFRACTION_LABELS = {
     "bus_stop_violation": "Parado no ponto de ônibus",
     "intersection_block_violation": "Parado no cruzamento",
     "solid_line_violation": "Cruzou linha contínua",
+    "red_light_violation": "Avançou o sinal vermelho",
 }
 VEHICLE_LABELS = {"car": "carro", "motorcycle": "moto", "bus": "ônibus", "truck": "caminhão",
                   "bicycle": "bicicleta", "person": "pessoa"}
@@ -309,7 +320,7 @@ _ZONE_KIND_CATEGORIES = {"no_parking": ["illegal_parking_violation"], "sidewalk"
                          "bike_lane": ["bike_lane_violation"], "bus_lane": ["bus_lane_violation"],
                          "bus_stop": ["bus_stop_violation"], "intersection": ["intersection_block_violation"]}
 _LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"],
-                         "solid": ["solid_line_violation"]}
+                         "solid": ["solid_line_violation"], "red_light": ["red_light_violation"]}
 
 
 def _monitored(speed: bool, helmet: bool, seatbelt: bool, phone: bool, allowed_dir: Optional[str],
@@ -861,8 +872,9 @@ def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDe
 ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255),
                "bike_lane": (200, 170, 0), "bus_lane": (220, 90, 30), "bus_stop": (60, 160, 230),
                "intersection": (180, 60, 220)}
-LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200), "solid": (255, 0, 255)}
-LINE_TAGS = {"forbidden": "PROIBIDO", "stop": "PARE", "solid": "CONTINUA"}
+LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200), "solid": (255, 0, 255), "red_light": (0, 0, 255)}
+LIGHT_STATE_COLORS = {"red": (0, 0, 255), "yellow": (0, 215, 255), "green": (0, 200, 0)}
+LINE_TAGS = {"forbidden": "PROIBIDO", "stop": "PARE", "solid": "CONTINUA", "red_light": "SINAL"}
 
 
 def _ascii(text: str) -> str:
@@ -876,7 +888,7 @@ ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_v
               "bus_lane_violation": "NA FAIXA DE ONIBUS",
               "bus_stop_violation": "PARADO NO PONTO",
               "intersection_block_violation": "PARADO NO CRUZAMENTO",
-              "solid_line_violation": "CRUZOU LINHA CONT."}
+              "solid_line_violation": "CRUZOU LINHA CONT.", "red_light_violation": "AVANCOU O VERMELHO"}
 
 
 def _load_zones_file() -> dict:
@@ -969,6 +981,13 @@ def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: l
         ty = max(th + 4, min(p1[1], p2[1]) - 8)
         cv2.rectangle(img, (tx - 3, ty - th - 4), (tx + tw + 3, ty + 4), (0, 0, 0), -1)
         cv2.putText(img, text, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        if ln.light is not None:                   # caixa do semáforo na cor que está sendo lida
+            st = engine.light_states().get(ln.name, "unknown")
+            lc = LIGHT_STATE_COLORS.get(st, (160, 160, 160))
+            bx1, by1, bx2, by2 = ln.light
+            q1, q2 = (int(bx1 * w) - 2, int(by1 * h) - 2), (int(bx2 * w) + 2, int(by2 * h) + 2)
+            cv2.rectangle(img, q1, q2, (0, 0, 0), 4)
+            cv2.rectangle(img, q1, q2, lc, 2)
     flagged = engine.flagged()
     for d in detections:
         cat = flagged.get(d.get("track_id"))
@@ -1400,7 +1419,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     zone_engine = _build_zone_engine(zones_cfg, zone_params_cfg, zone_engine, lines_cfg)
                 zone_dets, new_zone_events = [], []
                 for zev in zone_engine.update(detections, frame_idx, frame_time if is_file else frame_time - wall_start,
-                                              camera_stable=cam_stable):
+                                              camera_stable=cam_stable, frame=frame):
                     new_zone_events.append(zev.as_dict())
                     det_z = next((d for d in detections if d.get("track_id") == zev.track_id), None)
                     if det_z is not None:

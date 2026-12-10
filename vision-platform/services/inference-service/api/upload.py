@@ -141,6 +141,7 @@ COLOR_MAP = {
     "bus_stop_violation": (0, 0, 255),
     "intersection_block_violation": (0, 0, 255),
     "solid_line_violation": (0, 0, 255),
+    "red_light_violation": (0, 0, 255),
 }
 
 

@@ -239,6 +239,7 @@ def get_stats(
             "bus_stop_violations": by_category.get("bus_stop_violation", 0),
             "intersection_block_violations": by_category.get("intersection_block_violation", 0),
             "solid_line_violations": by_category.get("solid_line_violation", 0),
+            "red_light_violations": by_category.get("red_light_violation", 0),
         },
         "traffic_metrics": traffic_metrics,
         "national_benchmark": national_benchmark,
@@ -662,7 +663,7 @@ def get_camera_comparison(
                 'pedestrian_priority_violation', 'crosswalk_stop_violation', 'moto_overload_violation',
                 'forbidden_crossing_violation', 'stop_sign_violation', 'bike_lane_violation',
                 'bus_lane_violation', 'bus_stop_violation', 'intersection_block_violation',
-                'solid_line_violation')
+                'solid_line_violation', 'red_light_violation')
                 THEN 1 ELSE 0 END) AS zone_violations,
             SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct,
             SUM(CASE WHEN is_correct = 0 THEN 1 ELSE 0 END) AS incorrect,
