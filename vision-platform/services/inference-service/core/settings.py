@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     # Especialistas (capacete/cinto) em upload de imagem: confiança mínima das caixas
     SPECIALIST_CONF: float = 0.40
     # Capacete no Live: o modelo helmet.onnx roda em recortes das motos rastreadas
+    # Imagem enviada ao navegador (não afeta a detecção): pelo site passam ~300 KB/s; 640 px e
+    # qualidade 60 dão ~58 KB por quadro (1280 px/75 davam ~280 KB e ~1 quadro/s)
+    LIVE_STREAM_MAX_WIDTH: int = 640
+    LIVE_STREAM_JPEG_QUALITY: int = 60
     LIVE_HELMET: bool = True
     LIVE_HELMET_CONF: float = 0.40        # confiança mínima da caixa do modelo de capacete
     LIVE_HELMET_EVERY_N: int = 4          # roda a cada N frames por moto (custo de CPU)
