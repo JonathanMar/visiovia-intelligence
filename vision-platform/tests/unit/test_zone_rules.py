@@ -280,3 +280,135 @@ class TestRuleLines:
             RuleLine("x", "lava", ((0.2, 0.5), (0.8, 0.5)))
         ln = RuleLine("x", "forbidden", ((0.2, 0.5), (0.8, 0.5)), "subindo")
         assert RuleLine.from_dict(ln.as_dict()) == ln
+
+
+# ── Ciclofaixa, faixa de ônibus, ponto de ônibus, cruzamento e linha contínua ─────────────
+from domain.zone_rules import (  # noqa: E402
+    BIKE_LANE, BUS_LANE, BUS_STOP, INTERSECTION_BLOCK, SOLID_LINE, RuleLine,
+)
+
+
+def _run(eng, frames, fps=10.0):
+    out = []
+    for i, dets in enumerate(frames):
+        out += eng.update(dets, i, i / fps)
+    return out
+
+
+class TestFaixasECruzamento:
+    def test_ciclofaixa_carro_dispara_bicicleta_nao(self):
+        eng = ZoneRuleEngine([Zone("ciclo", "bike_lane", SQUARE)])
+        evs = _run(eng, [[veh(1, 0.5, 0.5), veh(2, 0.5, 0.55, label="bicycle")] for _ in range(6)])
+        assert [(e.category, e.track_id) for e in evs] == [(BIKE_LANE, 1)]
+
+    def test_ciclofaixa_passagem_rapida_nao_dispara(self):
+        eng = ZoneRuleEngine([Zone("ciclo", "bike_lane", SQUARE)])
+        frames = [[veh(1, 0.5, 0.5)]] * 3 + [[veh(1, 0.8, 0.8)]] * 5
+        assert _run(eng, frames) == []
+
+    def test_faixa_onibus_carro_por_tempo_onibus_nao(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        # carro andando dentro da faixa por 3,5 s; ônibus o tempo todo
+        frames = [[veh(1, 0.45 + 0.001 * i, 0.5), veh(2, 0.5, 0.58, label="bus")] for i in range(36)]
+        evs = _run(eng, frames)
+        assert [(e.category, e.track_id) for e in evs] == [(BUS_LANE, 1)]
+        assert evs[0].detail["dentro_s"] >= 3.0
+
+    def test_onibus_que_o_coco_chama_de_caminhao_nao_dispara(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        # mesmo ônibus alternando "bus"/"truck" (2 de cada 5 quadros como bus); caminhão de verdade ao lado
+        frames = [[veh(1, 0.5, 0.5, label="bus" if i % 5 < 2 else "truck"), veh(2, 0.45, 0.45, label="truck")]
+                  for i in range(80)]
+        evs = _run(eng, frames)
+        assert [(e.category, e.track_id) for e in evs] == [(BUS_LANE, 2)]
+
+    def test_faixa_onibus_conversao_rapida_nao_dispara(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        frames = [[veh(1, 0.5, 0.5)]] * 15 + [[veh(1, 0.8, 0.5)]] * 30   # 1,5 s dentro e sai
+        assert _run(eng, frames) == []
+
+    def test_ponto_onibus_parado(self):
+        eng = ZoneRuleEngine([Zone("ponto", "bus_stop", SQUARE)], ZoneRuleParams(bus_stop_dwell_s=2.0))
+        frames = [[veh(1, 0.5, 0.5), veh(2, 0.45, 0.45, label="bus")] for _ in range(25)]
+        evs = _run(eng, frames)
+        assert [(e.category, e.track_id) for e in evs] == [(BUS_STOP, 1)]
+
+    def test_cruzamento_parado_dispara_passando_nao(self):
+        eng = ZoneRuleEngine([Zone("cruz", "intersection", SQUARE)], ZoneRuleParams(intersection_stop_s=2.0))
+        parado = [[veh(1, 0.5, 0.5), veh(2, 0.41 + 0.01 * i, 0.45)] for i in range(18)]
+        evs = _run(eng, parado + [[veh(1, 0.5, 0.5)]] * 5)
+        assert [(e.category, e.track_id) for e in evs] == [(INTERSECTION_BLOCK, 1)]
+
+    def test_linha_continua_cruzar_dispara(self):
+        ln = RuleLine("contínua", "solid", ((0.5, 0.1), (0.5, 0.9)))
+        eng = ZoneRuleEngine(lines=[ln])
+        frames = [[veh(1, 0.40 + 0.02 * i, 0.5)] for i in range(10)]
+        evs = _run(eng, frames)
+        assert [(e.category, e.track_id) for e in evs] == [(SOLID_LINE, 1)]
+
+    def test_linha_continua_sentido_configurado(self):
+        ln = RuleLine("contínua", "solid", ((0.5, 0.1), (0.5, 0.9)), "para a esquerda")
+        eng = ZoneRuleEngine(lines=[ln])
+        frames = [[veh(1, 0.40 + 0.02 * i, 0.5)] for i in range(10)]     # vai para a direita
+        assert _run(eng, frames) == []
+
+    def test_camera_moveu_zera_tempos(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        for i in range(20):
+            eng.update([veh(1, 0.5, 0.5)], i, i / 10)
+        eng.update([veh(1, 0.5, 0.5)], 20, 2.0, camera_stable=False)
+        evs = []
+        for i in range(21, 40):                                        # mais 1,9 s: não chega a 3 s
+            evs += eng.update([veh(1, 0.5, 0.5)], i, i / 10)
+        assert evs == []
+
+
+class TestRevisaoFaixas:
+    """Casos levantados na revisão (QA/segurança) das regras novas."""
+
+    def test_onibus_que_comeca_como_caminhao_nao_dispara(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        # 3 s inteiros como "truck" (chegando de longe), depois metade dos quadros como "bus"
+        frames = [[veh(1, 0.5, 0.5, label="truck" if i < 30 or i % 2 else "bus")] for i in range(100)]
+        assert _run(eng, frames) == []
+
+    def test_caminhao_de_verdade_dispara_depois_da_confirmacao(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        evs = _run(eng, [[veh(1, 0.5, 0.5, label="truck")] for _ in range(70)])
+        assert [(e.category, e.track_id) for e in evs] == [(BUS_LANE, 1)]
+        assert evs[0].detail["dentro_s"] >= 6.0          # 3 s + 3 s de confirmação
+
+    def test_falha_de_um_quadro_nao_zera_faixa_de_onibus_nem_ciclofaixa(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE),
+                              Zone("ciclo", "bike_lane", ((0.0, 0.0), (0.3, 0.0), (0.3, 0.3), (0.0, 0.3)))])
+        frames = []
+        for i in range(60):
+            if i % 4 == 3:
+                frames.append([])                          # detecção falhou neste quadro
+            else:
+                frames.append([veh(1, 0.5, 0.5), veh(2, 0.15, 0.2)])
+        cats = {(e.category, e.track_id) for e in _run(eng, frames)}
+        assert cats == {(BUS_LANE, 1), (BIKE_LANE, 2)}
+
+    def test_cruzamento_oculto_nao_conta_tempo_sem_ver(self):
+        eng = ZoneRuleEngine([Zone("cruz", "intersection", SQUARE)])
+        frames = [[veh(1, 0.5, 0.5)]] * 10 + [[]] * 100 + [[veh(1, 0.5, 0.5)]]   # 1 s visto, 10 s oculto
+        assert _run(eng, frames) == []
+
+    def test_estado_de_trilha_sumida_e_descartado(self):
+        eng = ZoneRuleEngine([Zone("bus", "bus_lane", SQUARE)])
+        _run(eng, [[veh(i, 0.5, 0.5)] for i in range(1, 50)])
+        assert len(eng._bus_votes) == 49
+        eng.update([], 1000, 100.0)
+        assert eng._bus_votes == {} and eng._track_seen == {} and eng._last_foot == {}
+
+    @pytest.mark.parametrize("bad", [{"bus_vote_frac": float("nan")}, {"bus_vote_frac": 2.0},
+                                     {"bus_vote_frac": "AAAA"}, {"bus_lane_min_s": -1},
+                                     {"intersection_stop_s": float("inf")}, {"lane_min_frames": 0},
+                                     {"lane_min_frames": 2.5}, {"parking_dwell_s": True}])
+    def test_parametros_invalidos_rejeitados(self, bad):
+        with pytest.raises(ValueError):
+            ZoneRuleParams(**bad)
+
+    def test_parametro_inteiro_aceita_float_integral(self):
+        assert ZoneRuleParams(lane_min_frames=5.0).lane_min_frames == 5

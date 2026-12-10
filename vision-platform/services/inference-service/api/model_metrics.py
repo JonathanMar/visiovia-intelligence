@@ -50,6 +50,11 @@ CATEGORY_NAMES = {
     "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
     "animal_abandoned_violation": "animal abandonado ao sair do veículo", "animal_transport_violation": "animal solto em veículo em movimento",
     "phone_violation": "celular ao volante",
+    "bike_lane_violation": "veículo na ciclofaixa",
+    "bus_lane_violation": "veículo na faixa de ônibus",
+    "bus_stop_violation": "parado no ponto de ônibus",
+    "intersection_block_violation": "parado no cruzamento",
+    "solid_line_violation": "cruzou linha contínua",
 }
 
 # Métricas medidas fora do dashboard, em imagens que o modelo não viu no treino.

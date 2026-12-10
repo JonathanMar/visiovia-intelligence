@@ -17,7 +17,9 @@ import logging
 import time
 import queue
 import threading
+import unicodedata
 import uuid as _uuid
+from dataclasses import asdict
 from typing import AsyncGenerator, Optional
 
 import anyio
@@ -294,12 +296,20 @@ INFRACTION_LABELS = {
     "moto_overload_violation": "Moto com 3 ou mais pessoas",
     "animal_abandoned_violation": "Abandono de animal",
     "animal_transport_violation": "Animal solto no veículo",
+    "bike_lane_violation": "Veículo na ciclofaixa",
+    "bus_lane_violation": "Veículo na faixa de ônibus",
+    "bus_stop_violation": "Parado no ponto de ônibus",
+    "intersection_block_violation": "Parado no cruzamento",
+    "solid_line_violation": "Cruzou linha contínua",
 }
 VEHICLE_LABELS = {"car": "carro", "motorcycle": "moto", "bus": "ônibus", "truck": "caminhão",
                   "bicycle": "bicicleta", "person": "pessoa"}
 _ZONE_KIND_CATEGORIES = {"no_parking": ["illegal_parking_violation"], "sidewalk": ["sidewalk_violation"],
-                         "crosswalk": ["pedestrian_priority_violation", "crosswalk_stop_violation"]}
-_LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"]}
+                         "crosswalk": ["pedestrian_priority_violation", "crosswalk_stop_violation"],
+                         "bike_lane": ["bike_lane_violation"], "bus_lane": ["bus_lane_violation"],
+                         "bus_stop": ["bus_stop_violation"], "intersection": ["intersection_block_violation"]}
+_LINE_KIND_CATEGORIES = {"forbidden": ["forbidden_crossing_violation"], "stop": ["stop_sign_violation"],
+                         "solid": ["solid_line_violation"]}
 
 
 def _monitored(speed: bool, helmet: bool, seatbelt: bool, phone: bool, allowed_dir: Optional[str],
@@ -848,13 +858,25 @@ def _draw_line_events_overlay(img: np.ndarray, crossing: Optional[LineCrossingDe
 
 
 # ── Zonas: persistência por câmera e desenho ─────────────────────────────────
-ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255)}
-LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200)}
+ZONE_COLORS = {"no_parking": (0, 140, 255), "sidewalk": (200, 120, 255), "crosswalk": (255, 255, 255),
+               "bike_lane": (200, 170, 0), "bus_lane": (220, 90, 30), "bus_stop": (60, 160, 230),
+               "intersection": (180, 60, 220)}
+LINE_COLORS = {"forbidden": (0, 0, 255), "stop": (0, 0, 200), "solid": (255, 0, 255)}
+LINE_TAGS = {"forbidden": "PROIBIDO", "stop": "PARE", "solid": "CONTINUA"}
+
+
+def _ascii(text: str) -> str:
+    return unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
 ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
               "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
               "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
               "moto_overload_violation": "MOTO +1 PASSAG.", "animal_abandoned_violation": "ANIMAL ABANDONADO",
-              "animal_transport_violation": "ANIMAL SOLTO NO VEICULO"}
+              "animal_transport_violation": "ANIMAL SOLTO NO VEICULO",
+              "bike_lane_violation": "NA CICLOFAIXA",
+              "bus_lane_violation": "NA FAIXA DE ONIBUS",
+              "bus_stop_violation": "PARADO NO PONTO",
+              "intersection_block_violation": "PARADO NO CRUZAMENTO",
+              "solid_line_violation": "CRUZOU LINHA CONT."}
 
 
 def _load_zones_file() -> dict:
@@ -898,11 +920,20 @@ def _build_zone_engine(zones: list[dict], params: dict, previous: Optional[ZoneR
         except (ValueError, TypeError) as e:
             logger.warning("[LIVE] linha de regra ignorada: %s", e)
     known = ZoneRuleParams.__dataclass_fields__
-    prm = ZoneRuleParams(**{k: v for k, v in (params or {}).items() if k in known})
+    prm = ZoneRuleParams()
+    for k, v in (params or {}).items():          # zonas.json editado à mão: ignora só o valor ruim
+        if k not in known:
+            continue
+        try:
+            prm = ZoneRuleParams(**{**asdict(prm), k: v})
+        except (ValueError, TypeError) as e:
+            logger.warning("[LIVE] parâmetro de zona ignorado: %s", e)
     eng = ZoneRuleEngine(valid, prm, lines=valid_lines)
     if previous is not None:            # zonas mudaram no meio da sessão: mantém o histórico
         eng.events = previous.events
         eng._fired = previous._fired
+        eng._bus_votes = previous._bus_votes        # sem isso, o ônibus já na faixa volta a ser "truck"
+        eng._track_seen = previous._track_seen
     return eng
 
 
@@ -917,16 +948,22 @@ def _draw_zones(img: np.ndarray, engine: Optional[ZoneRuleEngine], detections: l
             color = ZONE_COLORS.get(z.kind, (200, 200, 200))
             cv2.fillPoly(overlay, [pts], color)
             cv2.polylines(img, [pts], True, color, 2, cv2.LINE_AA)
-            cv2.putText(img, z.name, tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+            name = _ascii(z.name)               # fonte Hershey do OpenCV só desenha ASCII ("??" nos acentos)
+            (tw, th), _ = cv2.getTextSize(name, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+            tx, ty = int(pts[0][0]), max(th + 4, int(pts[0][1]))
+            cv2.rectangle(img, (tx - 2, ty - th - 3), (tx + tw + 2, ty + 3), (0, 0, 0), -1)
+            cv2.putText(img, name, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
         alpha = 0.18 if cam_stable else 0.06
         cv2.addWeighted(overlay, alpha, img, 1 - alpha, 0, img)
     for ln in engine.lines:
         (x1, y1), (x2, y2) = ln.points
         p1, p2 = (int(x1 * w), int(y1 * h)), (int(x2 * w), int(y2 * h))
         color = LINE_COLORS.get(ln.kind, (0, 0, 255))
+        cv2.line(img, p1, p2, (0, 0, 0), 6, cv2.LINE_AA)        # contorno: a linha contínua fica sobre a pintura
         cv2.line(img, p1, p2, color, 3, cv2.LINE_AA)
-        tag = "PARE" if ln.kind == "stop" else "PROIBIDO"
-        text = tag if ln.name.upper() == tag else f"{ln.name}: {tag}"   # sem "PARE: PARE"
+        tag = LINE_TAGS.get(ln.kind, "PROIBIDO")
+        name = _ascii(ln.name)
+        text = tag if name.upper() == tag else f"{name}: {tag}"   # sem "PARE: PARE"
         (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
         tx = max(2, min(min(p1[0], p2[0]) + 4, w - tw - 6))                # não corta na borda
         ty = max(th + 4, min(p1[1], p2[1]) - 8)
@@ -1861,6 +1898,7 @@ def get_zones(camera_id: Optional[str] = None):
         events, counts = [], {}
     defaults = asdict(ZoneRuleParams())
     return {"camera_id": camera_id or cur_cam, "zones": zones, "lines": lines, "params": {**defaults, **params},
+            "custom_params": params,
             "kinds": {k: ZONE_KIND_LABELS[k] for k in ZONE_KINDS},
             "line_kinds": {k: RULE_LINE_KIND_LABELS[k] for k in RULE_LINE_KINDS},
             "categories": list(ZONE_CATEGORIES),
@@ -1894,7 +1932,7 @@ def update_zones(req: ZonesConfigRequest):
         return JSONResponse(status_code=422, content={"detail": f"Parâmetros desconhecidos: {bad}"})
     try:
         ZoneRuleParams(**params)
-    except TypeError as e:
+    except (TypeError, ValueError) as e:
         return JSONResponse(status_code=422, content={"detail": str(e)})
     with _state_lock:
         cam = req.camera_id or _live_state.get("camera_id")
