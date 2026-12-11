@@ -840,3 +840,26 @@ def test_limites_de_zonas_e_linhas_na_api():
     with pytest.raises(pydantic.ValidationError):
         live.ZonesConfigRequest(lines=[{**ln, "name": "n" * 81}])
     assert len(live.ZonesConfigRequest(lines=[ln] * 30).lines) == 30
+
+
+def test_lista_de_tipos_no_teste_de_imagens_acompanha_o_sistema():
+    import re
+    html = open(os.path.join(os.path.dirname(__file__), "../../services/inference-service/static/teste.html"),
+                encoding="utf-8").read()
+    bloco = html[html.index('<details class="tipos"'):html.index("</details>")]
+    cats = re.findall(r'<li data-cat="([^"]+)"', bloco)
+    assert len(cats) == len(set(cats)) == len(re.findall(r"<li", bloco))
+    assert set(cats) == set(live.INFRACTION_LABELS)           # categoria nova: acrescente na lista
+    assert f"({len(cats)} infrações)" in bloco
+    for cam in set(re.findall(r'data-cam="([^"]+)"', bloco)):
+        assert cam in live.PUBLIC_CAMERAS and live.PUBLIC_CAMERAS[cam]["url"] != "synthetic", cam
+    # Vale para os padrões do código: se a equipe salvar zonas destas câmeras em validacao/zonas.json,
+    # elas substituem os padrões e a lista precisa ser revista.
+    # quem é citado como "já configurado" tem mesmo a regra na câmera
+    regras = {"tubarao_cruzamento": {"red_light", "forbidden", "crosswalk"}, "natal_prudente": {"crosswalk"},
+              "itaocara_rotatoria": {"stop"}}
+    for cam, kinds in regras.items():
+        r = live.PUBLIC_CAMERAS[cam]["rules"]
+        assert kinds <= {z["kind"] for z in r["zones"]} | {l["kind"] for l in r["lines"]}
+    for cam in ("br101_itajai", "tamoios_sp"):
+        assert live.PUBLIC_CAMERAS[cam].get("speed") is not False
