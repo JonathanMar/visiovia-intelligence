@@ -1433,13 +1433,19 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                 if zkey != zone_key:
                     zone_engine = _build_zone_engine(zones_cfg, zone_params_cfg, zone_engine, lines_cfg)
                     zone_key = zkey                # só depois de construir: falha tenta de novo no próximo quadro
-                zone_dets, new_zone_events = [], []
+                zone_dets, new_zone_events, late_dets = [], [], []
                 for zev in zone_engine.update(detections, frame_idx, frame_time if is_file else frame_time - wall_start,
                                               camera_stable=cam_stable, frame=frame):
                     new_zone_events.append(zev.as_dict())
                     det_z = next((d for d in detections if d.get("track_id") == zev.track_id), None)
-                    if det_z is None and zev.bbox:     # confirmado depois que o veículo sumiu: última caixa vista
-                        det_z = {"track_id": zev.track_id, "bbox": list(zev.bbox)}
+                    if det_z is None and zev.bbox:
+                        # confirmado depois que o veículo saiu do quadro: a evidência é a última caixa
+                        # no quadro em que ele foi visto (o atual mostraria a rua vazia)
+                        late = {"track_id": zev.track_id, "bbox": list(zev.bbox), "confidence": zev.confidence,
+                                "label": zev.label, "category": zev.category, "source_model": "zone-rules"}
+                        if zev.seen_frame is not None:
+                            late_dets.append((late, zev.seen_frame))
+                        continue
                     if det_z is not None:
                         zone_dets.append({**det_z, "label": zev.label, "category": zev.category,
                                           "source_model": "zone-rules"})
@@ -1465,7 +1471,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                         new_infr.append({**d, "category": "speed_violation"})
                 if len(speed_ids) > 5000:
                     speed_ids.clear()
-                if new_infr:
+                if new_infr or late_dets:
                     items = []
                     with _state_lock:
                         seq = st.get("infractions_seq", 0)
@@ -1474,6 +1480,9 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                             continue
                         seq += 1
                         items.append(_infraction_item(d, frame, seq))   # recorte sem caixas/rótulos
+                    for d, seen in late_dets:
+                        seq += 1
+                        items.append(_infraction_item(d, seen, seq))
                     if items:
                         with _state_lock:
                             if mine():
@@ -1529,6 +1538,9 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     # Gravação em thread separada (JPEG + SQLite custavam ~20% do laço).
                     # Fila limitada: se encher, o laço espera; nenhum registro é descartado.
                     persist_q.put((annotated, frame, to_save, camera_id))
+                if persist:
+                    for d, seen in late_dets:        # snapshot do quadro em que o veículo foi visto
+                        persist_q.put((seen, seen, [d], camera_id))
 
                 # Codifica como JPEG base64 a imagem que vai para o navegador. Ela é reduzida
                 # (LIVE_STREAM_MAX_WIDTH): pelo site (Vercel → Tailscale) passam ~300 KB/s, e o quadro

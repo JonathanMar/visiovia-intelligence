@@ -361,6 +361,8 @@ class ZoneEvent:
     timestamp_s: float
     detail: dict = field(default_factory=dict)
     bbox: Optional[list] = None      # última caixa vista (o veículo pode já ter sumido ao confirmar)
+    seen_frame: object = field(default=None, repr=False, compare=False)  # quadro dessa caixa (se já sumiu)
+    confidence: Optional[float] = None
 
     def as_dict(self) -> dict:
         return {"categoria": self.category, "track_id": self.track_id, "classe": self.label,
@@ -453,8 +455,10 @@ class ZoneRuleEngine:
         # Um detector por linha de regra (ponto de apoio do veículo, não o centróide)
         self._lights = {ln.name: LightState(self.params.light_confirm) for ln in self.lines if ln.kind == "red_light"}
         self._last_t: Optional[float] = None
-        self._pending: dict[tuple[str, int], tuple] = {}
-        self._last_bbox: dict[int, list] = {}     # (linha, tid) -> cruzamento a confirmar
+        self._pending: dict[tuple[str, int], tuple] = {}     # (linha, tid) -> cruzamento a confirmar
+        self._last_bbox: dict[int, list] = {}                  # tid -> última caixa vista
+        self._last_conf: dict[int, float] = {}                 # tid -> confiança da última detecção
+        self._seen_frame: dict[int, object] = {}               # tid com cruzamento pendente -> último quadro visto
         self._line_det = LineCrossingDetector([ln.virtual_line() for ln in self.lines],
                                               classes=MOTOR_VEHICLE_LABELS) if self.lines else None
         self._history: dict[int, deque] = {}           # tid -> deque[(t, x, y)] do ponto de apoio
@@ -488,12 +492,13 @@ class ZoneRuleEngine:
         return next((z for z in self._zones(kind) if z.contains(x, y)), None)
 
     def _emit(self, out: list, category: str, tid: int, label: str, zone: Optional[str],
-              frame_idx: int, t: float, bbox=None, **detail) -> None:
+              frame_idx: int, t: float, bbox=None, seen_frame=None, confidence=None, **detail) -> None:
         key = (category, tid)
         if key in self._fired:
             return
         self._fired.add(key)
-        ev = ZoneEvent(category, tid, label, zone, frame_idx, t, detail, bbox=bbox)
+        ev = ZoneEvent(category, tid, label, zone, frame_idx, t, detail, bbox=bbox, seen_frame=seen_frame,
+                       confidence=confidence)
         self.events.append(ev)
         out.append(ev)
 
@@ -519,6 +524,7 @@ class ZoneRuleEngine:
         if self._line_det is not None:
             self._line_det.reset_positions()
         self._pending.clear()
+        self._seen_frame.clear()
         self._lights = {ln.name: LightState(self.params.light_confirm) for ln in self.lines if ln.kind == "red_light"}
 
     def light_states(self) -> dict[str, str]:
@@ -683,15 +689,22 @@ class ZoneRuleEngine:
         if self._line_det is not None:
             self._line_det.forget(name, tid)
 
-    def _confirm_crossings(self, vehicles: list[dict], frame_idx: int, t: float, new: list) -> None:
+    def _confirm_crossings(self, vehicles: list[dict], frame_idx: int, t: float, new: list, frame=None) -> None:
         """Confirma cruzamentos pendentes de quem se afastou ``line_confirm_dist`` do outro lado e
         descarta quem voltou para o lado de origem. Trilha que some (oclusão, troca de id) ou não se
         afasta a tempo: decide pela última posição vista, do outro lado já basta."""
         if not self._pending:
+            self._seen_frame.clear()
             return
         p = self.params
         by_name = {ln.name: ln for ln in self.lines}
         feet = {d["track_id"]: _foot(d["bbox"]) for d in vehicles}
+        pend = {tid for _, tid in self._pending}
+        for tid in [k for k in self._seen_frame if k not in pend]:
+            del self._seen_frame[tid]             # só guarda quadro de quem tem cruzamento pendente
+        for _, tid in self._pending:
+            if tid in feet and frame is not None:
+                self._seen_frame[tid] = frame     # evidência: se sumir antes de confirmar, usa este quadro
         for key, (t0, label, direction, side, red_s) in list(self._pending.items()):
             name, tid = key
             ln = by_name.get(name)
@@ -722,13 +735,15 @@ class ZoneRuleEngine:
                     continue
             del self._pending[key]
             bbox = self._last_bbox.get(tid)
+            ev_kw = {"bbox": bbox, "confidence": self._last_conf.get(tid),
+                     "seen_frame": None if tid in feet else self._seen_frame.get(tid)}
             if ln.kind == "forbidden":
-                self._emit(new, FORBIDDEN_CROSSING, tid, label, name, frame_idx, t, bbox=bbox, sentido=direction)
+                self._emit(new, FORBIDDEN_CROSSING, tid, label, name, frame_idx, t, **ev_kw, sentido=direction)
             elif ln.kind == "solid":
-                self._emit(new, SOLID_LINE, tid, label, name, frame_idx, t, bbox=bbox, sentido=direction)
+                self._emit(new, SOLID_LINE, tid, label, name, frame_idx, t, **ev_kw, sentido=direction)
             elif ln.kind == "red_light":
                 # o vermelho vale o do instante do cruzamento, não o da confirmação
-                self._emit(new, RED_LIGHT, tid, label, name, frame_idx, t, bbox=bbox, sentido=direction,
+                self._emit(new, RED_LIGHT, tid, label, name, frame_idx, t, **ev_kw, sentido=direction,
                            vermelho_ha_s=round(red_s, 1))
 
     def _stopped_before(self, tid: int, t_cross: float) -> bool:
@@ -802,6 +817,8 @@ class ZoneRuleEngine:
             for d in vehicles:
                 fx, fy = _foot(d["bbox"])
                 self._last_bbox[d["track_id"]] = list(d["bbox"])
+                if d.get("confidence") is not None:
+                    self._last_conf[d["track_id"]] = d["confidence"]
                 hist = self._history.setdefault(d["track_id"], deque())
                 hist.append((timestamp_s, fx, fy))
                 while hist and hist[0][0] < timestamp_s - keep_s:
@@ -837,7 +854,7 @@ class ZoneRuleEngine:
                     self._emit(new, STOP_SIGN, ev.track_id, ev.label, ln.name, frame_idx, timestamp_s,
                                sentido=ev.direction)
 
-        self._confirm_crossings(vehicles, frame_idx, timestamp_s, new)
+        self._confirm_crossings(vehicles, frame_idx, timestamp_s, new, frame)
 
         seen = set()
         for d in vehicles:
@@ -944,7 +961,7 @@ class ZoneRuleEngine:
             return
         stores = (self._bus_votes, self._sidewalk_run, self._crosswalk_run, self._bike_run, self._stop_anchor,
                   self._box_anchor, self._park_anchor, self._cw_anchor, self._last_foot, self._votes,
-                  self._history, self._bus_since, self._last_bbox)
+                  self._history, self._bus_since, self._last_bbox, self._last_conf, self._seen_frame)
         gone = set(old)
         for k in old:
             del self._track_seen[k]

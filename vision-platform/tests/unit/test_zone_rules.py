@@ -471,6 +471,19 @@ class TestTremorNaLinha:
         assert [e.category for e in evs] == [FORBIDDEN_CROSSING]
         assert evs[0].bbox is not None                # o painel usa a última caixa vista
 
+    def test_evidencia_e_o_ultimo_quadro_em_que_foi_visto(self):
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        ys = [0.30 + 0.02 * k for k in range(12)] + [None] * 20
+        evs, quadros = [], []
+        for i, y in enumerate(ys):
+            q = object()                                   # o motor só guarda a referência
+            quadros.append(q)
+            dets = [] if y is None else [{**veh(1, 0.5, y), "confidence": 0.8}]
+            evs += eng.update(dets, i, i * 0.1, frame=q)
+        assert len(evs) == 1
+        assert evs[0].seen_frame is quadros[11] and evs[0].confidence == 0.8
+        assert eng._seen_frame == {}                       # não fica guardado depois
+
     def test_treme_e_some_colado_na_linha_nao_dispara(self):
         eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
         aprox = [0.40 + 0.01 * k for k in range(9)]
