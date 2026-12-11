@@ -278,7 +278,7 @@ _live_state: dict = {
     "phone_counts": {},            # {"com_celular": n}
     # Regras de zona (domain/zone_rules.py): polígonos normalizados por câmera
     "zones": [],                   # [{"name", "kind", "points": [[x, y], ...]}]
-    "rule_lines": [],              # linhas de regra (PARE, conversão proibida); não mexem na linha de contagem
+    "rule_lines": [],              # linhas de regra (PARE, movimento proibido); não mexem na linha de contagem
     "zone_params": {},             # sobrescreve ZoneRuleParams (ex.: parking_dwell_s)
     "frames_skipped": 0,           # quadros pulados para acompanhar o tempo real (VIDEO_DROP_FRAMES)
     "zone_counts": {},             # {categoria: n}
@@ -298,7 +298,7 @@ INFRACTION_LABELS = {
     "seatbelt_violation": "Sem cinto",
     "phone_violation": "Celular ao volante",
     "wrong_way_violation": "Contramão",
-    "forbidden_crossing_violation": "Conversão proibida",
+    "forbidden_crossing_violation": "Movimento proibido",
     "stop_sign_violation": "Não parou no PARE",
     "illegal_parking_violation": "Estacionamento proibido",
     "sidewalk_violation": "Na calçada",
@@ -881,7 +881,7 @@ LINE_TAGS = {"forbidden": "PROIBIDO", "stop": "PARE", "solid": "CONTINUA", "red_
 
 def _ascii(text: str) -> str:
     return unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
-ZONE_SHORT = {"forbidden_crossing_violation": "CONVERSAO PROIBIDA", "stop_sign_violation": "NAO PAROU NO PARE",
+ZONE_SHORT = {"forbidden_crossing_violation": "MOVIMENTO PROIBIDO", "stop_sign_violation": "NAO PAROU NO PARE",
               "illegal_parking_violation": "ESTAC. PROIBIDO", "sidewalk_violation": "NA CALCADA",
               "pedestrian_priority_violation": "PREF. PEDESTRE", "crosswalk_stop_violation": "PARADO NA FAIXA",
               "moto_overload_violation": "MOTO +1 PASSAG.", "animal_abandoned_violation": "ANIMAL ABANDONADO",

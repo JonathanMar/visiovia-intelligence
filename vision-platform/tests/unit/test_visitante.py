@@ -625,7 +625,7 @@ def test_stream_e_status_mandam_as_infracoes(admin, sem_threads):
     st = live._public_sessions["tubarao_cruzamento"]
 
     def item(i):
-        return {"id": i, "categoria": "forbidden_crossing_violation", "rotulo": "Conversão proibida",
+        return {"id": i, "categoria": "forbidden_crossing_violation", "rotulo": "Movimento proibido",
                 "veiculo": "moto", "detalhe": "", "ts": 1.0, "foto": None}
     st.update({"infractions": [item(1), item(2)], "infractions_seq": 2, "last_frame_b64": "QUFB",
                "infraction_counts": {"forbidden_crossing_violation": 2}, "monitored": ["forbidden_crossing_violation"]})
@@ -863,3 +863,20 @@ def test_lista_de_tipos_no_teste_de_imagens_acompanha_o_sistema():
         assert kinds <= {z["kind"] for z in r["zones"]} | {l["kind"] for l in r["lines"]}
     for cam in ("br101_itajai", "tamoios_sp"):
         assert live.PUBLIC_CAMERAS[cam].get("speed") is not False
+
+
+def test_prints_de_infracao_existem_e_visitante_pode_abrir(admin):
+    import re
+    base = os.path.join(os.path.dirname(__file__), "../../services/inference-service")
+    with open(os.path.join(base, "static/teste.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    ini = html.index('<div class="prints"')
+    bloco = html[ini:html.index("</section>", ini)]
+    imgs = set(re.findall(r'src="(/static/demo/[^"]+)"', bloco))
+    assert len(imgs) == 6
+    c = visitante()
+    for src in imgs:
+        assert os.path.isfile(os.path.join(base, src.lstrip("/"))), src
+        assert c.get(src).status_code == 200, src                  # passa pelo controle de acesso
+    assert 'class="badge-sim">simulação</span>' in bloco             # aviso visível, não só no alt
+    assert bloco.count('alt="Simulação:') == 6

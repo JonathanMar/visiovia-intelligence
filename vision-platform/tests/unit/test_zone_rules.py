@@ -214,7 +214,7 @@ class TestCrosswalkStop:
 
 
 class TestRuleLines:
-    """Linhas de regra (conversão proibida e PARE), independentes da linha de contagem."""
+    """Linhas de regra (movimento proibido e PARE), independentes da linha de contagem."""
 
     def line(self, kind, direction=None):
         from domain.zone_rules import RuleLine

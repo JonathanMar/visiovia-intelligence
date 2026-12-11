@@ -47,7 +47,7 @@ CATEGORY_NAMES = {
     "illegal_parking_violation": "estacionamento proibido", "sidewalk_violation": "veículo na calçada",
     "pedestrian_priority_violation": "não deu preferência ao pedestre", "crosswalk_stop_violation": "parado na faixa",
     "moto_overload_violation": "moto com mais de um passageiro",
-    "forbidden_crossing_violation": "conversão/retorno proibido", "stop_sign_violation": "não parou no PARE",
+    "forbidden_crossing_violation": "movimento proibido", "stop_sign_violation": "não parou no PARE",
     "animal_abandoned_violation": "animal abandonado ao sair do veículo", "animal_transport_violation": "animal solto em veículo em movimento",
     "phone_violation": "celular ao volante",
     "bike_lane_violation": "veículo na ciclofaixa",
