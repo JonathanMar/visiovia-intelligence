@@ -124,6 +124,16 @@ class LineCrossingDetector:
         self._counted: set[tuple[str, int]] = set()
         self.events: list[CrossingEvent] = []
 
+    def forget(self, line: str, tid: int) -> None:
+        """Libera a trilha para contar de novo nesta linha (cruzamento descartado por quem consome)."""
+        self._counted.discard((line, tid))
+
+    def forget_track(self, tid: int) -> None:
+        """Apaga todo o estado da trilha (sumiu de vez): memória limitada rodando 24/7."""
+        for key in [k for k in self._state if k[1] == tid]:
+            del self._state[key]
+        self._counted = {k for k in self._counted if k[1] != tid}
+
     def reset_positions(self) -> None:
         """Esquece as posições de referência (usar quando a câmera se mover)."""
         for st in self._state.values():

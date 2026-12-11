@@ -288,7 +288,7 @@ class TestRuleLines:
 
 # ── Ciclofaixa, faixa de ônibus, ponto de ônibus, cruzamento e linha contínua ─────────────
 from domain.zone_rules import (  # noqa: E402
-    BIKE_LANE, BUS_LANE, BUS_STOP, INTERSECTION_BLOCK, SOLID_LINE, RuleLine,
+    BIKE_LANE, BUS_LANE, BUS_STOP, FORBIDDEN_CROSSING, INTERSECTION_BLOCK, SOLID_LINE, RuleLine,
 )
 
 
@@ -447,3 +447,45 @@ class TestTremorNaLinha:
         for i, y in enumerate((0.47, 0.47, 0.56, 0.58, 0.58, 0.58)):
             evs += eng.update([veh(9, 0.5, y)], i, i * 0.1)
         assert evs == []
+
+    def _seq(self, eng, ys, tid=1, t0=0.0, dt=0.1):
+        evs = []
+        for i, y in enumerate(ys):
+            dets = [] if y is None else [veh(tid, 0.5, y)]
+            evs += eng.update(dets, i, t0 + i * dt)
+        return evs
+
+    def test_tremor_e_depois_cruzamento_de_verdade_dispara_uma_vez(self):
+        # parado sobre a linha tremendo 2 s (descartado) e depois segue: o cruzamento real conta
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        aprox = [0.40 + 0.01 * k for k in range(9)]
+        tremor = [0.49 if i % 4 < 2 else 0.51 for i in range(20)]
+        segue = [0.49] * 3 + [0.50 + 0.02 * k for k in range(8)]
+        evs = self._seq(eng, aprox + tremor + segue)
+        assert [e.category for e in evs] == [FORBIDDEN_CROSSING]
+
+    def test_cruza_e_some_atras_de_outro_carro_ainda_dispara(self):
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        ys = [0.40 + 0.01 * k for k in range(12)]     # cruza no fim (0,51)
+        evs = self._seq(eng, ys + [None] * 20)
+        assert [e.category for e in evs] == [FORBIDDEN_CROSSING]
+
+    def test_trilha_antiga_que_salta_sobre_a_linha_nao_dispara(self):
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        evs = self._seq(eng, [0.47] * 15 + [0.56] * 10)   # parada 1,5 s e salta 9% num quadro
+        assert evs == []
+
+    def test_tempo_voltando_nao_trava_pendencia(self):
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        ys = [0.40 + 0.01 * k for k in range(11)]       # cruza no último quadro (pendente)
+        self._seq(eng, ys, t0=100.0)
+        self._seq(eng, [0.30] * 3, tid=2, t0=0.0)        # vídeo recomeçou
+        assert eng._pending == {}
+
+    def test_parametros_novos_tem_limite(self):
+        with pytest.raises(ValueError):
+            ZoneRuleParams(line_confirm_dist=1.5)
+        with pytest.raises(ValueError):
+            ZoneRuleParams(line_min_track_s=100)
+        with pytest.raises(ValueError):
+            ZoneRuleParams(line_confirm_s=3600)
