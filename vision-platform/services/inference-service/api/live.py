@@ -1441,7 +1441,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     if det_z is None and zev.bbox:
                         # confirmado depois que o veículo saiu do quadro: a evidência é a última caixa
                         # no quadro em que ele foi visto (o atual mostraria a rua vazia)
-                        late = {"track_id": zev.track_id, "bbox": list(zev.bbox), "confidence": zev.confidence,
+                        late = {"track_id": zev.track_id, "bbox": list(zev.bbox), "confidence": zev.confidence or 0.0,
                                 "label": zev.label, "category": zev.category, "source_model": "zone-rules"}
                         if zev.seen_frame is not None:
                             late_dets.append((late, zev.seen_frame))
@@ -1540,7 +1540,13 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     persist_q.put((annotated, frame, to_save, camera_id))
                 if persist:
                     for d, seen in late_dets:        # snapshot do quadro em que o veículo foi visto
-                        persist_q.put((seen, seen, [d], camera_id))
+                        ann = seen.copy()
+                        hh, ww = ann.shape[:2]
+                        x1, y1, x2, y2 = (float(v) for v in d["bbox"])
+                        if max(x1, y1, x2, y2) <= 1.0:
+                            x1, x2, y1, y2 = x1 * ww, x2 * ww, y1 * hh, y2 * hh
+                        cv2.rectangle(ann, (int(x1), int(y1)), (int(x2), int(y2)), (0, 0, 255), 3)
+                        persist_q.put((ann, seen, [d], camera_id))
 
                 # Codifica como JPEG base64 a imagem que vai para o navegador. Ela é reduzida
                 # (LIVE_STREAM_MAX_WIDTH): pelo site (Vercel → Tailscale) passam ~300 KB/s, e o quadro
