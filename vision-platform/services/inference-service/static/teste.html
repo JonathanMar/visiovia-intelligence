@@ -59,7 +59,7 @@
               align-items: center; justify-content: center; padding: 12px; gap: 10px; text-align: center; }
     .result img { max-width: 100%; max-height: 520px; border-radius: 6px; }
     .tipos { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
-    .tipos summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+    .tipos summary { cursor: pointer; font-weight: 600; padding: 12px 0; }   /* list-item: mantém o triângulo */
     .tipos summary:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
     .tipos-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 8px; }
     .tipos h3 { font-size: .9rem; margin: 0 0 4px; }
@@ -67,7 +67,9 @@
     .tipos ul { margin: 0; padding-left: 18px; font-size: .86rem; line-height: 1.5; }
     .tipos li span { color: var(--muted); }
     .tipos .linkbtn { border: 0; background: none; color: var(--primary); text-decoration: underline; font: inherit;
-                      padding: 2px 0; cursor: pointer; min-height: 24px; }
+                      padding: 10px 4px; cursor: pointer; min-height: 44px; }
+    .tipos .linkbtn:focus-visible, .legend .linkbtn:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
+    .legend .linkbtn { border: 0; background: none; color: var(--primary); text-decoration: underline; font: inherit; padding: 0; cursor: pointer; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
     .chip { font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); }
     .chip.bad { background: #f8e9e9; border-color: #e5bcbc; color: var(--danger); font-weight: 600; }
@@ -227,41 +229,41 @@
           <div>
             <h3>Nesta foto <small>(aqui em cima)</small></h3>
             <ul>
-              <li>Sem capacete <span>(art. 244, I)</span></li>
-              <li>Sem cinto de segurança <span>(art. 167)</span></li>
-              <li>Moto com 3 ou mais pessoas <span>(art. 231, VII)</span></li>
+              <li data-cat="helmet_violation">Sem capacete <span>(art. 244, I)</span></li>
+              <li data-cat="seatbelt_violation">Sem cinto de segurança <span>(art. 167)</span></li>
+              <li data-cat="moto_overload_violation">Moto com 3 ou mais pessoas <span>(art. 231, VII)</span></li>
             </ul>
             <p class="muted">Também marca, sem ser infração: moto, veículo, pessoa, animal, com capacete e com cinto.</p>
           </div>
           <div>
-            <h3>Câmeras ao vivo <small>(já configuradas)</small></h3>
+            <h3>Câmeras públicas ao vivo <small>(já configuradas; toque no nome)</small></h3>
             <ul>
-              <li>Avanço do sinal vermelho <span>(art. 208)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento">Tubarão</button></li>
-              <li>Conversão proibida <span>(art. 207)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento">Tubarão</button></li>
-              <li>Não deu preferência ao pedestre <span>(art. 214)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento">Tubarão</button>, <button type="button" class="linkbtn" data-cam="natal_prudente">Natal</button></li>
-              <li>Parado sobre a faixa de pedestres <span>(art. 182, VI)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento">Tubarão</button>, <button type="button" class="linkbtn" data-cam="natal_prudente">Natal</button></li>
-              <li>Não parou no PARE <span>(art. 208)</span>: <button type="button" class="linkbtn" data-cam="itaocara_rotatoria">Itaocara</button></li>
-              <li>Excesso de velocidade, estimado <span>(art. 218)</span>: <button type="button" class="linkbtn" data-cam="br101_itajai">Itajaí</button>, <button type="button" class="linkbtn" data-cam="tamoios_sp">Tamoios</button></li>
+              <li data-cat="red_light_violation">Avanço do sinal vermelho <span>(art. 208)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento" aria-label="Abrir a câmera ao vivo de Tubarão">Tubarão</button></li>
+              <li data-cat="forbidden_crossing_violation">Movimento proibido pela placa <span>(arts. 206/207; em Tubarão, "proibido seguir em frente")</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento" aria-label="Abrir a câmera ao vivo de Tubarão">Tubarão</button></li>
+              <li data-cat="pedestrian_priority_violation">Não deu preferência ao pedestre <span>(art. 214)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento" aria-label="Abrir a câmera ao vivo de Tubarão">Tubarão</button>, <button type="button" class="linkbtn" data-cam="natal_prudente" aria-label="Abrir a câmera ao vivo de Natal">Natal</button></li>
+              <li data-cat="crosswalk_stop_violation">Parado sobre a faixa de pedestres <span>(art. 182, VI)</span>: <button type="button" class="linkbtn" data-cam="tubarao_cruzamento" aria-label="Abrir a câmera ao vivo de Tubarão">Tubarão</button>, <button type="button" class="linkbtn" data-cam="natal_prudente" aria-label="Abrir a câmera ao vivo de Natal">Natal</button></li>
+              <li data-cat="stop_sign_violation">Não parou no PARE <span>(art. 208)</span>: <button type="button" class="linkbtn" data-cam="itaocara_rotatoria" aria-label="Abrir a câmera ao vivo de Itaocara">Itaocara</button></li>
+              <li data-cat="speed_violation">Excesso de velocidade <span>(art. 218; estimativa sem calibração, só demonstração)</span>: <button type="button" class="linkbtn" data-cam="br101_itajai" aria-label="Abrir a câmera ao vivo de Itajaí">Itajaí</button>, <button type="button" class="linkbtn" data-cam="tamoios_sp" aria-label="Abrir a câmera ao vivo de Tamoios">Tamoios</button></li>
             </ul>
             <p class="muted">Capacete, cinto e moto com 3+ também são avaliados ao vivo, em qualquer câmera.</p>
           </div>
           <div>
             <h3>Simulação de animais <small>(abaixo)</small></h3>
             <ul>
-              <li>Animal abandonado ao sair do veículo <span>(Lei 9.605, art. 32)</span></li>
-              <li>Animal solto em veículo em movimento <span>(arts. 235 e 252, II)</span></li>
+              <li data-cat="animal_abandoned_violation">Animal abandonado ao sair do veículo <span>(Lei 9.605, art. 32)</span></li>
+              <li data-cat="animal_transport_violation">Animal solto em veículo em movimento <span>(arts. 235 e 252, II)</span></li>
             </ul>
             <h3 style="margin-top:12px">Só nas câmeras da equipe <small>(a zona é desenhada no local)</small></h3>
             <ul>
-              <li>Contramão <span>(art. 186)</span></li>
-              <li>Estacionamento proibido <span>(art. 181)</span></li>
-              <li>Veículo na calçada ou canteiro <span>(art. 193)</span></li>
-              <li>Veículo na ciclofaixa <span>(art. 193)</span></li>
-              <li>Veículo na faixa exclusiva de ônibus <span>(art. 184, III)</span></li>
-              <li>Parado no ponto de ônibus <span>(art. 181, XIII)</span></li>
-              <li>Parado no cruzamento <span>(art. 182, VII)</span></li>
-              <li>Cruzou linha contínua <span>(art. 203, V)</span></li>
-              <li>Celular ao volante <span>(art. 252, parágrafo único; experimental, desligado)</span></li>
+              <li data-cat="wrong_way_violation">Contramão <span>(art. 186)</span></li>
+              <li data-cat="illegal_parking_violation">Estacionamento proibido <span>(art. 181)</span></li>
+              <li data-cat="sidewalk_violation">Veículo na calçada ou canteiro <span>(art. 193)</span></li>
+              <li data-cat="bike_lane_violation">Veículo na ciclofaixa <span>(art. 193)</span></li>
+              <li data-cat="bus_lane_violation">Veículo na faixa exclusiva de ônibus <span>(art. 184, III)</span></li>
+              <li data-cat="bus_stop_violation">Parado no ponto de ônibus <span>(art. 181, XIII)</span></li>
+              <li data-cat="intersection_block_violation">Parado no cruzamento <span>(art. 182, VII)</span></li>
+              <li data-cat="solid_line_violation">Cruzou linha contínua <span>(art. 203, V, se amarela)</span></li>
+              <li data-cat="phone_violation">Celular ao volante <span>(art. 252, parágrafo único; existe no sistema, mas está desligado: experimental)</span></li>
             </ul>
           </div>
         </div>
@@ -433,7 +435,7 @@
          <p><strong>${viol ? 'Infração encontrada' : entries.length ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
          <div class="chips">${chips}</div>
          <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa · rosa: animal. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>
-         <p class="legend">As outras infrações dependem do movimento: veja em "Tudo o que o sistema detecta", logo abaixo, onde testar cada uma.</p>`;
+         <p class="legend">As outras infrações dependem do movimento: <button type="button" class="linkbtn" data-open-tipos>veja onde testar cada uma</button>.</p>`;
     } catch (e) {
       $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`;
     } finally { busy = false; }
@@ -807,7 +809,16 @@
   $('tipos').addEventListener('click', e => {
     const b = e.target.closest('[data-cam]'); if (!b) return;
     document.querySelector('[aria-labelledby="t-live"]').scrollIntoView({ behavior: reduceMotionPref() ? 'auto' : 'smooth', block: 'start' });
+    // o foco vai junto para o botão da câmera na seção ao vivo (teclado e leitor de tela)
+    const target = document.querySelector(`#cams button[data-cam="${CSS.escape(b.dataset.cam)}"]`);
+    if (target) target.focus({ preventScroll: true });
     openCam(b.dataset.cam);
+  });
+  $('result').addEventListener('click', e => {
+    if (!e.target.closest('[data-open-tipos]')) return;
+    const t = $('tipos'); t.open = true;
+    t.scrollIntoView({ behavior: reduceMotionPref() ? 'auto' : 'smooth', block: 'start' });
+    t.querySelector('summary').focus({ preventScroll: true });
   });
   function reduceMotionPref() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
