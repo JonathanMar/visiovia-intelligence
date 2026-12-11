@@ -222,6 +222,10 @@ class TestRuleLines:
         return RuleLine("L", kind, ((0.2, 0.5), (0.8, 0.5)), direction)
 
     def drive(self, eng, ys, tid=1, dt=0.1, x=0.5):
+        # chega andando devagar (0,6%/quadro, sem "parar") por 1,2 s antes: trilha nova perto da
+        # linha não conta (troca de id)
+        sign = 1 if ys[-1] >= ys[0] else -1
+        ys = [ys[0] - sign * 0.006 * k for k in range(12, 0, -1)] + list(ys)
         evs = []
         for i, y in enumerate(ys):
             evs += eng.update([veh(tid, x, y)], i, i * dt)
@@ -342,7 +346,7 @@ class TestFaixasECruzamento:
     def test_linha_continua_cruzar_dispara(self):
         ln = RuleLine("contínua", "solid", ((0.5, 0.1), (0.5, 0.9)))
         eng = ZoneRuleEngine(lines=[ln])
-        frames = [[veh(1, 0.40 + 0.02 * i, 0.5)] for i in range(10)]
+        frames = [[veh(1, 0.26 + 0.02 * i, 0.5)] for i in range(20)]
         evs = _run(eng, frames)
         assert [(e.category, e.track_id) for e in evs] == [(SOLID_LINE, 1)]
 
@@ -412,3 +416,34 @@ class TestRevisaoFaixas:
 
     def test_parametro_inteiro_aceita_float_integral(self):
         assert ZoneRuleParams(lane_min_frames=5.0).lane_min_frames == 5
+
+
+class TestTremorNaLinha:
+    """Carro parado na fila sobre a linha: o tremor da caixa não é cruzamento (Tubarão, 2026-12-10)."""
+
+    def _linha(self, kind):
+        return RuleLine("L", kind, ((0.2, 0.5), (0.8, 0.5)), "descendo")
+
+    @pytest.mark.parametrize("kind", ["forbidden", "solid"])
+    def test_parado_tremendo_sobre_a_linha_nao_dispara(self, kind):
+        eng = ZoneRuleEngine(lines=[self._linha(kind)])
+        evs = []
+        for i in range(60):                       # ponto de apoio oscila ±1% em volta da linha
+            evs += eng.update([veh(1, 0.5, 0.49 if i % 4 < 2 else 0.51)], i, i * 0.1)
+        assert evs == []
+
+    @pytest.mark.parametrize("kind", ["forbidden", "solid"])
+    def test_andando_dispara(self, kind):
+        eng = ZoneRuleEngine(lines=[self._linha(kind)])
+        evs = []
+        for i in range(20):
+            evs += eng.update([veh(1, 0.5, 0.26 + 0.02 * i)], i, i * 0.1)
+        assert len(evs) == 1
+
+    def test_trilha_nova_que_salta_sobre_a_linha_nao_dispara(self):
+        # troca de id na fila: a trilha nasce perto da linha e a caixa "salta" para o outro lado
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        evs = []
+        for i, y in enumerate((0.47, 0.47, 0.56, 0.58, 0.58, 0.58)):
+            evs += eng.update([veh(9, 0.5, y)], i, i * 0.1)
+        assert evs == []
