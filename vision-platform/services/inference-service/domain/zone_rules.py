@@ -857,7 +857,7 @@ class ZoneRuleEngine:
 
 # ── Imagem parada (teste com foto) ───────────────────────────────────────────
 # Numa foto só não há movimento: não dá para saber se o veículo está andando, quanto tempo
-# ficou parado, o sentido ou se parou antes da linha. Por isso PARE, conversão proibida,
+# ficou parado, o sentido ou se parou antes da linha. Por isso PARE, movimento proibido,
 # contramão, faixa de pedestres e estacionamento ficam só no vídeo/câmera ao vivo; na foto
 # vale apenas a lotação da moto, que aparece num quadro só.
 def still_image_rules(detections: list[dict], params: Optional[ZoneRuleParams] = None) -> list[dict]:
