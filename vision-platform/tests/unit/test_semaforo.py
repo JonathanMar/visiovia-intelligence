@@ -140,3 +140,11 @@ def test_transmissao_travada_zera_leitura_do_semaforo():
     for k, y in enumerate((0.45, 0.50, 0.55, 0.60)):
         evs += eng.update([veh(1, 0.5, y)], 50 + k, 65.0 + k * 0.1, light_colors={"semáforo 1": RED})
     assert evs == []
+
+
+def test_vermelho_vale_o_do_instante_do_cruzamento():
+    # cruza no vermelho e o sinal abre antes de confirmar: ainda é avanço do vermelho
+    cores = [RED] * 25 + [GREEN] * 5
+    assert [e.category for e in _drive(_engine(), cores)] == [RED_LIGHT]
+    # vermelho mais curto que a tolerância: não conta
+    assert _drive(_engine(), [GREEN] * 15 + [RED] * 15) == []
