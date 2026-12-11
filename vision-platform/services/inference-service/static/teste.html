@@ -58,6 +58,15 @@
     .result { border: 1px dashed var(--border); border-radius: 8px; min-height: 320px; display: flex; flex-direction: column;
               align-items: center; justify-content: center; padding: 12px; gap: 10px; text-align: center; }
     .result img { max-width: 100%; max-height: 520px; border-radius: 6px; }
+    .prints { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+    .prints h3 { font-size: .95rem; margin: 0 0 4px; }
+    .prints-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 10px; }
+    .prints figure { margin: 0; }
+    .prints a { display: block; border-radius: 8px; }
+    .prints a:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
+    .prints img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); display: block; }
+    .prints figcaption { font-size: .82rem; line-height: 1.45; margin-top: 6px; color: var(--muted); }
+    .prints figcaption strong { display: block; color: var(--text, inherit); font-size: .86rem; }
     .tipos { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
     .tipos summary { cursor: pointer; font-weight: 600; padding: 12px 0; }   /* list-item: mantém o triângulo */
     .tipos summary:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
@@ -219,6 +228,44 @@
         </div>
         <div class="result" id="result" aria-live="polite">
           <p class="muted">O resultado aparece aqui.</p>
+        </div>
+      </div>
+      <div class="prints" id="prints">
+        <h3>Como as infrações de vídeo aparecem</h3>
+        <p class="muted">Para ver sem esperar acontecer ao vivo. O vídeo é real (câmera pública de um cruzamento em Tubarão, SC),
+          mas nenhum carro cometeu estas infrações na gravação: em cada exemplo, uma regra foi desenhada ou trocada
+          e o sistema reprocessou o vídeo. Caixa vermelha = suspeita de infração. Toque para ampliar.</p>
+        <div class="prints-grid">
+          <figure>
+            <a href="/static/demo/infracao-vermelho.jpg" target="_blank" rel="noopener" aria-label="Avanço do sinal vermelho: abrir a imagem ampliada em outra aba">
+              <img src="/static/demo/infracao-vermelho.jpg" alt="Simulação: carro cruzando a linha de retenção com o semáforo marcado como vermelho; caixa vermelha: avançou o vermelho." loading="lazy" width="800" height="450"></a>
+            <figcaption><strong>Avanço do sinal vermelho</strong>O semáforo estava verde; para o exemplo, a leitura foi trocada para vermelho.</figcaption>
+          </figure>
+          <figure>
+            <a href="/static/demo/infracao-proibido.jpg" target="_blank" rel="noopener" aria-label="Movimento proibido pela placa: abrir a imagem ampliada em outra aba">
+              <img src="/static/demo/infracao-proibido.jpg" alt="Simulação: carro cruzando a linha “proibido seguir em frente”; caixa vermelha de infração." loading="lazy" width="800" height="450"></a>
+            <figcaption><strong>Movimento proibido pela placa</strong>A linha é a da placa real; o sentido proibido foi invertido para o exemplo.</figcaption>
+          </figure>
+          <figure>
+            <a href="/static/demo/infracao-pare.jpg" target="_blank" rel="noopener" aria-label="Não parou no PARE: abrir a imagem ampliada em outra aba">
+              <img src="/static/demo/infracao-pare.jpg" alt="Simulação: carro passando pela linha de PARE sem parar; caixa vermelha: não parou no PARE." loading="lazy" width="800" height="450"></a>
+            <figcaption><strong>Não parou no PARE</strong>Linha de PARE desenhada só para o exemplo; o carro passa sem parar antes dela.</figcaption>
+          </figure>
+          <figure>
+            <a href="/static/demo/infracao-linha-continua.jpg" target="_blank" rel="noopener" aria-label="Cruzou linha contínua: abrir a imagem ampliada em outra aba">
+              <img src="/static/demo/infracao-linha-continua.jpg" alt="Simulação: carro passando por cima de uma linha contínua roxa; caixa vermelha de infração." loading="lazy" width="800" height="450"></a>
+            <figcaption><strong>Cruzou linha contínua</strong>Linha contínua desenhada só para o exemplo, no caminho de quem converte.</figcaption>
+          </figure>
+          <figure>
+            <a href="/static/demo/infracao-ciclofaixa.jpg" target="_blank" rel="noopener" aria-label="Veículo na ciclofaixa: abrir a imagem ampliada em outra aba">
+              <img src="/static/demo/infracao-ciclofaixa.jpg" alt="Simulação: carro dentro de uma área azul marcada como ciclofaixa; caixa vermelha: na ciclofaixa." loading="lazy" width="800" height="450"></a>
+            <figcaption><strong>Veículo na ciclofaixa</strong>Área de ciclofaixa desenhada só para o exemplo.</figcaption>
+          </figure>
+          <figure>
+            <a href="/static/demo/infracao-estacionamento.jpg" target="_blank" rel="noopener" aria-label="Estacionamento proibido: abrir a imagem ampliada em outra aba">
+              <img src="/static/demo/infracao-estacionamento.jpg" alt="Simulação: dois carros parados dentro da área laranja de proibido estacionar; caixas vermelhas." loading="lazy" width="800" height="450"></a>
+            <figcaption><strong>Estacionamento proibido</strong>Carros parados na fila do semáforo; área e tempo (15 s em vez de 60 s) ajustados para o exemplo.</figcaption>
+          </figure>
         </div>
       </div>
       <details class="tipos" id="tipos">

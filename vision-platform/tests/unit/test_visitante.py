@@ -863,3 +863,17 @@ def test_lista_de_tipos_no_teste_de_imagens_acompanha_o_sistema():
         assert kinds <= {z["kind"] for z in r["zones"]} | {l["kind"] for l in r["lines"]}
     for cam in ("br101_itajai", "tamoios_sp"):
         assert live.PUBLIC_CAMERAS[cam].get("speed") is not False
+
+
+def test_prints_de_infracao_existem_e_visitante_pode_abrir():
+    import re
+    from core.auth_middleware import VISITOR_STATIC_RE
+    base = os.path.join(os.path.dirname(__file__), "../../services/inference-service")
+    html = open(os.path.join(base, "static/teste.html"), encoding="utf-8").read()
+    bloco = html[html.index('<div class="prints"'):html.index('<details class="tipos"')]
+    imgs = set(re.findall(r'src="(/static/demo/[^"]+)"', bloco))
+    assert len(imgs) == 6
+    for src in imgs:
+        assert VISITOR_STATIC_RE.match(src), src
+        assert os.path.isfile(os.path.join(base, src.lstrip("/"))), src
+    assert "SIMULA" in bloco.upper() or "reprocessou" in bloco      # deixa claro que é exemplo
