@@ -138,7 +138,7 @@ ZONE_CATEGORIES = (ILLEGAL_PARKING, SIDEWALK, PEDESTRIAN_PRIORITY, CROSSWALK_STO
                    STOP_SIGN, MOTO_OVERLOAD, ANIMAL_ABANDONED, ANIMAL_TRANSPORT,
                    BIKE_LANE, BUS_LANE, BUS_STOP, INTERSECTION_BLOCK, SOLID_LINE, RED_LIGHT)
 RULE_LINE_KINDS = ("forbidden", "stop", "solid", "red_light")
-RULE_LINE_KIND_LABELS = {"forbidden": "conversão/retorno proibido", "stop": "PARE (parada obrigatória)",
+RULE_LINE_KIND_LABELS = {"forbidden": "movimento proibido", "stop": "PARE (parada obrigatória)",
                          "solid": "linha contínua", "red_light": "semáforo (avanço do vermelho)"}
 # Espaço de trabalho das linhas: coordenadas normalizadas × 1000 (mesmo critério de sentido
 # do painel, que usa coordenadas normalizadas). A histerese de 6 unidades = 0,6% do quadro.
