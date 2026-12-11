@@ -1438,6 +1438,8 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                                               camera_stable=cam_stable, frame=frame):
                     new_zone_events.append(zev.as_dict())
                     det_z = next((d for d in detections if d.get("track_id") == zev.track_id), None)
+                    if det_z is None and zev.bbox:     # confirmado depois que o veículo sumiu: última caixa vista
+                        det_z = {"track_id": zev.track_id, "bbox": list(zev.bbox)}
                     if det_z is not None:
                         zone_dets.append({**det_z, "label": zev.label, "category": zev.category,
                                           "source_model": "zone-rules"})

@@ -157,9 +157,12 @@ def _teleported(hist) -> bool:
     if len(hist) < 3:
         return False
     pts = list(hist)[-6:]
-    steps = [((b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2) ** 0.5 for a, b in zip(pts, pts[1:])]
-    last, before = steps[-1], steps[:-1]
-    return last > 0.04 and last > 4 * max(before)
+    dts = [max(1e-3, b[0] - a[0]) for a, b in zip(pts, pts[1:])]
+    if dts[-1] > 1.5 * sorted(dts[:-1])[len(dts[:-1]) // 2]:
+        return False                      # veio depois de um vão de detecção: o passo junta vários quadros
+    speeds = [((b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2) ** 0.5 / dt for (a, b), dt in zip(zip(pts, pts[1:]), dts)]
+    last, before = speeds[-1], speeds[:-1]
+    return last > 0.3 and last > 4 * max(before)      # fração do quadro por segundo
 
 
 def _line_side(ln: "RuleLine", x: float, y: float) -> float:
@@ -357,6 +360,7 @@ class ZoneEvent:
     frame_idx: int
     timestamp_s: float
     detail: dict = field(default_factory=dict)
+    bbox: Optional[list] = None      # última caixa vista (o veículo pode já ter sumido ao confirmar)
 
     def as_dict(self) -> dict:
         return {"categoria": self.category, "track_id": self.track_id, "classe": self.label,
@@ -449,7 +453,8 @@ class ZoneRuleEngine:
         # Um detector por linha de regra (ponto de apoio do veículo, não o centróide)
         self._lights = {ln.name: LightState(self.params.light_confirm) for ln in self.lines if ln.kind == "red_light"}
         self._last_t: Optional[float] = None
-        self._pending: dict[tuple[str, int], tuple] = {}     # (linha, tid) -> cruzamento a confirmar
+        self._pending: dict[tuple[str, int], tuple] = {}
+        self._last_bbox: dict[int, list] = {}     # (linha, tid) -> cruzamento a confirmar
         self._line_det = LineCrossingDetector([ln.virtual_line() for ln in self.lines],
                                               classes=MOTOR_VEHICLE_LABELS) if self.lines else None
         self._history: dict[int, deque] = {}           # tid -> deque[(t, x, y)] do ponto de apoio
@@ -483,12 +488,12 @@ class ZoneRuleEngine:
         return next((z for z in self._zones(kind) if z.contains(x, y)), None)
 
     def _emit(self, out: list, category: str, tid: int, label: str, zone: Optional[str],
-              frame_idx: int, t: float, **detail) -> None:
+              frame_idx: int, t: float, bbox=None, **detail) -> None:
         key = (category, tid)
         if key in self._fired:
             return
         self._fired.add(key)
-        ev = ZoneEvent(category, tid, label, zone, frame_idx, t, detail)
+        ev = ZoneEvent(category, tid, label, zone, frame_idx, t, detail, bbox=bbox)
         self.events.append(ev)
         out.append(ev)
 
@@ -694,28 +699,37 @@ class ZoneRuleEngine:
                 self._pending.pop(key, None)
                 continue
             if tid in feet:
-                dist, final = _line_side(ln, *feet[tid]), abs(t - t0) > p.line_confirm_s
+                dist = _line_side(ln, *feet[tid]) * side
+                if dist < 0 or (dist < p.line_confirm_dist and abs(t - t0) > p.line_confirm_s):
+                    self._drop_crossing(name, tid)        # voltou, ou parou colado na linha: não conta
+                    continue
+                if dist < p.line_confirm_dist:
+                    continue
             else:
+                # sumiu (oclusão, troca de id): decide pela última posição vista, se ela já estava
+                # bem do outro lado e o veículo vinha andando para lá; senão descarta
                 hist = self._history.get(tid)
                 last_t = hist[-1][0] if hist else t0
-                final = abs(t - t0) > p.line_confirm_s or t - last_t > p.track_gap_s
-                if not final:
+                if abs(t - t0) <= p.line_confirm_s and t - last_t <= p.track_gap_s:
                     continue
-                dist = _line_side(ln, hist[-1][1], hist[-1][2]) if hist else 0.0
-            if dist * side <= 0:
-                if dist * side < 0 or final:
-                    self._drop_crossing(name, tid)        # voltou: era tremor, não cruzamento
-                continue
-            if abs(dist) >= p.line_confirm_dist or final:
-                del self._pending[key]
-                if ln.kind == "forbidden":
-                    self._emit(new, FORBIDDEN_CROSSING, tid, label, name, frame_idx, t, sentido=direction)
-                elif ln.kind == "solid":
-                    self._emit(new, SOLID_LINE, tid, label, name, frame_idx, t, sentido=direction)
-                elif ln.kind == "red_light":
-                    # o vermelho vale o do instante do cruzamento, não o da confirmação
-                    self._emit(new, RED_LIGHT, tid, label, name, frame_idx, t, sentido=direction,
-                               vermelho_ha_s=round(red_s, 1))
+                ok = False
+                if hist and len(hist) >= 2:
+                    d1 = _line_side(ln, hist[-1][1], hist[-1][2]) * side
+                    d0 = _line_side(ln, hist[-2][1], hist[-2][2]) * side
+                    ok = d1 >= p.line_confirm_dist / 2 and d1 - d0 >= p.moving_min_px
+                if not ok:
+                    self._drop_crossing(name, tid)
+                    continue
+            del self._pending[key]
+            bbox = self._last_bbox.get(tid)
+            if ln.kind == "forbidden":
+                self._emit(new, FORBIDDEN_CROSSING, tid, label, name, frame_idx, t, bbox=bbox, sentido=direction)
+            elif ln.kind == "solid":
+                self._emit(new, SOLID_LINE, tid, label, name, frame_idx, t, bbox=bbox, sentido=direction)
+            elif ln.kind == "red_light":
+                # o vermelho vale o do instante do cruzamento, não o da confirmação
+                self._emit(new, RED_LIGHT, tid, label, name, frame_idx, t, bbox=bbox, sentido=direction,
+                           vermelho_ha_s=round(red_s, 1))
 
     def _stopped_before(self, tid: int, t_cross: float) -> bool:
         """Houve um trecho de ≥ stop_min_s parado (deslocamento ≤ stop_px) antes do cruzamento?"""
@@ -787,6 +801,7 @@ class ZoneRuleEngine:
             keep_s = max(self.params.stop_window_s, self.params.line_min_track_s, self.params.line_confirm_s) + 1.0
             for d in vehicles:
                 fx, fy = _foot(d["bbox"])
+                self._last_bbox[d["track_id"]] = list(d["bbox"])
                 hist = self._history.setdefault(d["track_id"], deque())
                 hist.append((timestamp_s, fx, fy))
                 while hist and hist[0][0] < timestamp_s - keep_s:
@@ -796,6 +811,7 @@ class ZoneRuleEngine:
             for ev in self._line_det.update(pseudo, int(_LINE_SPACE), int(_LINE_SPACE), frame_idx, timestamp_s):
                 ln = by_name[ev.line]
                 if ln.direction is not None and ev.direction != ln.direction:
+                    self._line_det.forget(ln.name, ev.track_id)    # sentido livre: não gasta o cruzamento
                     continue
                 # Em Tubarão, 2 falsos "proibido seguir em frente" em 4 min: na fila parada sobre a
                 # linha, o rastreador trocou o id e a caixa "saltou" para o outro lado (trilhas com
@@ -928,7 +944,7 @@ class ZoneRuleEngine:
             return
         stores = (self._bus_votes, self._sidewalk_run, self._crosswalk_run, self._bike_run, self._stop_anchor,
                   self._box_anchor, self._park_anchor, self._cw_anchor, self._last_foot, self._votes,
-                  self._history, self._bus_since)
+                  self._history, self._bus_since, self._last_bbox)
         gone = set(old)
         for k in old:
             del self._track_seen[k]

@@ -466,9 +466,34 @@ class TestTremorNaLinha:
 
     def test_cruza_e_some_atras_de_outro_carro_ainda_dispara(self):
         eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
-        ys = [0.40 + 0.01 * k for k in range(12)]     # cruza no fim (0,51)
+        ys = [0.30 + 0.02 * k for k in range(12)]     # cruza andando e some em 0,52
         evs = self._seq(eng, ys + [None] * 20)
         assert [e.category for e in evs] == [FORBIDDEN_CROSSING]
+        assert evs[0].bbox is not None                # o painel usa a última caixa vista
+
+    def test_treme_e_some_colado_na_linha_nao_dispara(self):
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        aprox = [0.40 + 0.01 * k for k in range(9)]
+        evs = self._seq(eng, aprox + [0.49, 0.51, 0.49, 0.51] + [None] * 20)
+        assert evs == []
+
+    def test_para_logo_depois_da_linha_e_fica_a_vista_nao_dispara(self):
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        ys = [0.40 + 0.01 * k for k in range(11)] + [0.51] * 50   # 1% além da linha por 5 s
+        assert self._seq(eng, ys) == []
+
+    def test_reaparece_depois_de_vao_de_deteccao_dispara(self):
+        # parado antes da linha, 0,4 s sem detecção e volta 5% além (arrancou): conta
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        ys = [0.40 + 0.01 * k for k in range(8)] + [0.47] * 10 + [None] * 4 + [0.52 + 0.02 * k for k in range(8)]
+        assert [e.category for e in self._seq(eng, ys)] == [FORBIDDEN_CROSSING]
+
+    def test_tremor_no_sentido_livre_nao_gasta_o_cruzamento(self):
+        # trilha nasce logo após a linha, treme para trás e volta (sentido livre); depois recua e
+        # cruza de verdade no sentido vigiado
+        eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
+        ys = [0.52, 0.49, 0.52] + [0.52 - 0.01 * k for k in range(1, 13)] + [0.40 + 0.02 * k for k in range(10)]
+        assert [e.category for e in self._seq(eng, ys)] == [FORBIDDEN_CROSSING]
 
     def test_trilha_antiga_que_salta_sobre_a_linha_nao_dispara(self):
         eng = ZoneRuleEngine(lines=[self._linha("forbidden")])
