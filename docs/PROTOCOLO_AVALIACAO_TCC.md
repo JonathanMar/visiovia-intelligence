@@ -21,7 +21,7 @@ foram ampliadas (eventos 6 a 12) apenas com regras sem modelo novo, e cada uma e
 | 1 | **Sem capacete** (`helmet_violation`) | Moto rastreada (COCO `motorcycle`, altura ≥ 48 px) cujo recorte estendido para cima (piloto) recebe do `helmet.onnx` a classe `BikesNoHelmets` por maioria de **3 votos**; o modelo roda a cada 4 quadros da mesma moto, com confiança ≥ 0,40. Gera **um** registro por moto. | `infrastructure/detectors/helmet_live.py` |
 | 2 | **Sem cinto** (`seatbelt_violation`) | Mesma regra, aplicada a carros/caminhões/ônibus rastreados com altura ≥ 96 px e ao `seatbelt.onnx` (classe `person_without_seatbelt`). | `helmet_live.py` (`LiveSeatbeltChecker`) |
 | 3 | **Contramão** (`wrong_way_violation`) | Objeto rastreado cujo centro cruza a linha virtual no sentido **oposto** ao sentido permitido configurado para a linha. Um evento por objeto e linha; histerese de 6 px; sem eventos enquanto a câmera se move. | `domain/line_crossing.py` + `api/live.py` |
-| 4 | **Excesso de velocidade (estimado)** (`speed_violation`) | Velocidade **estimada** pelo deslocamento do centróide em pixels × (`dist_meters` / altura do quadro) acima de `max_speed`. É um **proxy calibrável**, sem homografia, e não uma medição metrológica nem legal. Fica desativada em vídeos gravados (câmera na mão). | `api/live.py` (`CentroidTracker`) |
+| 4 | **Excesso de velocidade (estimado)** (`speed_violation`) | Velocidade **estimada** pelo deslocamento do centróide no último segundo, medido em comprimentos do próprio veículo (carro 4,5 m, moto 2 m, ônibus 12 m, caminhão 7 m), acima de `max_speed`. É um **proxy**, sem homografia, e não uma medição metrológica nem legal. Fica desativada em vídeos gravados (câmera na mão). | `api/live.py` (`CentroidTracker`) |
 | 5 | **Contagem na linha** (indicador de fluxo, não infração) | Cruzamento da linha virtual por veículo (`car`, `motorcycle`, `bus`, `truck`, `bicycle`); um por objeto rastreado. | `domain/line_crossing.py` |
 | 6 | **Estacionamento proibido** (`illegal_parking_violation`), CTB art. 181, XVIII/XIX | Veículo automotor (`car`, `motorcycle`, `bus`, `truck`) com o **ponto de apoio** (meio da borda inferior da caixa) dentro de uma zona `no_parking` e deslocamento ≤ 2% da largura do quadro por ≥ `parking_dwell_s` (padrão **60 s**). Esse limiar é a definição operacional de "estacionar" contra "parar". | `domain/zone_rules.py` |
 | 7 | **Veículo na calçada/canteiro** (`sidewalk_violation`), art. 193 | Ponto de apoio dentro de uma zona `sidewalk` por ≥ 5 quadros seguidos. Bicicleta não entra. | `domain/zone_rules.py` |
@@ -144,11 +144,24 @@ variante ganha um MAE comparável.
 
 ## 8. Calibração do radar virtual e limitações
 
-- Modelo: v = Δpixels × (`dist_meters` / altura do quadro) / Δt, com média móvel exponencial. Supõe que a escala
-  métrica é a mesma em toda a imagem, o que é falso sob perspectiva.
-- Calibração mínima recomendada: câmera **fixa**; medir no solo a distância real coberta pela altura útil do
-  quadro na faixa da linha; registrar `dist_meters`; verificar com um veículo em velocidade conhecida
-  (velocímetro ou GPS) em pelo menos 3 passagens e reportar o erro.
+- Modelo: escala (m/px) = comprimento típico da classe ÷ extensão da caixa na direção do movimento (mediana na
+  janela); v = 3,6 × mediana dos passos (px/s) na janela de 1 s × escala, com média móvel (α = 0,5) e teto de
+  180 km/h. O tempo é o do próprio stream (carimbo do quadro), não o relógio de processamento.
+- Por que não a escala fixa anterior (`dist_meters` / altura do quadro): ela supunha a mesma escala em toda a
+  imagem. Medido em 12/12/2026 em 40 s de cada câmera pública: na BR-101 (Itajaí, pista da frente lenta) e
+  na Tamoios (faixas da frente paradas, pista do fundo à direita fluindo) ela chegava a 180 e 139 km/h, com 7%
+  e 10% das leituras acima de 60 km/h. A escala pelo tamanho do veículo deu máximo de 39 e 54 km/h e nenhuma
+  leitura acima de 60; o máximo da Tamoios é de um carro pequeno na pista do fundo que flui (caixa de 32 px,
+  onde o erro relativo é maior). Não há velocidade de referência nessas câmeras: é coerência, não acurácia.
+- Mediana dos passos **projetados na direção do movimento** (o tremor lateral da caixa se cancela); andou menos
+  que 1/10 do próprio tamanho em 1 s = parado. Movimento quase todo vertical (vindo de frente ou indo embora)
+  **não é estimado**: a caixa inclui a altura do veículo e a medida sairia ~4× baixa. Sem medida nova (borda,
+  troca de id), a última vale por no máximo 1 s e não marca excesso.
+- Limitações: erra com veículos fora do tamanho típico (picape/van como "truck", carreta) e em vista de frente
+  (a caixa no sentido do movimento não é o comprimento). Caixa cortada na borda e troca de id (salto ou
+  mudança de tamanho na janela) são descartadas.
+- Verificação recomendada: câmera **fixa**; um veículo em velocidade conhecida (velocímetro ou GPS) em pelo
+  menos 3 passagens; reportar o erro.
 - Sem homografia, o erro cresce longe da linha e com a inclinação da câmera. Em vídeos com câmera na mão
   (toda a coleta atual), a velocidade é **desativada**, e nenhum resultado de velocidade é reportado como medido.
 
@@ -182,7 +195,7 @@ variante ganha um MAE comparável.
 
 - [ ] `GET /api/validation/export?format=json` salvo junto dos resultados. Ele inclui: commit git (e se há
       alterações não commitadas), data UTC, SHA-256/tamanho/mtime dos modelos, limiares, configuração da sessão
-      Live (linha, sentido, `dist_meters`, `max_speed`) e versões de Python/ONNX Runtime/OpenCV/NumPy.
+      Live (linha, sentido, `max_speed`, comprimentos de veículo da velocidade) e versões de Python/ONNX Runtime/OpenCV/NumPy.
 - [ ] Modelos conferidos contra as releases: `helmet.onnx` = helmet-detect v1.0.0 (SHA-256 em `SHA256SUMS.txt`);
       `seatbelt.onnx` = seatbelt-training v1.0.0 (idêntico ao backup local de 2026-12-02).
 - [ ] Listas dos conjuntos de teste versionadas (`splits/test_clean.txt`, `validacao/*.txt`).

@@ -48,22 +48,112 @@ class TestVideoCameras:
 
 
 class TestTrackerVideoClock:
+    """Velocidade: escala pelo tamanho do próprio veículo, janela de ~1 s, tempo do vídeo."""
+
+    @staticmethod
+    def _drive(t, xs, dt=0.1, w=0.2, label="car", y=0.5, h=0.1):
+        out = []
+        for k, x in enumerate(xs):
+            d = [{"label": label, "category": "vehicle", "confidence": 0.9, "bbox": [x, y, x + w, y + h]}]
+            out.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * dt)[0]["speed_kmh"])
+        return out
+
+    def test_carro_a_velocidade_conhecida(self):
+        # caixa de 200 px = 4,5 m; anda 50 px a cada 0,1 s = 1,125 m / 0,1 s = 40,5 km/h
+        sp = self._drive(CentroidTracker(), [0.05 + 0.05 * k for k in range(14)])
+        assert sp[:5] == [0.0] * 5                  # menos de 0,5 s de trilha: ainda sem medida
+        assert sp[-1] == pytest.approx(40.5, rel=0.03)
+
+    def test_moto_usa_o_comprimento_da_moto(self):
+        # caixa de 100 px = 2 m; 25 px / 0,1 s = 0,5 m / 0,1 s = 18 km/h
+        sp = self._drive(CentroidTracker(), [0.05 + 0.025 * k for k in range(14)], w=0.1, label="motorcycle")
+        assert sp[-1] == pytest.approx(18.0, rel=0.03)
+
+    def test_parado_com_caixa_tremendo_e_zero(self):
+        sp = self._drive(CentroidTracker(), [0.40 + (0.002 if k % 2 else 0) for k in range(20)])
+        assert max(sp) == 0.0
+
+    def test_caixa_cortada_na_borda_nao_infla(self):
+        # entrando pela borda esquerda: a caixa cresce e o centro "anda" sem o carro andar
+        t = CentroidTracker()
+        sp = []
+        for k in range(12):
+            w = min(0.2, 0.03 + 0.03 * k)
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [0.0, 0.5, w, 0.6]}]
+            sp.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * 0.1)[0]["speed_kmh"])
+        assert max(sp) < 10.0
+
+    def test_salto_isolado_troca_de_id_nao_vira_velocidade(self):
+        # parado e, num quadro, a caixa salta 1,5 carro (outro veículo herdou o id)
+        xs = [0.30] * 8 + [0.60] * 8
+        assert max(self._drive(CentroidTracker(max_distance=400), xs)) < 10.0
+
+    def test_classe_e_tamanho_mudando_descarta_a_medida(self):
+        # "ônibus" grande vira carro pequeno no mesmo id: não usa 12 m no carro
+        t = CentroidTracker(max_distance=400)
+        sp = []
+        for k in range(16):
+            big = k < 8
+            x = 0.10 + 0.01 * k
+            w = 0.5 if big else 0.06
+            d = [{"label": "bus" if big else "car", "category": "vehicle", "confidence": 0.9,
+                  "bbox": [x, 0.4, x + w, 0.6]}]
+            sp.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * 0.1)[0]["speed_kmh"])
+        # carro de 60 px andando 10 px/0,1 s = 0,75 m/0,1 s = 27 km/h; nunca a conta do ônibus (> 50)
+        assert max(sp) < 35.0
+
+    def test_parado_com_tremor_forte_e_zero(self):
+        # ±5 px para todos os lados numa caixa de 200 px: não é movimento
+        import itertools
+        jit = itertools.cycle([(0.005, 0.0), (-0.005, 0.004), (0.004, -0.005), (-0.004, 0.005)])
+        t = CentroidTracker()
+        sp = []
+        for k in range(30):
+            jx, jy = next(jit)
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9,
+                  "bbox": [0.40 + jx, 0.5 + jy, 0.60 + jx, 0.6 + jy]}]
+            sp.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k / 30)[0]["speed_kmh"])
+        assert max(sp) < 3.0
+
+    def test_vindo_de_frente_nao_estima(self):
+        sp = self._drive_vertical()
+        assert max(sp) == 0.0
+
+    def _drive_vertical(self):
+        t = CentroidTracker()
+        out = []
+        for k in range(14):
+            y = 0.10 + 0.03 * k
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [0.45, y, 0.55, y + 0.1]}]
+            out.append(t.update(d, 1000, 1000, [0.0, 0.99, 1.0, 0.99], now=50.0 + k * 0.1)[0]["speed_kmh"])
+        return out
+
+    def test_sem_medida_nova_zera_e_nao_marca_excesso(self):
+        # anda rápido (excesso) e depois encosta na borda: mantém só por 1 s e não marca excesso
+        t = CentroidTracker()
+        line = [0.0, 0.99, 1.0, 0.99]
+        res = []
+        for k in range(30):
+            x = min(0.05 + 0.05 * k, 0.80)
+            bbox = [x, 0.5, x + 0.2, 0.6] if k < 12 else [0.81, 0.5, 1.0, 0.6]   # cortada na borda
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": bbox}]
+            res.append(t.update(d, 1000, 1000, line, max_speed=30, now=50.0 + k * 0.1)[0])
+        assert res[11].get("is_speed_violation")                     # medido: ~40 km/h > 30
+        assert not any(r.get("is_speed_violation") for r in res[12:])
+        assert res[-1]["speed_kmh"] == 0.0                            # passou de 1 s sem medida
 
     def test_velocidade_usa_tempo_do_frame(self):
-        """Mesmo deslocamento em 0,1 s de vídeo → mesma velocidade, não importa o relógio."""
-        line = [0.0, 0.9, 1.0, 0.9]
-        det = lambda x: [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [x, 0.4, x + 0.1, 0.5]}]
-
+        """Mesmo deslocamento no tempo do vídeo: mesma velocidade, não importa o relógio."""
         def run(wall_pause):
             t = CentroidTracker()
-            t.update(det(0.10), 1000, 1000, line, dist_meters=100.0, now=50.0)
-            time.sleep(wall_pause)  # relógio anda; o tempo do vídeo não
-            return t.update(det(0.11), 1000, 1000, line, dist_meters=100.0, now=50.1)[0]["speed_kmh"]
-
-        fast, slow = run(0.0), run(0.2)
-        assert fast == slow
-        # 10 px = 1 m em 0,1 s = 36 km/h; 1ª medida passa pelo EMA (0,7·36 + 0,3·0)
-        assert fast == pytest.approx(0.7 * 36.0, abs=0.5)
+            sp = 0.0
+            for k in range(10):
+                d = [{"label": "car", "category": "vehicle", "confidence": 0.9,
+                      "bbox": [0.05 + 0.05 * k, 0.5, 0.25 + 0.05 * k, 0.6]}]
+                sp = t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * 0.1)[0]["speed_kmh"]
+                time.sleep(wall_pause)
+            return sp
+        assert run(0.0) == run(0.02)
 
 
 class TestRecordedLoop:
@@ -247,3 +337,31 @@ class TestSeatbeltInLive:
         assert st["seatbelt_counts"] == {"com_cinto": 0, "sem_cinto": 1}
         sv = [o for o in t.saved if o.category == "seatbelt_violation"]
         assert len(sv) == 1 and sv[0].source_model == "seatbelt-live" and sv[0].label == "person_without_seatbelt"
+
+
+class TestStreamClock:
+    def test_segue_o_carimbo_do_stream_e_nao_o_relogio(self):
+        c = live.StreamClock(30)
+        ts = [c.tick(10.0 + k / 30, 1000.0 + k * 0.12) for k in range(10)]   # processa a 120 ms/quadro
+        assert ts[-1] == pytest.approx(9 / 30)
+
+    def test_carimbo_repetido_nao_anda_e_salto_anda_um_quadro(self):
+        c = live.StreamClock(25)
+        c.tick(5.0, 0.0)
+        assert c.tick(5.0, 0.5) == 0.0                 # repetido
+        assert c.tick(5.04, 0.6) == pytest.approx(0.04)
+        assert c.tick(1.0, 0.7) == pytest.approx(0.08)  # voltou (recarga do HLS): 1/fps
+        assert c.tick(9.0, 0.8) == pytest.approx(0.12)  # salto de 8 s: 1/fps
+
+    def test_sem_carimbo_usa_o_relogio(self):
+        c = live.StreamClock(30)
+        c.tick(0.0, 100.0)
+        assert c.tick(0.0, 100.25) == pytest.approx(0.25)
+
+    def test_carimbo_travado_passa_para_o_relogio(self):
+        c = live.StreamClock(30)
+        for k in range(6):
+            c.tick(5.0, 100.0 + k * 0.5)               # backend devolve sempre o mesmo carimbo
+        assert c.stuck
+        t0 = c.t
+        assert c.tick(5.0, 103.0) == pytest.approx(t0 + 0.5)   # meio segundo de relógio depois

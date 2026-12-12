@@ -11,11 +11,11 @@ pipeline do modo Live (COCO + CentroidTracker + linha de contagem) e gera:
 
 Uso (a partir da raiz do repositório, com o venv):
     python scripts/process_videos.py [--videos videos_local] [--out videos_local/processados]
-                                     [--line 0 0.6 1 0.6] [--dist-meters 30] [--max-width 1280]
+                                     [--line 0 0.6 1 0.6] [--max-width 1280]
 
 Velocidade: desligada por padrão. Com câmera na mão (celular) o movimento da câmera
-entra no cálculo e o km/h não tem significado. Use --speed só com câmera fixa e
---dist-meters calibrado (metros reais equivalentes à altura do quadro).
+entra no cálculo e o km/h não tem significado. Use --speed só com câmera fixa; a escala
+vem do tamanho típico de cada veículo (api/live.py, VEHICLE_LENGTH_M).
 
 Objetos "únicos": só conta rastros com pelo menos --min-track-frames frames; a classe
 do rastro é a mais frequente entre os frames (evita contar pisca-pisca de detecção).
@@ -48,7 +48,7 @@ TRACKED = ("car", "motorcycle", "bus", "truck", "bicycle", "person")
 
 
 def process(path: Path, out_dir: Path, detector: COCODetector, line: list[float],
-            dist_m: float, max_w: int, show_speed: bool = False, min_track: int = 5) -> dict:
+            max_w: int, show_speed: bool = False, min_track: int = 5) -> dict:
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         raise RuntimeError(f"não abre: {path}")
@@ -79,7 +79,7 @@ def process(path: Path, out_dir: Path, detector: COCODetector, line: list[float]
 
         dets = detector.detect(frame)
         dets = tracker.update(dets, frame.shape[1], frame.shape[0], line,
-                              max_speed=1e9, dist_meters=dist_m, now=idx / fps)
+                              max_speed=1e9, now=idx / fps)
 
         counts = Counter(d["label"] for d in dets if d["label"] in TRACKED)
         for d in dets:
@@ -168,9 +168,8 @@ def main() -> None:
     ap.add_argument("--out", default=str(REPO / "videos_local" / "processados"))
     ap.add_argument("--line", nargs=4, type=float, default=[0.0, 0.6, 1.0, 0.6],
                     metavar=("X1", "Y1", "X2", "Y2"), help="linha de contagem normalizada [0-1]")
-    ap.add_argument("--dist-meters", type=float, default=30.0)
     ap.add_argument("--max-width", type=int, default=1280)
-    ap.add_argument("--speed", action="store_true", help="mostra/registra km/h (só câmera fixa e calibrada)")
+    ap.add_argument("--speed", action="store_true", help="mostra/registra km/h estimado (só câmera fixa)")
     ap.add_argument("--min-track-frames", type=int, default=5)
     ap.add_argument("--only", nargs="*", help="processa só arquivos cujo nome contém algum destes trechos (ex.: C005)")
     args = ap.parse_args()
@@ -186,7 +185,7 @@ def main() -> None:
                    and (not args.only or any(s in p.name for s in args.only)))
     results = []
     for p in files:
-        r = process(p, out_dir, detector, args.line, args.dist_meters, args.max_width,
+        r = process(p, out_dir, detector, args.line, args.max_width,
                     show_speed=args.speed, min_track=args.min_track_frames)
         results.append(r)
         print(f"{r['video']}: {r['frames']} frames, {r['veiculos_na_linha']} na linha, "
@@ -200,7 +199,7 @@ def main() -> None:
             wr = csv.DictWriter(f, fieldnames=list(flat[0].keys()))
             wr.writeheader()
             wr.writerows(flat)
-    config = {"linha": args.line, "dist_meters": args.dist_meters, "max_width": args.max_width,
+    config = {"linha": args.line, "velocidade_escala": "tamanho do veículo", "max_width": args.max_width,
               "velocidade": args.speed, "min_track_frames": args.min_track_frames,
               "modelo": os.environ["COCO_MODEL_PATH"]}
     (out_dir / "resumo.json").write_text(json.dumps({"config": config, "videos": results},

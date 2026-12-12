@@ -285,7 +285,7 @@ def build_report(db: Session, camera_id: Optional[str] = None, category: Optiona
         "notes": [
             "Precisão = TP / (TP + FP) sobre unidades validadas; IC 95% de Wilson.",
             "Revocação e F1 só existem quando há gabarito de ocorrências (FN) para a classe.",
-            "Velocidade é ESTIMADA (proxy por calibração dist_meters, sem homografia); não é medição legal.",
+            "Velocidade é ESTIMADA (escala pelo comprimento típico de cada classe de veículo, sem homografia); não é medição legal.",
             "Classe 'fundo': o avaliador marcou incorreto sem indicar outra classe.",
         ],
     }
@@ -325,10 +325,11 @@ def speed_report(db: Session, camera_id: Optional[str]) -> dict:
         "label": "Velocidade estimada (km/h, proxy)",
         "stats": stats,
         "violations_estimated": sum(1 for r in rows if r[1] == "speed_violation"),
-        "calibration": {"dist_meters": live.get("dist_meters"), "max_speed_kmh": live.get("max_speed")},
-        "warning": ("Estimativa por deslocamento em pixels × (dist_meters / altura do quadro), sem homografia nem "
-                    "correção de perspectiva; depende da calibração e da câmera fixa. Desativada em vídeos gravados "
-                    "com câmera na mão. Não tem validade metrológica nem legal."),
+        "calibration": {"vehicle_length_m": _vehicle_lengths(), "max_speed_kmh": live.get("max_speed")},
+        "warning": ("Estimativa pelo deslocamento no último segundo medido em comprimentos do próprio veículo "
+                    "(carro 4,5 m, moto 2 m, ônibus 12 m, caminhão 7 m), sem homografia; erra com veículos fora "
+                    "do tamanho típico e em vista de frente. Desativada em vídeos gravados com câmera na mão e "
+                    "nas câmeras públicas sem calibração. Não tem validade metrológica nem legal."),
     }
 
 
@@ -387,10 +388,18 @@ def _versions() -> dict:
     return out
 
 
+def _vehicle_lengths() -> dict:
+    try:
+        from api.live import VEHICLE_LENGTH_M
+        return dict(VEHICLE_LENGTH_M)
+    except Exception:
+        return {}
+
+
 def _live_config() -> dict:
     try:
         from api.live import _live_state
-        return {k: _live_state.get(k) for k in ("line_coords", "max_speed", "dist_meters", "allowed_direction",
+        return {k: _live_state.get(k) for k in ("line_coords", "max_speed", "allowed_direction",
                                                  "camera_id")}
     except Exception:
         return {}
