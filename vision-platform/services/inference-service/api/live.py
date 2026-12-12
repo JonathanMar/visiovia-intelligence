@@ -19,6 +19,7 @@ import queue
 import threading
 import unicodedata
 import uuid as _uuid
+from collections import deque
 from dataclasses import asdict
 from typing import AsyncGenerator, Optional
 
@@ -253,7 +254,6 @@ _live_state: dict = {
     "resolution": "640x480",
 "line_coords": [0.0, 0.5, 1.0, 0.5],  # [x1, y1, x2, y2] normalizados [0-1]
         "max_speed": 60.0,                    # limite de velocidade em km/h
-        "dist_meters": 60.0,                  # calibração: metros reais equivalentes à altura do frame (padrão ~60m para câmera de rodovia)
         "fps": 0.0,
     "last_frame_b64": None,        # JPEG base64 do último frame anotado
     "last_detections": [],          # lista de dicts das últimas detecções
@@ -450,7 +450,53 @@ def _line_segments_intersect(P1: tuple[int, int], P2: tuple[int, int], Q1: tuple
 
 class SpeedConfigRequest(BaseModel):
     max_speed: float = 60.0    # limite em km/h
-    dist_meters: float = 60.0  # distância física equivalente à altura da tela (m) - padrão para câmeras de rodovia
+    dist_meters: Optional[float] = None   # obsoleto: a escala vem do tamanho do veículo (ignorado)
+
+
+# Velocidade estimada: a escala (metros por pixel) vem do PRÓPRIO veículo, pelo comprimento típico da
+# classe, medido na direção em que ele anda. A escala fixa antiga ("X m na altura do quadro") ignorava
+# a perspectiva: na BR-101 (Itajaí) e na Tamoios ela dava até 180 km/h para carros a 20-40 km/h.
+# Caminhão fica no menor valor razoável: o COCO chama picape e van de "truck" e é melhor subestimar
+# do que acusar excesso falso.
+VEHICLE_LENGTH_M = {"car": 4.5, "motorcycle": 2.0, "bicycle": 1.8, "bus": 12.0, "truck": 7.0}
+SPEED_WINDOW_S = 1.0        # deslocamento medido no último segundo (não quadro a quadro: tremor da caixa)
+SPEED_MIN_SPAN_S = 0.5      # ... com pelo menos isso de trilha e 3 pontos
+SPEED_MIN_MOVE_PX = 4.0     # menos que isso na janela = parado (tremor)
+SPEED_EDGE = 0.01           # caixa encostada na borda está cortada: não entra na conta
+SPEED_MAX_SIZE_RATIO = 1.8  # caixa que muda mais que isso de tamanho na janela: medida descartada
+
+
+def _window_speed_kmh(hist) -> Optional[float]:
+    """Velocidade da trilha pelo histórico [(t, cx, cy, w, h, borda, rótulo)] em pixels; None = sem dados.
+
+    Mediana dos passos da janela (um salto isolado, troca de id, não vira velocidade), em
+    comprimentos do próprio veículo; classe e tamanho só da janela."""
+    if not hist:
+        return None
+    t_end = hist[-1][0]
+    win = [p for p in hist if p[0] >= t_end - SPEED_WINDOW_S and not p[5]]
+    if len(win) < 3 or win[-1][0] - win[0][0] < SPEED_MIN_SPAN_S:
+        return None
+    a, b = win[0], win[-1]
+    dx, dy = b[1] - a[1], b[2] - a[2]
+    dist = float(np.hypot(dx, dy))
+    if dist < SPEED_MIN_MOVE_PX:
+        return 0.0
+    labels: dict = {}
+    for p in win:
+        labels[p[6]] = labels.get(p[6], 0) + 1
+    length = VEHICLE_LENGTH_M.get(max(labels, key=labels.get))
+    if length is None:
+        return None
+    # extensão da caixa na direção do movimento ≈ comprimento do veículo na imagem
+    exts = [abs(dx) / dist * p[3] + abs(dy) / dist * p[4] for p in win]
+    if min(exts) <= 1.0 or max(exts) / min(exts) > SPEED_MAX_SIZE_RATIO:
+        return None                       # tamanho mudou demais: troca de id ou caixa cortada
+    steps = [float(np.hypot(q[1] - p[1], q[2] - p[2])) / (q[0] - p[0])
+             for p, q in zip(win, win[1:]) if q[0] > p[0]]
+    if not steps:
+        return None
+    return float(np.median(steps)) * (length / float(np.median(exts))) * 3.6
 
 
 class CentroidTracker:
@@ -472,8 +518,23 @@ class CentroidTracker:
         self.unique_vehicle_count = 0
         self.last_cross_event_time = 0
         self.frame_count: dict[int, int] = {}                    # id -> frames tracked
+        self.history: dict[int, deque] = {}                      # id -> [(t, cx, cy, w, h, borda, rótulo)] px
 
-    def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, dist_meters: float = 20.0, now: Optional[float] = None) -> list[dict]:
+    def _remember(self, obj_id: int, det: dict, frame_w: int, frame_h: int, now: float) -> None:
+        x1, y1, x2, y2 = det.get("bbox", [0, 0, 1, 1])
+        edge = x1 < SPEED_EDGE or y1 < SPEED_EDGE or x2 > 1 - SPEED_EDGE or y2 > 1 - SPEED_EDGE
+        h = self.history.setdefault(obj_id, deque(maxlen=120))
+        h.append((now, (x1 + x2) / 2 * frame_w, (y1 + y2) / 2 * frame_h, (x2 - x1) * frame_w,
+                  (y2 - y1) * frame_h, edge, det.get("label")))
+        while h and h[0][0] < now - 2 * SPEED_WINDOW_S:
+            h.popleft()
+
+    def _forget(self, obj_id: int) -> None:
+        for d in (self.objects, self.timestamps, self.speeds, self.categories, self.disappeared,
+                  self.frame_count, self.history):
+            d.pop(obj_id, None)
+
+    def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, now: Optional[float] = None) -> list[dict]:
         """
         Atualiza rastreamento, calcula velocidade em km/h e verifica cruzamento da linha.
 
@@ -502,11 +563,7 @@ class CentroidTracker:
             for obj_id in list(self.objects.keys()):
                 self.disappeared[obj_id] += 1
                 if self.disappeared[obj_id] > self.max_disappeared:
-                    self.objects.pop(obj_id, None)
-                    self.timestamps.pop(obj_id, None)
-                    self.speeds.pop(obj_id, None)
-                    self.categories.pop(obj_id, None)
-                    self.disappeared.pop(obj_id, None)
+                    self._forget(obj_id)
             return input_dets
 
         # Se não há objetos rastreados no momento
@@ -522,6 +579,7 @@ class CentroidTracker:
                 self.next_object_id += 1
                 input_dets[i]["track_id"] = obj_id
                 input_dets[i]["speed_kmh"] = 0.0
+                self._remember(obj_id, input_dets[i], frame_w, frame_h, now)
             return input_dets
 
         object_ids = list(self.objects.keys())
@@ -554,27 +612,18 @@ class CentroidTracker:
 
             obj_id = object_ids[row]
             prev_pt = self.objects[obj_id]
-            prev_time = self.timestamps.get(obj_id, now - 0.1)
             curr_pt = input_centroids[col]
 
             # ── Estimação de Velocidade (Radar Virtual) ──
-            dt = max(0.001, now - prev_time)
-            pixel_dist = np.hypot(curr_pt[0] - prev_pt[0], curr_pt[1] - prev_pt[1])
-            meters_dist = pixel_dist * (dist_meters / float(frame_h))
-            speed_ms = meters_dist / dt
-            calc_speed_kmh = speed_ms * 3.6
-
-            # Contador de frames para EMA adaptativo
+            # Deslocamento no último segundo, em comprimentos do próprio veículo (ver VEHICLE_LENGTH_M)
             self.frame_count[obj_id] = self.frame_count.get(obj_id, 0) + 1
-            fc = self.frame_count[obj_id]
-
-            # EMA adaptativo: mais responsivo no início, mais suave depois
-            # Primeiros 5 frames: alpha=0.7 (rápido), depois alpha=0.3 (suave)
-            alpha = 0.7 if fc <= 5 else 0.3
-            prev_speed = self.speeds.get(obj_id, calc_speed_kmh)
-            speed_kmh = round(alpha * calc_speed_kmh + (1 - alpha) * prev_speed, 1)
-
-            # Filtra ruídos extremos de tracking
+            self._remember(obj_id, input_dets[col], frame_w, frame_h, now)
+            calc = _window_speed_kmh(self.history[obj_id])
+            prev_speed = self.speeds.get(obj_id, 0.0)
+            if calc is None:
+                speed_kmh = prev_speed                     # janela curta ou caixa cortada: mantém
+            else:
+                speed_kmh = round(calc if prev_speed <= 0 else 0.5 * calc + 0.5 * prev_speed, 1)
             speed_kmh = min(speed_kmh, 180.0)
             self.speeds[obj_id] = speed_kmh
             self.objects[obj_id] = curr_pt
@@ -612,12 +661,7 @@ class CentroidTracker:
             obj_id = object_ids[row]
             self.disappeared[obj_id] += 1
             if self.disappeared[obj_id] > self.max_disappeared:
-                self.objects.pop(obj_id, None)
-                self.timestamps.pop(obj_id, None)
-                self.speeds.pop(obj_id, None)
-                self.categories.pop(obj_id, None)
-                self.disappeared.pop(obj_id, None)
-                self.frame_count.pop(obj_id, None)
+                self._forget(obj_id)
 
         # Registra novos objetos
         unused_cols = set(range(0, len(input_centroids))) - used_cols
@@ -633,6 +677,7 @@ class CentroidTracker:
             self.next_object_id += 1
             input_dets[col]["track_id"] = obj_id
             input_dets[col]["speed_kmh"] = 0.0
+            self._remember(obj_id, input_dets[col], frame_w, frame_h, now)
 
         return input_dets
 
@@ -1239,6 +1284,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
     prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
     dup_streak = 0
     MAX_DUP_SKIP = 10
+    speed_time, last_pos, last_wall = 0.0, None, None   # relógio da velocidade (tempo do stream)
     frames_skipped = 0
     speed_ids: set = set()        # veículos já listados no painel por excesso de velocidade
     with _state_lock:
@@ -1319,6 +1365,17 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                 frame_idx += 1
                 # Relógio do frame: tempo do vídeo para arquivo gravado, relógio real nos demais.
                 frame_time = (frame_idx / video_fps) if is_file else time.time()
+                # Relógio da VELOCIDADE: tempo do próprio stream. O laço lê os quadros em sequência e
+                # demora mais que 1/fps para processar cada um; o relógio real andava 3-4x mais que o
+                # vídeo entre dois quadros. Sem carimbo confiável, usa o relógio real.
+                if is_file or cap is None:
+                    speed_time = frame_time
+                else:
+                    pos = (cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0) / 1000.0
+                    wall_now = time.time()
+                    step = pos - last_pos if (last_pos is not None and pos > 0) else -1.0
+                    speed_time += step if 0.0 < step < 2.0 else (wall_now - last_wall if last_wall else 0.0)
+                    last_pos, last_wall = (pos if pos > 0 else None), wall_now
                 if is_file and settings.VIDEO_REALTIME:
                     ahead = frame_time - (time.time() - wall_start)
                     if ahead > 0:
@@ -1352,7 +1409,6 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                     current_line_coords = list(st.get("line_coords", [0.0, 0.5, 1.0, 0.5]))
                     max_spd = float(st.get("max_speed", 60.0))
                     allowed_dir = st.get("allowed_direction")
-                    dst_m = float(st.get("dist_meters", 60.0))
                     zones_cfg = list(st.get("zones", []))
                     lines_cfg = list(st.get("rule_lines", []))
                     zone_params_cfg = dict(st.get("zone_params", {}))
@@ -1360,7 +1416,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                 # Rastreamento de Centróide, Radar Virtual de Velocidade e Cruzamento da Linha Angulada
                 detections = tracker.update(
                     detections, frame.shape[1], frame.shape[0], current_line_coords,
-                    max_speed=max_spd, dist_meters=dst_m, now=frame_time
+                    max_speed=max_spd, now=speed_time
                 )
                 if is_file or no_speed:
                     # Vídeo gravado (celular): o movimento da câmera contamina a velocidade,
@@ -1848,18 +1904,13 @@ def update_line_config(req: LineConfigRequest):
 
 @router.post("/speed")
 def update_speed_config(req: SpeedConfigRequest):
-    """Atualiza a velocidade máxima permitida e calibração de distância do Radar Virtual."""
+    """Atualiza a velocidade máxima permitida (a escala vem do tamanho de cada veículo)."""
     global _live_state
     with _state_lock:
         _live_state["max_speed"] = req.max_speed
-        _live_state["dist_meters"] = req.dist_meters
 
-    logger.info(f"[RADAR] Configuração atualizada: Vmax={req.max_speed}km/h | Dist={req.dist_meters}m")
-    return {
-        "status": "updated",
-        "max_speed": req.max_speed,
-        "dist_meters": req.dist_meters,
-    }
+    logger.info(f"[RADAR] Configuração atualizada: Vmax={req.max_speed}km/h")
+    return {"status": "updated", "max_speed": req.max_speed}
 
 
 @router.post("/stop")

@@ -162,15 +162,11 @@ Parâmetros padrão definidos em [core/settings.py](vision-platform/services/inf
 ### 5.1. Rastreamento e Radar Virtual ([api/live.py](vision-platform/services/inference-service/api/live.py))
 
 - **Associação entre quadros (`CentroidTracker`):** utiliza matriz de distâncias euclidianas entre centróides ativos e novas detecções, com distância máxima de associação `max_distance = 90` pixels e expiração após `max_disappeared = 15` quadros sem correspondência.
-- **Estimativa de velocidade:** dado o deslocamento em pixels $\Delta d_{\text{px}} = \sqrt{(x_t - x_{t-1})^2 + (y_t - y_{t-1})^2}$ entre os instantes $t_{t-1}$ e $t_t$ (com $\Delta t = \max(0{,}001,\, t_t - t_{t-1})$, utilizando o relógio do vídeo em arquivos gravados ou o relógio do sistema em fluxos ao vivo), a altura do quadro $H_{\text{frame}}$ e a calibração física equivalente à altura visível da cena $d_{\text{m}}$ (`dist_meters`):
+- **Estimativa de velocidade:** a escala métrica vem do **próprio veículo**. Na janela do último segundo de trilha (sem quadros com a caixa encostada na borda), seja $(\Delta x, \Delta y)$ o deslocamento do centróide e $e = \frac{|\Delta x| w + |\Delta y| h}{\sqrt{\Delta x^2 + \Delta y^2}}$ a extensão da caixa ($w \times h$ px) na direção do movimento (mediana na janela). Com o comprimento típico da classe $L$ (carro 4,5 m, moto 2 m, ônibus 12 m, caminhão 7 m) e a mediana $\tilde{s}$ dos passos em px/s, medidos no tempo do próprio stream:
 
-  $$\Delta d_{\text{m}} = \Delta d_{\text{px}} \cdot \frac{d_{\text{m}}}{H_{\text{frame}}}, \qquad v_{\text{inst}} = 3{,}6 \cdot \frac{\Delta d_{\text{m}}}{\Delta t} \;\; [\text{km/h}]$$
+  $$v = 3{,}6 \cdot \tilde{s} \cdot \frac{L}{e} \;\; [\text{km/h}], \qquad v_t = 0{,}5\, v + 0{,}5\, v_{t-1}$$
 
-- **Suavização Exponencial Adaptativa (EMA):** para atenuar oscilações de centróide causadas por variações de *bounding box*:
-
-  $$v_t = \alpha \cdot v_{\text{inst}} + (1 - \alpha) \cdot v_{t-1}, \qquad \alpha = \begin{cases} 0{,}7 & \text{se } n \le 5 \text{ quadros rastreados} \\ 0{,}3 & \text{se } n > 5 \text{ quadros rastreados} \end{cases}$$
-
-  Valores resultantes são limitados ao teto de $180{,}0\text{ km/h}$ para descarte de espúrios de associação. Veículos com $v_t > v_{\max}$ recebem a categoria `speed_violation`.
+  A mediana descarta saltos isolados (troca de id); se a caixa muda mais de 1,8× de tamanho na janela, a medida é descartada. Valores limitados a $180\text{ km/h}$. Veículos com $v_t > v_{\max}$ recebem a categoria `speed_violation`. A escala fixa anterior (metros na altura do quadro) ignorava a perspectiva e chegava a 180 km/h para carros a 20–40 km/h.
 - **Linha virtual de contagem (orientação arbitrária):** a travessia de um objeto entre $Q_1 = (x_{t-1}, y_{t-1})$ e $Q_2 = (x_t, y_t)$ sobre o segmento de gatilho $P_1P_2$ é verificada pelo teste de interseção de segmentos via orientação anti-horária (CCW), contabilizando cada `track_id` uma única vez (`counted_ids`).
 
 ### 5.2. Indicadores Analíticos e Referências Nacionais ([api/stats.py](vision-platform/services/inference-service/api/stats.py) e [static/index.html](vision-platform/services/inference-service/static/index.html))
@@ -224,7 +220,7 @@ As detecções são armazenadas na tabela `detections` (`id`, `timestamp`, `labe
 | Ao Vivo | `GET` | `/api/live/status` | Retorna FPS, quadros processados, resolução e estado da sessão |
 | Ao Vivo | `GET` | `/api/live/stream` | Fluxo SSE com quadro anotado em JPEG Base64 e lista de detecções |
 | Ao Vivo | `POST` | `/api/live/line` | Atualiza em tempo real as coordenadas normalizadas `(x1, y1, x2, y2)` da linha virtual |
-| Ao Vivo | `POST` | `/api/live/speed` | Atualiza `max_speed` (km/h) e `dist_meters` (m) |
+| Ao Vivo | `POST` | `/api/live/speed` | Atualiza `max_speed` (km/h); a escala vem do tamanho de cada veículo |
 | Ao Vivo | `POST` | `/api/live/direction` | Define o sentido permitido de cada linha (travessias opostas geram contramão) |
 | Ao Vivo | `GET`/`POST` | `/api/live/zones` | Zonas e linhas de regra por câmera, parâmetros e eventos da sessão |
 | Ao Vivo | `GET` | `/api/live/line-events` | Eventos de travessia das linhas virtuais (sentido, `track_id`, contramão) |

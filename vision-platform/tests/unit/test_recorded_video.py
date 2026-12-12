@@ -48,22 +48,72 @@ class TestVideoCameras:
 
 
 class TestTrackerVideoClock:
+    """Velocidade: escala pelo tamanho do próprio veículo, janela de ~1 s, tempo do vídeo."""
+
+    @staticmethod
+    def _drive(t, xs, dt=0.1, w=0.2, label="car", y=0.5, h=0.1):
+        out = []
+        for k, x in enumerate(xs):
+            d = [{"label": label, "category": "vehicle", "confidence": 0.9, "bbox": [x, y, x + w, y + h]}]
+            out.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * dt)[0]["speed_kmh"])
+        return out
+
+    def test_carro_a_velocidade_conhecida(self):
+        # caixa de 200 px = 4,5 m; anda 50 px a cada 0,1 s = 1,125 m / 0,1 s = 40,5 km/h
+        sp = self._drive(CentroidTracker(), [0.05 + 0.05 * k for k in range(14)])
+        assert sp[:5] == [0.0] * 5                  # menos de 0,5 s de trilha: ainda sem medida
+        assert sp[-1] == pytest.approx(40.5, rel=0.03)
+
+    def test_moto_usa_o_comprimento_da_moto(self):
+        # caixa de 100 px = 2 m; 25 px / 0,1 s = 0,5 m / 0,1 s = 18 km/h
+        sp = self._drive(CentroidTracker(), [0.05 + 0.025 * k for k in range(14)], w=0.1, label="motorcycle")
+        assert sp[-1] == pytest.approx(18.0, rel=0.03)
+
+    def test_parado_com_caixa_tremendo_e_zero(self):
+        sp = self._drive(CentroidTracker(), [0.40 + (0.002 if k % 2 else 0) for k in range(20)])
+        assert max(sp) == 0.0
+
+    def test_caixa_cortada_na_borda_nao_infla(self):
+        # entrando pela borda esquerda: a caixa cresce e o centro "anda" sem o carro andar
+        t = CentroidTracker()
+        sp = []
+        for k in range(12):
+            w = min(0.2, 0.03 + 0.03 * k)
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [0.0, 0.5, w, 0.6]}]
+            sp.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * 0.1)[0]["speed_kmh"])
+        assert max(sp) < 10.0
+
+    def test_salto_isolado_troca_de_id_nao_vira_velocidade(self):
+        # parado e, num quadro, a caixa salta 1,5 carro (outro veículo herdou o id)
+        xs = [0.30] * 8 + [0.60] * 8
+        assert max(self._drive(CentroidTracker(max_distance=400), xs)) < 10.0
+
+    def test_classe_e_tamanho_mudando_descarta_a_medida(self):
+        # "ônibus" grande vira carro pequeno no mesmo id: não usa 12 m no carro
+        t = CentroidTracker(max_distance=400)
+        sp = []
+        for k in range(16):
+            big = k < 8
+            x = 0.10 + 0.01 * k
+            w = 0.5 if big else 0.06
+            d = [{"label": "bus" if big else "car", "category": "vehicle", "confidence": 0.9,
+                  "bbox": [x, 0.4, x + w, 0.6]}]
+            sp.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * 0.1)[0]["speed_kmh"])
+        # carro de 60 px andando 10 px/0,1 s = 0,75 m/0,1 s = 27 km/h; nunca a conta do ônibus (> 50)
+        assert max(sp) < 35.0
 
     def test_velocidade_usa_tempo_do_frame(self):
-        """Mesmo deslocamento em 0,1 s de vídeo → mesma velocidade, não importa o relógio."""
-        line = [0.0, 0.9, 1.0, 0.9]
-        det = lambda x: [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [x, 0.4, x + 0.1, 0.5]}]
-
+        """Mesmo deslocamento no tempo do vídeo: mesma velocidade, não importa o relógio."""
         def run(wall_pause):
             t = CentroidTracker()
-            t.update(det(0.10), 1000, 1000, line, dist_meters=100.0, now=50.0)
-            time.sleep(wall_pause)  # relógio anda; o tempo do vídeo não
-            return t.update(det(0.11), 1000, 1000, line, dist_meters=100.0, now=50.1)[0]["speed_kmh"]
-
-        fast, slow = run(0.0), run(0.2)
-        assert fast == slow
-        # 10 px = 1 m em 0,1 s = 36 km/h; 1ª medida passa pelo EMA (0,7·36 + 0,3·0)
-        assert fast == pytest.approx(0.7 * 36.0, abs=0.5)
+            sp = 0.0
+            for k in range(10):
+                d = [{"label": "car", "category": "vehicle", "confidence": 0.9,
+                      "bbox": [0.05 + 0.05 * k, 0.5, 0.25 + 0.05 * k, 0.6]}]
+                sp = t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k * 0.1)[0]["speed_kmh"]
+                time.sleep(wall_pause)
+            return sp
+        assert run(0.0) == run(0.02)
 
 
 class TestRecordedLoop:

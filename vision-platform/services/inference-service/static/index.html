@@ -878,8 +878,6 @@
       <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
       <label title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
       <input type="number" id="inp-max-speed" value="60" min="20" max="140" style="width:65px" onchange="onSpeedConfigChange()">
-      <label title="Calibração do radar virtual: metros reais equivalentes à altura do quadro. Sem homografia: a estimativa é um proxy, não medição legal.">Calibração (m na altura do quadro):</label>
-      <input type="number" id="inp-dist-meters" value="20" min="5" max="100" style="width:60px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
     <div id="cam-loc-bar" class="cam-loc-bar" hidden></div>
@@ -1907,7 +1905,7 @@
     document.getElementById('sci-speed').innerHTML = st.n
       ? `n=${st.n} · média ${kmh(st.mean)} · mín ${kmh(st.min)} · máx ${kmh(st.max)} · p95 ${kmh(st.p95)} km/h · excessos estimados: ${sp.violations_estimated}`
       : 'Sem medições de velocidade (desativada em vídeos gravados com câmera na mão).';
-    document.getElementById('sci-speed').innerHTML += `<div style="color:#6b7c8f;margin-top:.2rem;">Calibração: ${sciEsc(sp.calibration?.dist_meters)} m na altura do quadro · limite ${sciEsc(sp.calibration?.max_speed_kmh)} km/h. ${sciEsc(sp.warning)}</div>`;
+    document.getElementById('sci-speed').innerHTML += `<div style="color:#6b7c8f;margin-top:.2rem;">Escala pelo tamanho do veículo (carro 4,5 m, moto 2 m) · limite ${sciEsc(sp.calibration?.max_speed_kmh)} km/h. ${sciEsc(sp.warning)}</div>`;
 
     const ab = r.ablation;
     document.getElementById('sci-ablation').innerHTML = ab
@@ -1937,7 +1935,7 @@
         `Confiança: COCO ${c.models.coco.confidence} · especialistas ${c.models.helmet.confidence_live} · votação ${p.helmet_min_votes} votos a cada ${p.helmet_every_n} quadros · caixa mín. ${p.helmet_min_box_px}/${p.seatbelt_min_box_px} px<br>` +
         `Rastreador: ${p.tracker.max_distance_px} px / ${p.tracker.max_disappeared_frames} quadros · histerese ${p.line_hysteresis_px} px · frame_skip ${p.frame_skip} · target_fps ${p.target_fps}<br>` +
         `Linha: ${sciEsc(JSON.stringify(live.line_coords))} · sentido permitido: ${sciEsc(live.allowed_direction || 'não definido')} · ` +
-        `velocidade estimada: dist_meters ${sciEsc(live.dist_meters)} m, limite ${sciEsc(live.max_speed)} km/h</div>`;
+        `velocidade estimada pelo tamanho do veículo, limite ${sciEsc(live.max_speed)} km/h</div>`;
       sciConfigLoaded = true;
     } catch (e) { document.getElementById('sci-config').textContent = 'Configuração indisponível.'; }
   }
@@ -2664,14 +2662,13 @@
     if (!academicMode || !data.detections?.length) return;
     const first = data.detections[0];
     const maxS = parseFloat(document.getElementById('inp-max-speed').value);
-    const dist = document.getElementById('inp-dist-meters').value;
     const spd = first.speed_kmh != null ? parseFloat(first.speed_kmh) : null;
     const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO (ESTIMADO)' : 'DENTRO DO LIMITE (ESTIMADO)');
     document.getElementById('academic-formula').innerHTML = `
-      <strong>Modelo Cinemático:</strong> Δd_m = Δpx · (d_frame / H_frame) &nbsp;|&nbsp; v_inst = 3,6 · (Δd_m / Δt) &nbsp;|&nbsp; v_t = α·v_inst + (1−α)·v_{t−1} (α=0,7 se n≤5; 0,3 se n&gt;5; teto 180 km/h)<br>
+      <strong>Modelo Cinemático:</strong> escala = L_classe / extensão da caixa no sentido do movimento (carro 4,5 m, moto 2 m) &nbsp;|&nbsp; v = 3,6 · Δpx · escala / Δt (janela de 1 s, tempo do stream) &nbsp;|&nbsp; v_t = 0,5·v + 0,5·v_{t−1} (teto 180 km/h)<br>
       <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
       Objeto em análise: <span>${escA(first.label)}</span> (track_id: <span>${first.track_id ?? 'N/D'}</span>) &nbsp;|&nbsp; Confiança: <span>${first.confidence ?? 'N/D'}%</span><br>
-      Calibração: <span>d_frame = ${dist} m</span> &nbsp;|&nbsp; Limite: <span>v_max = ${maxS} km/h</span> &nbsp;|&nbsp; Resolução: <span>${data.resolution || 'N/D'}</span><br>
+      Limite: <span>v_max = ${maxS} km/h</span> &nbsp;|&nbsp; Resolução: <span>${data.resolution || 'N/D'}</span><br>
       Velocidade estimada (EMA): <span style="font-size:1.05rem;color:${spd != null && spd > maxS ? 'var(--danger)' : 'var(--success)'}">
         ${spd != null ? spd.toFixed(2) + ' km/h' : 'N/D'}
       </span> (${statusTxt})<br><br>
@@ -3113,7 +3110,7 @@
   async function onSpeedConfigChange() {
     try {
       await fetch('/api/live/speed', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ max_speed: parseFloat(document.getElementById('inp-max-speed').value)||60, dist_meters: parseFloat(document.getElementById('inp-dist-meters').value)||20 })});
+        body: JSON.stringify({ max_speed: parseFloat(document.getElementById('inp-max-speed').value)||60 })});
     } catch(e) {}
   }
 
