@@ -371,3 +371,26 @@ def test_leitor_nao_recebe_pendentes_em_locations(admin, campus, upload_sem_proc
                data={"auto_location": "true"})
     leitor = make_user(admin, "leitor4", "leitor")
     assert "fulano" not in str(leitor.get("/api/campus/locations").json())
+
+
+def test_video_enviado_roda_capacete_e_cinto(campus, monkeypatch, tmp_path):
+    """Antes só o COCO rodava no vídeo enviado: nenhuma infração chegava ao mapa."""
+    import api.upload as upload_api
+
+    class Coco:
+        session = True
+        def detect(self, frame):
+            return [{"label": "motorcycle", "category": "motorcycle", "confidence": 0.9, "bbox": [0.1, 0.1, 0.5, 0.9]}]
+    monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
+    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets: (
+        [{"label": "BikesNoHelmets", "category": "helmet_violation", "confidence": 0.8, "bbox": [0.2, 0.1, 0.3, 0.2],
+          "source_model": "helmet"}], {"helmet": True}))
+    monkeypatch.setattr(upload_api, "SessionLocal", campus)
+    monkeypatch.setattr(upload_api, "save_frame", lambda img, fid: str(tmp_path / f"{fid}.jpg"))
+    monkeypatch.setattr(upload_api, "save_original", lambda img, path: None)
+    _video_curto(tmp_path / "v.mp4", segundos=1, fps=10)
+    upload_api._video_processing_state["running"] = True
+    upload_api._process_video(str(tmp_path / "v.mp4"), "celular:teste", frame_skip=5)
+    rows = campus().query(DetectionModel).filter_by(camera_id="celular:teste").all()
+    cats = {(r.category, r.source_model) for r in rows}
+    assert ("helmet_violation", "helmet") in cats and ("motorcycle", "coco_upload_video") in cats

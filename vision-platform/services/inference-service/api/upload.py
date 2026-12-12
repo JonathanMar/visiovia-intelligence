@@ -338,16 +338,25 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         if frame_skip > 1 and frame_idx % frame_skip != 0:
             continue
         
-        # Redimensiona se necessário
+        # Redimensiona se necessário (1920 como na imagem: capacete e cinto precisam de resolução)
         h, w = frame.shape[:2]
-        if w > 1280:
-            scale = 1280 / w
-            frame = cv2.resize(frame, (1280, int(h * scale)))
+        if w > 1920:
+            scale = 1920 / w
+            frame = cv2.resize(frame, (1920, int(h * scale)))
             h, w = frame.shape[:2]
         
-        # Inferência
+        # Inferência: objetos + especialistas (capacete, cinto) + regras de imagem parada (moto com 3+).
+        # Antes só rodava o COCO: vídeo enviado nunca gerava infração, e o mapa do campus ficava zerado.
         try:
-            detections = [d for d in detector.detect(frame) if d.get("category") != "animal"]
+            detections = detector.detect(frame)
+            try:
+                spec, _ = analyze_image(frame, detections)
+                detections = detections + spec
+                from domain.zone_rules import still_image_rules
+                detections = detections + still_image_rules(detections)
+            except Exception as e:
+                logger.warning(f"[UPLOAD VIDEO] Especialistas indisponíveis no frame {frame_idx}: {e}")
+            detections = [d for d in detections if d.get("category") != "animal"]
         except Exception as e:
             logger.error(f"[UPLOAD VIDEO] Erro na inferência frame {frame_idx}: {e}")
             continue
@@ -357,7 +366,8 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
             db = SessionLocal()
             try:
                 frame_id = generate_frame_id()
-                saved_path = save_frame(frame, frame_id)
+                saved_path = save_frame(_draw_detections_on_frame(frame, detections, COLOR_MAP), frame_id)
+                save_original(frame, saved_path)
                 
                 for det in detections:
                     db.add(DetectionModel(
@@ -367,7 +377,7 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
                         confidence=det.get("confidence", 0.0),
                         bbox=det.get("bbox", []),
                         camera_id=camera_id,
-                        source_model="coco_upload_video",
+                        source_model=det.get("source_model") or "coco_upload_video",
                         frame_path=saved_path,
                     ))
                     saved_count += 1
