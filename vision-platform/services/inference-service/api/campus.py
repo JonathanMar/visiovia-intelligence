@@ -367,7 +367,8 @@ def list_locations(request: Request):
     locs = load_locations()
     if (current_user(request) or {}).get("role") == "leitor":
         # leitor não vê quem marcou nem os nomes originais dos arquivos do celular
-        locs = {k: {f: v for f, v in e.items() if f not in ("updated_by", "recordings")} for k, e in locs.items()}
+        locs = {k: {f: v for f, v in e.items() if f not in ("updated_by", "recordings")} for k, e in locs.items()
+                if e.get("lat") is not None}     # pendentes têm id tirado do nome do arquivo
     return {"locations": locs}
 
 

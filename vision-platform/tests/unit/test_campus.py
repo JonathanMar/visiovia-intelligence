@@ -341,3 +341,33 @@ def test_upload_automatico_leitor_nao_pode(admin, campus, upload_sem_processar, 
     r = leitor.post("/api/upload/video", files={"file": ("predio_info_02.mp4", b"0" * 100, "video/mp4")},
                     data={"auto_location": "true"})
     assert r.status_code == 403
+
+
+def test_cancelar_so_o_proprio_video(admin, campus, monkeypatch):
+    import api.upload as upload_api
+    monkeypatch.setitem(upload_api._video_processing_state, "running", True)
+    monkeypatch.setitem(upload_api._video_processing_state, "filename", "de_outra_pessoa.mp4")
+    assert admin.post("/api/upload/video/cancel?filename=meu.mp4").status_code == 409
+    assert upload_api._video_processing_state["running"] is True
+    assert admin.post("/api/upload/video/cancel?filename=de_outra_pessoa.mp4").json()["status"] == "cancelled"
+
+
+def test_cancelado_durante_a_reserva_nao_comeca(admin, campus, upload_sem_processar, monkeypatch, tmp_path):
+    import api.upload as upload_api
+    real = campus_api.detect_location
+
+    def cancela_no_meio(path, name):           # alguém aperta "cancelar" enquanto o arquivo é gravado
+        upload_api._video_processing_state["running"] = False
+        return real(path, name)
+    monkeypatch.setattr(campus_api, "detect_location", cancela_no_meio)
+    r = admin.post("/api/upload/video", files={"file": ("predio_info_01.mp4", _video_curto(tmp_path / "v.mp4"), "video/mp4")},
+                   data={"auto_location": "true"})
+    assert r.status_code == 409 and upload_api._video_processing_state["running"] is False
+    assert list(upload_sem_processar.iterdir()) == []
+
+
+def test_leitor_nao_recebe_pendentes_em_locations(admin, campus, upload_sem_processar, tmp_path):
+    admin.post("/api/upload/video", files={"file": ("celular_do_fulano.mp4", _video_curto(tmp_path / "v.mp4"), "video/mp4")},
+               data={"auto_location": "true"})
+    leitor = make_user(admin, "leitor4", "leitor")
+    assert "fulano" not in str(leitor.get("/api/campus/locations").json())

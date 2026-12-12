@@ -25,7 +25,7 @@ from datetime import datetime
 
 import anyio
 
-from fastapi import APIRouter, UploadFile, File, HTTPException, Form, Request
+from fastapi import APIRouter, UploadFile, File, HTTPException, Form, Query, Request
 from fastapi.responses import JSONResponse
 
 from infrastructure.database.database import SessionLocal
@@ -430,19 +430,22 @@ async def upload_video(
         if _video_processing_state["running"]:
             raise HTTPException(status_code=409, detail="Já existe um processamento de vídeo em andamento")
         # reserva já aqui: gravar o arquivo e achar o local demoram, e outro envio passaria no teste acima
+        token = uuid.uuid4().hex
         _video_processing_state.update(running=True, filename=file.filename, total_frames=0, processed_frames=0,
-                                       current_frame=0, detections_count=0, error=None)
+                                       current_frame=0, detections_count=0, error=None, reservation=token)
     try:
-        return await _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location, file_ext)
+        return await _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location,
+                                   file_ext, token)
     except BaseException:
         with _video_state_lock:
-            if not _video_processing_state.get("thread_started"):
+            # libera só a nossa reserva (um cancelamento pode ter liberado e outro envio reservado)
+            if _video_processing_state.get("reservation") == token:
                 _video_processing_state["running"] = False
+                _video_processing_state["reservation"] = None
         raise
 
 
-async def _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location, file_ext):
-    _video_processing_state["thread_started"] = False
+async def _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location, file_ext, token):
 
     # Salva arquivo temporário
     temp_filename = f"{uuid.uuid4()}{file_ext}"
@@ -479,6 +482,8 @@ async def _start_upload(request, file, camera_id, frame_skip, lat, lon, place, n
             location_source = det["source"]
             # câmera já com ponto (talvez corrigido à mão): só soma a gravação, não move nem troca a nota
             already = (campus.load_locations().get(camera_id) or {}).get("lat") is not None
+            if already:
+                location_source = "existente"
             if det["lat"] is not None and not already:
                 how = "GPS do vídeo" if det["source"] == "gps" else "nome do arquivo"
                 location = await anyio.to_thread.run_sync(lambda: campus.set_location(
@@ -508,8 +513,17 @@ async def _start_upload(request, file, camera_id, frame_skip, lat, lon, place, n
                 pass
             raise
 
-    # Inicia thread de processamento
+    # Inicia thread de processamento (se a reserva ainda é nossa: cancelado no meio, não começa)
     with _video_state_lock:
+        if _video_processing_state.get("reservation") != token or not _video_processing_state["running"]:
+            try:
+                os.remove(filepath)
+            except OSError:
+                pass
+            if _video_processing_state.get("reservation") == token:
+                _video_processing_state["reservation"] = None
+            raise HTTPException(status_code=409, detail="Envio cancelado antes de começar o processamento.")
+        _video_processing_state["reservation"] = None
         _video_processing_state.update({
             "running": True,
             "filename": file.filename,
@@ -529,7 +543,6 @@ async def _start_upload(request, file, camera_id, frame_skip, lat, lon, place, n
     
     with _video_state_lock:
         _video_processing_state["thread"] = thread
-        _video_processing_state["thread_started"] = True
     
     thread.start()
     
@@ -567,11 +580,14 @@ def get_upload_status():
 
 
 @router.post("/video/cancel")
-def cancel_video_processing():
-    """Cancela o processamento de vídeo em andamento."""
+def cancel_video_processing(filename: Optional[str] = Query(default=None, max_length=300)):
+    """Cancela o processamento de vídeo em andamento. Com `filename`, só cancela se for esse arquivo
+    (a fila do mapa não pode parar o vídeo de outra pessoa)."""
     with _video_state_lock:
         if not _video_processing_state["running"]:
             return {"status": "not_running"}
+        if filename is not None and _video_processing_state.get("filename") != filename:
+            raise HTTPException(status_code=409, detail="O vídeo em processamento é outro.")
         _video_processing_state["running"] = False
     
     return {"status": "cancelled", "message": "Processamento cancelado"}

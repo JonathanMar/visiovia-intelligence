@@ -4072,7 +4072,7 @@
                                           new Promise(res => setTimeout(res, ms + 800))]);
     // só gesto de verdade no mapa para a volta (rolar a página por cima do mapa no celular não para)
     const onUser = e => { if (e.originalEvent) endCampusTour(true, false); };
-    const onKey = () => endCampusTour(true, false);
+    const onKey = e => { if (!e.target.closest('.campus-tour')) endCampusTour(true, false); };
     const evs = ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'];
     evs.forEach(ev => campusMap.on(ev, onUser));
     const el = document.getElementById('campus-map'); el.addEventListener('keydown', onKey);
@@ -4143,10 +4143,12 @@
       await new Promise(res => setTimeout(res, 1500));
     }
   }
-  let cuStop = false;
+  let cuStop = false, cuCurrent = null;
   function stopCampusUpload() {
     if (!cuBusy) return;
-    cuStop = true; fetch('/api/upload/video/cancel', { method: 'POST' });
+    cuStop = true;
+    // só interrompe o NOSSO vídeo (o servidor confere o nome); o de outra pessoa continua
+    if (cuCurrent) fetch('/api/upload/video/cancel?filename=' + encodeURIComponent(cuCurrent), { method: 'POST' });
     dlgMsg('cu-msg', 'Parando: o vídeo atual é interrompido e os seguintes não são enviados.', 'ok');
   }
   window.addEventListener('beforeunload', e => { if (cuBusy) { e.preventDefault(); e.returnValue = ''; } });
@@ -4180,17 +4182,20 @@
         if (r.status === 409) { await waitVideoIdle(); r = await fetch('/api/upload/video', { method: 'POST', body: fd }); }
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : `HTTP ${r.status}`);
+        cuCurrent = f.name;
         const loc = d.location, src = d.location_source;
         const where = loc && loc.lat != null
-          ? `${loc.place || 'ponto marcado'} (${src === 'gps' ? 'GPS do vídeo' : src === 'nome' ? 'pelo nome do arquivo' : 'marcado no mapa'}) · ${d.camera_id}`
+          ? `${loc.place || 'ponto marcado'} (${src === 'gps' ? 'GPS do vídeo' : src === 'nome' ? 'pelo nome do arquivo' : src === 'existente' ? 'ponto já marcado' : 'marcado no mapa'}) · ${d.camera_id}`
           : `sem local: marque "${d.camera_id}" em "Vídeos sem local"`;
         if (!(loc && loc.lat != null)) semLocal++;
         cuRow(i, 'processando…', '', where);
         const end = await waitVideoIdle(s => cuRow(i, `processando ${s.total_frames ? Math.min(100, Math.round(100 * s.current_frame / s.total_frames)) : 0}%`), f.name);
+        cuCurrent = null;
         if (end.error) throw new Error(end.error);
         cuRow(i, cuStop ? 'interrompido' : `pronto${end.detections_count != null ? ` · ${end.detections_count} detecções` : ''}`, loc && loc.lat != null && !cuStop ? 'ok' : 'warn');
-        ok++;
+        if (!cuStop) ok++;
       } catch (e) {
+        cuCurrent = null;
         cuRow(i, 'erro: ' + (e.message || 'falhou'), 'err');
       }
       await loadCampusLocations(); loadCampusHotspots();
