@@ -46,8 +46,9 @@ Para quem responde o questionário ou quer conhecer o sistema:
 - **Criar conta:** a tela de login tem "Criar conta". A conta nasce com o papel visitante e segue a mesma
   política de senha; o administrador pode promovê-la em Usuários. Limite de 5 contas por endereço e 60 no
   total por hora. Para desligar: `AUTH_SIGNUP_ENABLED=false`.
-- **Teste de imagens** (`POST /api/demo/detect`): 8 imagens de exemplo (moto sem capacete, motorista sem
-  cinto; datasets CC BY 4.0, créditos em `static/demo/CREDITOS.md`) ou foto enviada do celular/computador
+- **Teste de imagens** (`POST /api/demo/detect`): 19 imagens de exemplo (moto sem capacete, motorista sem
+  cinto, moto com 3+; 8 gravadas no campus com rostos e placas borrados, o resto de datasets CC BY 4.0;
+  créditos em `static/demo/CREDITOS.md`) ou foto enviada do celular/computador
   (reduzida no próprio aparelho; até 10 MB e 25 megapixels). **Nada é gravado**: nem a imagem nem as
   detecções. Até 2 análises simultâneas e 20 por minuto por pessoa.
 - **Câmeras ao vivo:** o visitante abre só câmeras públicas, e só quando o processamento está livre. A

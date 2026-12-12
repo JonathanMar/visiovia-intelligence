@@ -25,3 +25,14 @@ Nenhum carro cometeu estas infrações na gravação: em cada exemplo uma regra 
 (semáforo lido como vermelho, sentido invertido, linha/zona desenhada, tempo de estacionamento de 15 s)
 e o sistema reprocessou o vídeo; as caixas e rótulos são os que ele desenha. A faixa no topo de cada
 imagem diz "SIMULACAO" e o que foi trocado. Placas não são legíveis nessa resolução.
+
+## Exemplos gravados no campus (`campus-*.jpg`)
+
+Quadros de vídeos gravados com celular para o TCC no IFSULDEMINAS Campus Muzambinho (dezembro de
+2026). O nome do arquivo diz o local: Auditório, Prédio Pedagógico da Engenharia Agronômica e Prédio
+Pedagógico de Informática.
+
+Alterações: **rostos borrados** (borrão leve, só no rosto: dá para ver se a cabeça tem capacete, não
+dá para reconhecer a pessoa) e **placas borradas** (todas as legíveis, inclusive de carros ao fundo).
+Os quadros de 4K foram reduzidos para 1600 px. Cada imagem foi conferida: o detector continua
+apontando a infração depois do borrão (um quadro em que o borrão apagava a detecção ficou de fora).

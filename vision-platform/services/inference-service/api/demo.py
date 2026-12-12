@@ -39,6 +39,15 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 25_000_000           # evita "bomba de descompressão" (PNG pequeno com dimensões enormes)
 
 SAMPLES = [
+    # Gravados no IFSULDEMINAS Campus Muzambinho (rostos e placas borrados): aparecem primeiro
+    ("campus-auditorio-sem-capacete-1", "Auditório: piloto sem capacete", "capacete"),
+    ("campus-auditorio-sem-capacete-2", "Auditório: os dois sem capacete", "capacete"),
+    ("campus-auditorio-garupa-sem-capacete", "Auditório: garupa sem capacete", "capacete"),
+    ("campus-eng-agronomica-sem-capacete-2", "Eng. Agronômica: piloto sem capacete", "capacete"),
+    ("campus-eng-agronomica-garupa", "Eng. Agronômica: só o garupa de capacete", "capacete"),
+    ("campus-eng-agronomica-de-costas", "Eng. Agronômica: capacete na mão", "capacete"),
+    ("campus-auditorio-garupa-de-costas", "Auditório: garupa sem capacete (de costas)", "capacete"),
+    ("campus-predio-info-sem-cinto", "Prédio de Informática: sem cinto", "cinto"),
     ("moto-sem-capacete-1", "Moto sem capacete (3 pessoas)", "capacete"),
     ("moto-sem-capacete-2", "Moto sem capacete", "capacete"),
     ("moto-sem-capacete-3", "Moto sem capacete (garupa)", "capacete"),
@@ -148,8 +157,8 @@ def demo_animal_sim(cena: str = "abandono"):
 def demo_info(request: Request):
     u = current_user(request) or {}
     return {
-        "samples": [{"id": i, "label": label, "kind": kind, "url": f"/static/demo/{i}.jpg"}
-                    for i, label, kind in SAMPLES],
+        "samples": [{"id": i, "label": label, "kind": kind, "url": f"/static/demo/{i}.jpg",
+                     "campus": i.startswith("campus-")} for i, label, kind in SAMPLES],
         "survey_url": settings.SURVEY_URL or None,
         "user": {"username": u.get("username"), "full_name": u.get("full_name"), "role": u.get("role"),
                  "shared": u.get("username") == settings.DEMO_USERNAME and u.get("role") == "visitante"},

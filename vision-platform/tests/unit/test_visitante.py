@@ -128,7 +128,7 @@ def test_link_demo_entra_direto(admin, db_factory):
     c = demo()
     info = c.get("/api/demo/info").json()
     assert info["user"]["shared"] is True and info["user"]["role"] == "visitante"
-    assert len(info["samples"]) == 11 and {s["kind"] for s in info["samples"]} == {"capacete", "cinto", "outras"}
+    assert len(info["samples"]) == 19 and {s["kind"] for s in info["samples"]} == {"capacete", "cinto", "outras"}
     for s in info["samples"]:
         assert c.get(s["url"]).status_code == 200
     db = db_factory()
@@ -405,6 +405,18 @@ def test_exemplos_existem_e_tem_creditos():
         assert (demo_api.DEMO_DIR / f"{i}.jpg").is_file()
     creditos = (demo_api.DEMO_DIR / "CREDITOS.md").read_text(encoding="utf-8")
     assert "CC BY 4.0" in creditos and "roboflow.com" in creditos
+
+
+def test_exemplos_do_campus_vem_primeiro_e_tem_creditos():
+    ids = [i for i, _, _ in demo_api.SAMPLES]
+    campus = [i for i in ids if i.startswith("campus-")]
+    assert len(campus) >= 6
+    # dentro de cada tipo, os do campus aparecem antes dos de datasets públicos
+    for kind in {k for _, _, k in demo_api.SAMPLES}:
+        lst = [i.startswith("campus-") for i, _, k in demo_api.SAMPLES if k == kind]
+        assert lst == sorted(lst, reverse=True)
+    creditos = (demo_api.DEMO_DIR / "CREDITOS.md").read_text(encoding="utf-8")
+    assert "campus-*.jpg" in creditos and "rostos borrados" in creditos
 
 
 def test_equipe_tambem_abre_a_pagina_de_teste(admin):
