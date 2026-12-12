@@ -481,17 +481,29 @@ class StreamClock:
         self.fps = fps if fps and fps > 0 else 30.0
         self._pos: Optional[float] = None
         self._wall: Optional[float] = None
+        self._pos_since: Optional[float] = None      # relógio real desde a última mudança do carimbo
+        self.stuck = False
 
     def tick(self, pos_s: float, wall_s: float) -> float:
-        if pos_s and pos_s > 0:
+        if pos_s and pos_s > 0 and self._pos is not None and pos_s == self._pos and self._pos_since is not None \
+                and wall_s - self._pos_since > 1.0:
+            if not self.stuck:
+                logger.warning("[LIVE] Carimbo do stream parado; velocidade passa a usar o relógio real.")
+            self.stuck = True                        # backend devolve carimbo constante: relógio real
+        if pos_s and pos_s > 0 and not self.stuck:
             if self._pos is not None:
                 step = pos_s - self._pos
                 self.t += step if 0.0 <= step < 2.0 else 1.0 / self.fps
+                if step != 0:
+                    self._pos_since = wall_s
+            else:
+                self._pos_since = wall_s
             self._pos = pos_s
         else:
             if self._wall is not None:
                 self.t += max(0.0, wall_s - self._wall)
-            self._pos = None
+            if not self.stuck:
+                self._pos = None
         self._wall = wall_s
         return self.t
 
@@ -664,6 +676,7 @@ class CentroidTracker:
                 # borda, troca de id, vista de frente: mantém a última por pouco tempo, depois zera
                 fresh = now - self.speed_at.get(obj_id, -1e9) <= SPEED_HOLD_S
                 speed_kmh = prev_speed if fresh else 0.0
+                input_dets[col]["speed_estimated"] = fresh   # False: painel mostra "N/D", não 0
             else:
                 speed_kmh = round(calc if prev_speed <= 0 else 0.5 * calc + 0.5 * prev_speed, 1)
                 self.speed_at[obj_id] = now

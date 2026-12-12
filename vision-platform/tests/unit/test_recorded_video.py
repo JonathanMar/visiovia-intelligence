@@ -357,3 +357,11 @@ class TestStreamClock:
         c = live.StreamClock(30)
         c.tick(0.0, 100.0)
         assert c.tick(0.0, 100.25) == pytest.approx(0.25)
+
+    def test_carimbo_travado_passa_para_o_relogio(self):
+        c = live.StreamClock(30)
+        for k in range(6):
+            c.tick(5.0, 100.0 + k * 0.5)               # backend devolve sempre o mesmo carimbo
+        assert c.stuck
+        t0 = c.t
+        assert c.tick(5.0, 103.0) == pytest.approx(t0 + 0.5)   # meio segundo de relógio depois

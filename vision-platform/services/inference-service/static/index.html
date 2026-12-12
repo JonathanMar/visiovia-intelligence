@@ -877,7 +877,7 @@
       </label>
       <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
       <label title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
-      <input type="number" id="inp-max-speed" value="60" min="20" max="140" style="width:65px" onchange="onSpeedConfigChange()">
+      <input type="number" id="inp-max-speed" value="60" min="1" max="300" style="width:65px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
     <div id="cam-loc-bar" class="cam-loc-bar" hidden></div>
@@ -2662,14 +2662,15 @@
     if (!academicMode || !data.detections?.length) return;
     const first = data.detections[0];
     const maxS = parseFloat(document.getElementById('inp-max-speed').value);
-    const spd = first.speed_kmh != null ? parseFloat(first.speed_kmh) : null;
-    const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO (ESTIMADO)' : 'DENTRO DO LIMITE (ESTIMADO)');
+    const spd = (first.speed_kmh != null && first.speed_estimated !== false) ? parseFloat(first.speed_kmh) : null;
+    const excesso = !!first.is_speed_violation;      // o servidor decide (só com medida nova)
+    const statusTxt = spd == null ? 'N/D (não estimada: vista de frente, borda ou início da trilha)' : (excesso ? 'EXCESSO (ESTIMADO)' : 'DENTRO DO LIMITE (ESTIMADO)');
     document.getElementById('academic-formula').innerHTML = `
       <strong>Modelo Cinemático:</strong> escala = L_classe / extensão da caixa no sentido do movimento (carro 4,5 m, moto 2 m) &nbsp;|&nbsp; v = 3,6 · mediana dos passos na direção do movimento (px/s, janela de 1 s, tempo do stream) · escala; de frente não estima &nbsp;|&nbsp; v_t = 0,5·v + 0,5·v_{t−1} (teto 180 km/h)<br>
       <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
       Objeto em análise: <span>${escA(first.label)}</span> (track_id: <span>${first.track_id ?? 'N/D'}</span>) &nbsp;|&nbsp; Confiança: <span>${first.confidence ?? 'N/D'}%</span><br>
       Limite: <span>v_max = ${maxS} km/h</span> &nbsp;|&nbsp; Resolução: <span>${data.resolution || 'N/D'}</span><br>
-      Velocidade estimada (média móvel α=0,5): <span style="font-size:1.05rem;color:${spd != null && spd > maxS ? 'var(--danger)' : 'var(--success)'}">
+      Velocidade estimada (média móvel α=0,5): <span style="font-size:1.05rem;color:${excesso ? 'var(--danger)' : 'var(--success)'}">
         ${spd != null ? spd.toFixed(2) + ' km/h' : 'N/D'}
       </span> (${statusTxt})<br><br>
       FPS atual: <span>${(data.fps||0).toFixed(1)}</span> &nbsp;|&nbsp;
@@ -3107,11 +3108,17 @@
     setStatus('Processamento parado.', 'var(--muted)');
   }
 
+  let lastMaxSpeed = 60;
   async function onSpeedConfigChange() {
+    const inp = document.getElementById('inp-max-speed');
+    const v = parseFloat(inp.value);
+    if (!(v >= 1 && v <= 300)) { toast('Limite de velocidade deve ficar entre 1 e 300 km/h.', 'warn'); inp.value = lastMaxSpeed; return; }
     try {
-      await fetch('/api/live/speed', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ max_speed: parseFloat(document.getElementById('inp-max-speed').value)||60 })});
-    } catch(e) {}
+      const r = await fetch('/api/live/speed', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ max_speed: v })});
+      if (!r.ok) throw new Error(r.status);
+      lastMaxSpeed = v;
+    } catch(e) { toast('Não foi possível salvar o limite de velocidade.', 'warn'); inp.value = lastMaxSpeed; }
   }
 
   function setPreset(x1,y1,x2,y2) {
