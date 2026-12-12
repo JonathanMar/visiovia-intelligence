@@ -246,6 +246,9 @@ def test_taxa_por_hora_so_no_periodo_completo(admin, campus, monkeypatch):
     ("Biblioteca 2.MOV", "Biblioteca Monteiro Lobato"),
     ("auditorio_01.mp4", None),          # não existe no mapa: fica sem local
     ("IMG_1234.MOV", None),
+    ("sala_10.mp4", None),               # não é a "Sala de Músicas"
+    ("fazenda_escola.mp4", None),        # não é a "Cooperativa Escolar"
+    ("VID-20240501-WA0003.mp4", None),
 ])
 def test_predio_pelo_nome_do_arquivo(nome, predio):
     achado = campus_api.place_from_name(nome)
@@ -254,7 +257,43 @@ def test_predio_pelo_nome_do_arquivo(nome, predio):
 
 def test_nome_agrupa_cortes_do_mesmo_lugar_mas_nao_nomes_genericos():
     assert campus_api.name_slug("eng_agronomica_03.mp4") == campus_api.name_slug("eng_agronomica_09.mp4") == "eng-agronomica"
-    assert campus_api.name_slug("IMG_1234.MOV") != campus_api.name_slug("IMG_1235.MOV")
+    for a, b in [("IMG_1234.MOV", "IMG_1235.MOV"), ("PXL_20240501_103015123.mp4", "PXL_20240501_113015999.mp4"),
+                 ("VID-20240501-WA0003.mp4", "VID-20240501-WA0004.mp4"), ("trim.ABC123.MOV", "trim.XYZ789.MOV")]:
+        assert campus_api.name_slug(a) != campus_api.name_slug(b), a
+
+
+def test_mesmo_predio_um_ponto_so_pelo_nome_ou_pelo_gps(tmp_path):
+    v = tmp_path / "x.mov"
+    v.write_bytes(b"-21.3509032-046.5271969+838/")                  # na rua do Prédio de Informática
+    assert campus_api.detect_location(str(v), "IMG_9.MOV")["camera_id"] == \
+        campus_api.detect_location(str(tmp_path / "nada.mp4"), "predio_info_01.mp4")["camera_id"] == "celular:predio-ped-informatica"
+
+
+def test_auto_nao_move_ponto_ja_corrigido(admin, campus, upload_sem_processar, tmp_path):
+    admin.put("/api/campus/locations", json={"camera_id": "celular:predio-ped-informatica", **BIBLIOTECA, "note": "ajustado à mão"})
+    dados = _video_curto(tmp_path / "v.mp4")
+    admin.post("/api/upload/video", files={"file": ("predio_info_03.mp4", dados, "video/mp4")}, data={"auto_location": "true"})
+    loc = admin.get("/api/campus/locations").json()["locations"]["celular:predio-ped-informatica"]
+    assert (loc["lat"], loc["lon"], loc["note"]) == (BIBLIOTECA["lat"], BIBLIOTECA["lon"], "ajustado à mão")
+    assert [r["file"] for r in loc["recordings"]] == ["predio_info_03.mp4"]
+
+
+def test_upload_reserva_e_libera_em_erro(admin, campus, upload_sem_processar, monkeypatch):
+    import api.upload as upload_api
+    r = admin.post("/api/upload/video", files={"file": ("a.mp4", b"0" * 100, "video/mp4")},
+                   data={"lat": "-23.5", "lon": "-46.6"})                        # fora do campus: recusa
+    assert r.status_code == 400 and upload_api._video_processing_state["running"] is False
+    monkeypatch.setitem(upload_api._video_processing_state, "running", True)  # outro já processando
+    r = admin.post("/api/upload/video", files={"file": ("a.mp4", b"0" * 100, "video/mp4")})
+    assert r.status_code == 409
+
+
+def test_leitor_nao_ve_nome_dos_videos_sem_local(admin, campus, upload_sem_processar, tmp_path):
+    admin.post("/api/upload/video", files={"file": ("celular_do_fulano.mp4", _video_curto(tmp_path / "v.mp4"), "video/mp4")},
+               data={"auto_location": "true"})
+    leitor = make_user(admin, "leitor3", "leitor")
+    pend = leitor.get("/api/campus/hotspots").json()["pending"]
+    assert pend and "fulano" not in str(pend)
 
 
 def test_gps_do_video_dentro_do_campus(tmp_path):
@@ -273,22 +312,22 @@ def test_upload_automatico_pelo_nome_e_sem_local(admin, campus, upload_sem_proce
                    data={"auto_location": "true"})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["camera_id"] == "celular:predio-info" and d["location_source"] == "nome"
+    assert d["camera_id"] == "celular:predio-ped-informatica" and d["location_source"] == "nome"
     assert d["location"]["place"] == "Prédio Ped. Informática"
     # sem local conhecido: entra como pendente, fora do mapa, e aparece para marcar
     r = admin.post("/api/upload/video", files={"file": ("auditorio_01.mp4", dados, "video/mp4")},
                    data={"auto_location": "true"})
     assert r.json()["camera_id"] == "celular:auditorio" and r.json()["location_source"] is None
     db = campus()
-    _det(db, "celular:auditorio", "helmet_violation"); _det(db, "celular:predio-info", "seatbelt_violation")
+    _det(db, "celular:auditorio", "helmet_violation"); _det(db, "celular:predio-ped-informatica", "seatbelt_violation")
     db.commit()
     h = admin.get("/api/campus/hotspots").json()
-    assert [x["camera_id"] for x in h["hotspots"]] == ["celular:predio-info"]
+    assert [x["camera_id"] for x in h["hotspots"]] == ["celular:predio-ped-informatica"]
     assert h["pending"] == [{"camera_id": "celular:auditorio", "violations": 1, "videos": 1}]
     # marcar depois mantém os vídeos já enviados e tira da lista de pendentes
     admin.put("/api/campus/locations", json={"camera_id": "celular:auditorio", **BIBLIOTECA})
     h = admin.get("/api/campus/hotspots").json()
-    assert h["pending"] == [] and {x["camera_id"] for x in h["hotspots"]} == {"celular:predio-info", "celular:auditorio"}
+    assert h["pending"] == [] and {x["camera_id"] for x in h["hotspots"]} == {"celular:predio-ped-informatica", "celular:auditorio"}
     loc = admin.get("/api/campus/locations").json()["locations"]["celular:auditorio"]
     assert loc["recordings"][0]["file"] == "auditorio_01.mp4" and "pending" not in loc
     # novo corte do mesmo lugar, já marcado: soma no ponto

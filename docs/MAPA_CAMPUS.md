@@ -13,8 +13,12 @@ Campus Muzambinho (BR-146, km 35) e ver no mapa onde as infrações se concentra
      → Prédio Pedagógico da Engenharia Agronômica (apelidos: `info`, `rest`, `eng`, `adm`, `biblio`...).
      O ponto vai para a rua mais próxima do prédio, e os cortes do mesmo lugar (`_01`, `_02`...) se
      somam no mesmo `celular:<nome>`. Sem GPS nem prédio reconhecido, o vídeo entra em
-     **Vídeos sem local** (ao lado do mapa), com o botão **Marcar**; marcar depois mantém os vídeos já
-     enviados. Ou "Marcar no mapa" um ponto para a leva toda;
+     **Vídeos sem local** (ao lado do mapa), com **Marcar** (mantém os vídeos já enviados) e
+     **Descartar**. O mesmo prédio é sempre o mesmo ponto (`celular:<prédio>`), venha do nome, do GPS
+     ou do mapa; um ponto já marcado (ou corrigido à mão) não é movido por envios novos, só recebe os
+     vídeos. Nomes genéricos de celular (`IMG_1234`, `PXL_…`, `VID-…-WA0003`) não se agrupam.
+     **Parar** interrompe o vídeo atual e não envia os seguintes. Ou "Marcar no mapa" um ponto para a
+     leva toda;
    - aba **Vídeo** do painel → "Marcar no mapa 3D" → clique no ponto exato ou escolha o prédio de
      referência → Iniciar processamento. O `camera_id` vira `celular:<local>` automaticamente; ou
    - copiar para `videos_local/`, escolher em **Monitoramento** (aparece como "Vídeo gravado: …")

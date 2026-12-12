@@ -168,7 +168,12 @@ _ISO6709 = re.compile(rb"([+-]\d{1,2}\.\d{3,})([+-]\d{1,3}\.\d{3,})")
 _GPS_SCAN_BYTES = 8 * 1024 * 1024
 # palavras dos nomes de arquivo que não dizem o local
 _NAME_STOP = {"video", "videos", "campus", "img", "mov", "vid", "gravacao", "celular", "predio", "pedagogico",
-              "teste", "corte", "cortado", "copia", "final", "pm", "am", "de", "da", "do", "das", "dos"}
+              "teste", "corte", "cortado", "copia", "final", "pm", "am", "de", "da", "do", "das", "dos", "at",
+              # prefixos de câmera e de aplicativo: não dizem o local
+              "pxl", "wa", "whatsapp", "inshot", "trim", "screen", "recording", "gravacao", "mvi", "dji", "gopr",
+              "dsc", "capcut", "signal", "telegram", "movie", "clip", "edit", "editado",
+              # palavras comuns que casariam com prédios por engano
+              "sala", "escola", "fazenda", "frente", "lado", "bloco", "rua", "entrada", "saida"}
 _NAME_ALIAS = {"info": "informatica", "rest": "restaurante", "eng": "engenharia", "adm": "administrativo",
                "admin": "administrativo", "biblio": "biblioteca", "vet": "veterinaria", "bio": "biologia",
                "agro": "agronomica", "ru": "restaurante"}
@@ -183,9 +188,16 @@ def name_slug(filename: str) -> str:
     """'eng_agronomica_03.mp4' -> 'eng-agronomica' (sem o número do corte)."""
     full = _norm(Path(filename or "").stem)
     stem = re.sub(r"(\s*\d+)+$", "", full).strip()
-    if not [t for t in stem.split() if len(t) >= 3 and t not in _NAME_STOP]:
-        stem = full          # "IMG_1234", "VID 2": nome genérico do celular, cada arquivo é um ponto
+    # só agrupa os cortes ("_01", "_02") quando sobra uma palavra que diz o lugar; "IMG_1234",
+    # "PXL_20240501_103015", "VID-20240501-WA0003": nome genérico, cada arquivo é um ponto
+    if not [t for t in stem.split() if len(t) >= 3 and t not in _NAME_STOP and not any(c.isdigit() for c in t)]:
+        stem = full
     return re.sub(r"\s+", "-", stem)[:40]
+
+
+def place_slug(place: str) -> str:
+    """Mesmo slug do navegador (slug() no index.html): um prédio é um ponto só, venha de onde vier."""
+    return re.sub(r"\s+", "-", _norm(place)).strip("-")[:40]
 
 
 def video_gps(path: str) -> Optional[tuple[float, float]]:
@@ -208,9 +220,15 @@ def video_gps(path: str) -> Optional[tuple[float, float]]:
     return None
 
 
+_geo_cache: dict = {}
+
+
 def _geo_features() -> list[dict]:
     try:
-        return json.loads(GEOJSON_PATH.read_text(encoding="utf-8")).get("features", [])
+        mtime = GEOJSON_PATH.stat().st_mtime
+        if _geo_cache.get("mtime") != mtime:
+            _geo_cache.update(mtime=mtime, features=json.loads(GEOJSON_PATH.read_text(encoding="utf-8")).get("features", []))
+        return _geo_cache["features"]
     except (OSError, ValueError):
         return []
 
@@ -219,8 +237,9 @@ def place_from_name(filename: str) -> Optional[dict]:
     """Prédio do campus citado no nome do arquivo ('predio_info_02' -> Prédio Ped. Informática).
     Cada palavra do nome (com apelidos: info, rest, eng...) precisa ser início de uma palavra do prédio;
     vence o prédio com mais palavras em comum; empate ou nada em comum: None."""
-    tokens = [_NAME_ALIAS.get(t, t) for t in _norm(Path(filename or "").stem).split()]
-    tokens = [t for t in tokens if len(t) >= 3 and not t.isdigit() and t not in _NAME_STOP]
+    raw = [t for t in _norm(Path(filename or "").stem).split() if t not in _NAME_STOP]
+    tokens = [(_NAME_ALIAS[t], True) if t in _NAME_ALIAS else (t, False) for t in raw]
+    tokens = [(t, a) for t, a in tokens if len(t) >= 3 and not any(c.isdigit() for c in t) and t not in _NAME_STOP]
     if not tokens:
         return None
     scored = []
@@ -229,7 +248,9 @@ def place_from_name(filename: str) -> Optional[dict]:
         if not (pr.get("campus") and pr.get("name") and pr.get("center")):
             continue
         words = _norm(pr["name"]).split()
-        score = sum(1 for t in tokens if any(w.startswith(t) or t.startswith(w) and len(w) >= 4 for w in words))
+        # palavra inteira, apelido, ou início de palavra com 5+ letras ("informat" -> informática)
+        score = sum(1 for t, alias in tokens
+                    if any(w == t or (w.startswith(t) and (alias or len(t) >= 5)) for w in words))
         if score:
             scored.append((score, pr["name"], pr["center"]))
     if not scored:
@@ -280,12 +301,11 @@ def detect_location(path: str, filename: str) -> dict:
     if gps:
         place = nearest_place(*gps)
         named = place_from_name(filename)
-        cam = slug if named else (re.sub(r"[^a-z0-9]+", "-", _norm(place or "")).strip("-")[:40] if place
-                                  else f"ponto-{gps[0]:.4f}_{gps[1]:.4f}")
+        cam = place_slug(place) if place else (place_slug(named["place"]) if named else f"ponto-{gps[0]:.4f}_{gps[1]:.4f}")
         return {"camera_id": f"celular:{cam or 'video'}", "lat": round(gps[0], 7), "lon": round(gps[1], 7),
                 "place": place, "source": "gps"}
     named = place_from_name(filename)
-    cam = f"celular:{slug or 'video'}"
+    cam = f"celular:{place_slug(named['place']) if named else (slug or 'video')}"
     if named:
         lat, lon = road_point(named["lat"], named["lon"])
         return {"camera_id": cam, "lat": lat, "lon": lon, "place": named["place"], "source": "nome"}
@@ -386,7 +406,7 @@ def delete_location(request: Request, camera_id: str = Query(..., max_length=100
 
 
 @router.get("/hotspots")
-def hotspots(hours: Optional[int] = Query(default=None, ge=1, le=24 * 365),
+def hotspots(request: Request, hours: Optional[int] = Query(default=None, ge=1, le=24 * 365),
              category: Optional[str] = Query(default=None, max_length=60),
              db: Session = Depends(get_db)):
     """Infrações por local marcado no mapa.
@@ -418,12 +438,14 @@ def hotspots(hours: Optional[int] = Query(default=None, ge=1, le=24 * 365),
             all_cats.add(cat)
 
     out, pending = [], []
+    leitor = (current_user(request) or {}).get("role") == "leitor"
     tot_v, tot_h = 0, 0.0
     for cam, loc in locs.items():
         p = per.get(cam, {"by_category": {}, "first": None, "last": None})
         if loc.get("lat") is None or loc.get("lon") is None:
             # enviado sem local: fora do mapa até alguém marcar
-            pending.append({"camera_id": cam, "violations": sum(n for c, n in p["by_category"].items() if is_violation(c)),
+            # leitor não vê nomes de arquivo (o id vem do nome do vídeo)
+            pending.append({"camera_id": f"vídeo sem local {len(pending) + 1}" if leitor else cam, "violations": sum(n for c, n in p["by_category"].items() if is_violation(c)),
                             "videos": len(loc.get("recordings") or [])})
             continue
         viol = {c: n for c, n in p["by_category"].items() if is_violation(c)}

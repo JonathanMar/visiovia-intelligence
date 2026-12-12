@@ -171,7 +171,7 @@
     .campus-legend .bar { width:140px; height:8px; border-radius:4px; margin:.25rem 0 .15rem; background:linear-gradient(90deg,#fde68a,#f59e0b,#dc2626,#7f1d1d); }
     .campus-legend .ends { display:flex; justify-content:space-between; }
     .campus-tour { position:absolute; left:50%; bottom:34px; transform:translateX(-50%); z-index:3; display:flex; align-items:center; gap:.6rem;
-                   background:rgba(17,28,42,.86); color:#fff; border-radius:999px; padding:.45rem .5rem .45rem .95rem; font-size:.8rem;
+                   background:rgba(17,28,42,.86); color:#fff; border-radius:14px; padding:.45rem .5rem .45rem .95rem; font-size:.8rem;
                    box-shadow:0 4px 18px rgba(0,0,0,.3); max-width:calc(100% - 24px); transition:opacity .4s; }
     .campus-tour[hidden] { display:none; }
     .campus-tour b { color:#fde68a; }
@@ -691,6 +691,7 @@
   <ul class="cu-queue" id="cu-queue" hidden></ul>
   <p class="dlg-msg" id="cu-msg"></p>
   <div class="dlg-actions">
+    <button type="button" class="btn danger" id="cu-stop" onclick="stopCampusUpload()" hidden>Parar</button>
     <button type="button" class="btn" id="cu-close" onclick="closeCampusUpload()">Fechar</button>
     <button type="button" class="btn primary" id="cu-start" onclick="startCampusUpload()" disabled>Enviar e processar</button>
   </div>
@@ -3882,7 +3883,7 @@
       d = await r.json();
     } catch (_) {
       document.getElementById('campus-list').innerHTML = '<li class="campus-empty" style="display:block;cursor:default">Não foi possível carregar os pontos do mapa. Atualize a página em instantes.</li>';
-      return;
+      return false;
     }
     const sel = document.getElementById('campus-cat');
     const prev = sel.value;
@@ -3917,8 +3918,16 @@
     const canEdit = document.body.dataset.role !== 'leitor';
     document.getElementById('campus-pending-list').innerHTML = pend.map(p => `<li><span>${escA(p.camera_id)}
         <small>${p.videos ? p.videos + (p.videos === 1 ? ' vídeo' : ' vídeos') + ' · ' : ''}${p.violations} infrações</small></span>
-        ${canEdit ? `<button class="btn" onclick='openCampusPicker(${escA(JSON.stringify({ kind: 'camera', id: p.camera_id }))})'>Marcar</button>` : ''}</li>`).join('');
+        ${canEdit ? `<span style="display:flex;gap:.3rem"><button class="btn" onclick='openCampusPicker(${escA(JSON.stringify({ kind: 'camera', id: p.camera_id }))})'>Marcar</button>`
+          + `<button class="btn" title="Tira da lista; as detecções continuam no banco" onclick='discardPending(${escA(JSON.stringify(p.camera_id))})'>Descartar</button></span>` : ''}</li>`).join('');
     drawHotspots(max, val);
+    return true;
+  }
+  async function discardPending(id) {
+    if (!confirm(`Descartar "${id}" da lista de vídeos sem local? As detecções continuam salvas, só não entram no mapa.`)) return;
+    const r = await fetch('/api/campus/locations?camera_id=' + encodeURIComponent(id), { method: 'DELETE' });
+    if (!r.ok) { toast('Não foi possível descartar.', 'warn'); return; }
+    await loadCampusLocations(); loadCampusHotspots();
   }
 
   function drawHotspots(max, val) {
@@ -3971,7 +3980,7 @@
     hotPopup = new maplibregl.Popup({ offset: 14, maxWidth: '300px' }).setLngLat([h.lon, h.lat]).setHTML(`
       <h4>${escA(h.place || 'Ponto sem nome')}</h4>
       <div style="color:#66788c;margin-bottom:.3rem">${escA(h.camera_id)}${h.note ? ' · ' + escA(h.note) : ''}</div>
-      ${CAMPUS_PHOTOS[h.camera_id] ? `<img class="hot-photo" src="${CAMPUS_PHOTOS[h.camera_id]}" alt="Exemplo gravado neste local, com rostos e placas borrados">` : ''}
+      ${CAMPUS_PHOTOS[h.camera_id] ? `<img class="hot-photo" src="${CAMPUS_PHOTOS[h.camera_id]}" alt="Exemplo gravado neste local, com rostos e placas borrados" onerror="this.remove()">` : ''}
       <div><b>${h.violations}</b> infrações · ${fmtHours(h.recorded_hours)} gravadas${h.rate_per_hour != null ? ` · <b>${fmtNum(h.rate_per_hour)}</b>/h` : ''}</div>
       ${types ? `<table style="margin-top:.35rem">${types}</table>` : '<div style="color:#66788c;margin-top:.3rem">Sem infrações neste filtro.</div>'}
       ${objs ? `<div style="color:#66788c;margin-top:.35rem;font-size:.72rem">Objetos: ${objs}</div>` : ''}
@@ -3987,7 +3996,16 @@
     try {
       campusMap = await makeCampusMap('campus-map', { cooperative: matchMedia('(pointer: coarse)').matches });
       // estilo pronto basta para desenhar os pontos (o 'load' espera os tiles, que podem falhar na rede do campus)
-      const ready = () => { if (campusReady) return; campusReady = true; loadCampusHotspots().then(() => campusTour(false)); };
+      const ready = () => {
+        if (campusReady) return; campusReady = true;
+        // só faz a volta com dados e com o satélite carregado (ou em até 2,5 s); senão vai direto à vista final
+        const tiles = new Promise(res => { if (campusMap.loaded()) res(); else { campusMap.once('load', res); setTimeout(res, 2500); } });
+        Promise.all([loadCampusHotspots(), tiles]).then(([ok]) => {
+          let sat = false; try { sat = campusMap.isSourceLoaded('sat'); } catch (_) {}
+          if (ok && sat) campusTour(false);
+          else if (ok) { setHotVisible(true, 0); campusFinalView(0); }
+        });
+      };
       if (campusMap.style && campusMap.style._loaded) ready(); else campusMap.once('style.load', ready);
       campusMap.once('load', ready);
     } catch (e) {
@@ -3999,16 +4017,16 @@
   }
 
   // ── Tour de abertura ──
-  // Na 1ª vez que o mapa aparece na sessão: uma volta curta (~10 s) que termina parada, enquadrando os
+  // Na 1ª vez que o mapa aparece na sessão: uma volta curta (~10 s: chegada 3 s, volta 4 s, vista final 2 s) que termina parada, enquadrando os
   // pontos quentes, com o calor aparecendo aos poucos. Não gira para sempre (cansa, gasta GPU e atrapalha
   // clicar). Qualquer clique, toque, rolagem ou tecla no mapa pula; com "reduzir movimento" vai direto
   // para a vista final. O botão "Tour" repete (útil para apresentar).
   const CAMPUS_PHOTOS = {
     'celular:auditorio': '/static/demo/campus-auditorio-sem-capacete-1.jpg',
-    'celular:eng-agronomica': '/static/demo/campus-eng-agronomica-sem-capacete-2.jpg',
-    'celular:predio-info': '/static/demo/campus-predio-info-sem-cinto.jpg',
+    'celular:predio-pedagogico-da-engenharia-agronomi': '/static/demo/campus-eng-agronomica-sem-capacete-2.jpg',
+    'celular:predio-ped-informatica': '/static/demo/campus-predio-info-sem-cinto.jpg',
   };
-  let tourOn = false, tourRun = 0;
+  let tourOn = false, tourRun = 0, tourCleanup = null;
   function tourText(html) {
     const box = document.getElementById('campus-tour'); if (!box) return;
     box.hidden = !html; if (html) document.getElementById('campus-tour-txt').innerHTML = html;
@@ -4033,6 +4051,7 @@
   function endCampusTour(skipped, goFinal = true) {
     if (!tourOn) return;
     tourOn = false; tourRun++;
+    if (tourCleanup) { tourCleanup(); tourCleanup = null; }
     try { sessionStorage.setItem('vv-campus-tour', '1'); } catch (_) {}
     tourText('');
     // "Pular" leva à vista final; um clique/arraste no mapa só para a volta e deixa a pessoa no controle
@@ -4048,27 +4067,33 @@
     }
     tourOn = true; const run = ++tourRun;
     const alive = () => tourOn && run === tourRun;
-    const move = fn => new Promise(res => { campusMap.once('moveend', res); fn(); });
-    const el = document.getElementById('campus-map');
-    const skip = () => endCampusTour(true, false);
-    ['mousedown', 'wheel', 'touchstart', 'keydown'].forEach(ev => el.addEventListener(ev, e => {
-      if (!e.target.closest('.campus-tour')) skip();
-    }, { once: true, passive: true }));
+    // moveend pode não vir (fitBounds sem espaço, mapa escondido): segue depois do tempo previsto
+    const move = (fn, ms) => Promise.race([new Promise(res => { campusMap.once('moveend', res); fn(); }),
+                                          new Promise(res => setTimeout(res, ms + 800))]);
+    // só gesto de verdade no mapa para a volta (rolar a página por cima do mapa no celular não para)
+    const onUser = e => { if (e.originalEvent) endCampusTour(true, false); };
+    const onKey = () => endCampusTour(true, false);
+    const evs = ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'];
+    evs.forEach(ev => campusMap.on(ev, onUser));
+    const el = document.getElementById('campus-map'); el.addEventListener('keydown', onKey);
+    tourCleanup = () => { evs.forEach(ev => campusMap.off(ev, onUser)); el.removeEventListener('keydown', onKey); };
+    hotPopup?.remove();
     setHotVisible(false, 0);
     const locs = campusHot.length, viol = campusHot.reduce((a, h) => a + (h.violations || 0), 0), top = campusHot[0];
-    campusMap.jumpTo({ center: [CAMPUS_CENTER[0] + 0.006, CAMPUS_CENTER[1] - 0.008], zoom: 14.6, pitch: 25, bearing: -85 });
+    // sempre no mesmo sentido: -170 -> -110 (chegada) -> -30 (volta) -> -18 (vista final)
+    campusMap.jumpTo({ center: [CAMPUS_CENTER[0] + 0.006, CAMPUS_CENTER[1] - 0.008], zoom: 14.6, pitch: 25, bearing: -170 });
     tourText('<b>IFSULDEMINAS</b> · Campus Muzambinho');
-    await move(() => campusMap.flyTo({ center: CAMPUS_CENTER, zoom: 16.4, pitch: 64, bearing: -35, duration: 3200, curve: 1.2, essential: true }));
+    await move(() => campusMap.flyTo({ center: CAMPUS_CENTER, zoom: 16.4, pitch: 64, bearing: -110, duration: 3000, curve: 1.2, essential: true }), 3000);
     if (!alive()) return;
     tourText(locs ? `<b>${locs}</b> ${locs === 1 ? 'local gravado' : 'locais gravados'} · <b>${viol.toLocaleString('pt-BR')}</b> infrações detectadas`
                   : 'Nenhum local gravado ainda: marque onde o vídeo foi feito');
-    await move(() => campusMap.rotateTo(55, { duration: 5200, easing: t => t, essential: true }));
+    await move(() => campusMap.rotateTo(-30, { duration: 4000, easing: t => t, essential: true }), 4000);
     if (!alive()) return;
     if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(top.place || 'ponto sem nome')}</b>`);
     setHotVisible(true, 1600);
-    await move(() => campusFinalView(2000));
+    await move(() => campusFinalView(1800), 1800);
     if (!alive()) return;
-    setTimeout(() => { if (alive()) endCampusTour(false); }, 2200);
+    setTimeout(() => { if (alive()) endCampusTour(false); }, 1500);
   }
 
   // ── Envio de vários vídeos pelo mapa (operador/admin) ──
@@ -4105,19 +4130,33 @@
     let w = li.querySelector('.where');
     if (where) { if (!w) { w = document.createElement('span'); w.className = 'where'; li.appendChild(w); } w.textContent = where; }
   }
-  async function waitVideoIdle(onTick) {
+  // Espera o servidor ficar livre. Com `mine`, acompanha só o nosso vídeo: se já for outro arquivo
+  // (alguém enviou logo depois), devolve o último estado do nosso.
+  async function waitVideoIdle(onTick, mine) {
+    let last = null;
     for (;;) {
       const r = await fetch('/api/upload/status'); const s = r.ok ? await r.json() : { running: false };
-      if (!s.running) return s;
+      if (mine && s.filename && s.filename !== mine) return last || { detections_count: null };
+      if (!s.running) return mine ? s : s;
+      if (mine) last = s;
       onTick && onTick(s);
       await new Promise(res => setTimeout(res, 1500));
     }
   }
+  let cuStop = false;
+  function stopCampusUpload() {
+    if (!cuBusy) return;
+    cuStop = true; fetch('/api/upload/video/cancel', { method: 'POST' });
+    dlgMsg('cu-msg', 'Parando: o vídeo atual é interrompido e os seguintes não são enviados.', 'ok');
+  }
+  window.addEventListener('beforeunload', e => { if (cuBusy) { e.preventDefault(); e.returnValue = ''; } });
   async function startCampusUpload() {
     if (cuBusy || !cuFiles.length) return;
     const pick = document.querySelector('input[name="cu-loc"]:checked').value === 'pick';
     if (pick && !batchLocation) { dlgMsg('cu-msg', 'Escolha o ponto no mapa primeiro.'); return; }
-    cuBusy = true; dlgMsg('cu-msg', '');
+    const max = 2048 * 1048576, big = cuFiles.filter(f => f.size > max);
+    if (big.length) { dlgMsg('cu-msg', `Maior que 2 GB: ${escA(big.map(f => f.name).join(', '))}. Corte ou comprima antes.`); return; }
+    cuBusy = true; cuStop = false; dlgMsg('cu-msg', ''); document.getElementById('cu-stop').hidden = false;
     ['cu-start', 'cu-files', 'cu-pick-btn'].forEach(id => document.getElementById(id).disabled = true);
     document.querySelectorAll('input[name="cu-loc"]').forEach(r => r.disabled = true);
     const skip = document.getElementById('cu-skip').value;
@@ -4125,8 +4164,9 @@
     for (let i = 0; i < cuFiles.length; i++) {
       const f = cuFiles[i];
       try {
+        if (cuStop) { cuRow(i, 'não enviado', 'warn'); continue; }
         cuRow(i, 'esperando a vez…');
-        await waitVideoIdle();
+        await waitVideoIdle(s => cuRow(i, `outro vídeo em processamento (${s.total_frames ? Math.round(100 * s.current_frame / s.total_frames) : 0}%)`));
         cuRow(i, 'enviando…');
         const fd = new FormData();
         fd.append('file', f); fd.append('frame_skip', skip);
@@ -4146,18 +4186,19 @@
           : `sem local: marque "${d.camera_id}" em "Vídeos sem local"`;
         if (!(loc && loc.lat != null)) semLocal++;
         cuRow(i, 'processando…', '', where);
-        const end = await waitVideoIdle(s => cuRow(i, `processando ${s.total_frames ? Math.min(100, Math.round(100 * s.current_frame / s.total_frames)) : 0}%`));
+        const end = await waitVideoIdle(s => cuRow(i, `processando ${s.total_frames ? Math.min(100, Math.round(100 * s.current_frame / s.total_frames)) : 0}%`), f.name);
         if (end.error) throw new Error(end.error);
-        cuRow(i, `pronto · ${end.detections_count ?? 0} detecções`, loc && loc.lat != null ? 'ok' : 'warn');
+        cuRow(i, cuStop ? 'interrompido' : `pronto${end.detections_count != null ? ` · ${end.detections_count} detecções` : ''}`, loc && loc.lat != null && !cuStop ? 'ok' : 'warn');
         ok++;
       } catch (e) {
         cuRow(i, 'erro: ' + (e.message || 'falhou'), 'err');
       }
       await loadCampusLocations(); loadCampusHotspots();
     }
-    cuBusy = false;
+    cuBusy = false; document.getElementById('cu-stop').hidden = true;
     ['cu-files'].forEach(id => document.getElementById(id).disabled = false);
     document.querySelectorAll('input[name="cu-loc"]').forEach(r => r.disabled = false);
+    onCampusUploadMode();
     dlgMsg('cu-msg', `${ok} de ${cuFiles.length} vídeos processados.` + (semLocal ? ` ${semLocal} ficaram sem local: use "Marcar" em "Vídeos sem local", ao lado do mapa.` : ''), ok ? 'ok' : 'err');
     toast(`Vídeos do campus: ${ok} de ${cuFiles.length} processados.`, ok ? 'ok' : 'warn');
   }

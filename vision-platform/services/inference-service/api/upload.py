@@ -429,7 +429,21 @@ async def upload_video(
     with _video_state_lock:
         if _video_processing_state["running"]:
             raise HTTPException(status_code=409, detail="Já existe um processamento de vídeo em andamento")
-    
+        # reserva já aqui: gravar o arquivo e achar o local demoram, e outro envio passaria no teste acima
+        _video_processing_state.update(running=True, filename=file.filename, total_frames=0, processed_frames=0,
+                                       current_frame=0, detections_count=0, error=None)
+    try:
+        return await _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location, file_ext)
+    except BaseException:
+        with _video_state_lock:
+            if not _video_processing_state.get("thread_started"):
+                _video_processing_state["running"] = False
+        raise
+
+
+async def _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location, file_ext):
+    _video_processing_state["thread_started"] = False
+
     # Salva arquivo temporário
     temp_filename = f"{uuid.uuid4()}{file_ext}"
     filepath = os.path.join(UPLOAD_DIR, temp_filename)
@@ -463,7 +477,9 @@ async def upload_video(
                 camera_id = det["camera_id"]
             camera_id = campus.check_camera_id(camera_id)
             location_source = det["source"]
-            if det["lat"] is not None:
+            # câmera já com ponto (talvez corrigido à mão): só soma a gravação, não move nem troca a nota
+            already = (campus.load_locations().get(camera_id) or {}).get("lat") is not None
+            if det["lat"] is not None and not already:
                 how = "GPS do vídeo" if det["source"] == "gps" else "nome do arquivo"
                 location = await anyio.to_thread.run_sync(lambda: campus.set_location(
                     camera_id, det["lat"], det["lon"], det["place"], f"Local detectado pelo {how}", user,
@@ -513,6 +529,7 @@ async def upload_video(
     
     with _video_state_lock:
         _video_processing_state["thread"] = thread
+        _video_processing_state["thread_started"] = True
     
     thread.start()
     
