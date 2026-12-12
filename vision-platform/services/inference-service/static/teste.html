@@ -52,6 +52,9 @@
     .sample span { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 7px; font-size: .8rem; color: #fff;
                    background: rgba(0, 0, 0, .62); text-align: left; }
     .sample[aria-pressed="true"] { border-color: var(--primary); }
+    .sample .tag { position: absolute; left: 6px; top: 6px; right: auto; bottom: auto; padding: 2px 6px; border-radius: 4px;
+                   font-size: .68rem; font-weight: 600; letter-spacing: .02em; background: #14532d; color: #fff; }
+    .samples-sep { grid-column: 1 / -1; font-size: .74rem; color: var(--muted); margin: 4px 0 -2px; }
     .upload { margin-top: 12px; display: grid; gap: 8px; }
     .upload .row { display: flex; gap: 8px; flex-wrap: wrap; }
     .upload .row .btn { flex: 1 1 150px; }
@@ -195,11 +198,11 @@
       <h1 id="t-intro">Teste a plataforma</h1>
       <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
       <ul>
-        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto ou de moto com 3 ou mais pessoas, ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto ou de moto com 3 ou mais pessoas (os primeiros foram gravados no próprio campus), ou envie uma foto sua (do celular ou do computador).</li>
         <li><strong>Animais (câmera de segurança):</strong> veja como o sistema decide se um animal foi abandonado ao descer de um carro ou se está sendo levado solto num veículo.</li>
         <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
       </ul>
-      <p class="note">As fotos enviadas são analisadas e descartadas: nada é guardado. Os vídeos gravados no campus não ficam disponíveis neste acesso.</p>
+      <p class="note">As fotos enviadas são analisadas e descartadas: nada é guardado. Nos exemplos do campus, rostos e placas foram borrados (o suficiente para não reconhecer, sem esconder se há capacete); os vídeos gravados não ficam disponíveis neste acesso.</p>
     </section>
 
     <section class="card" aria-labelledby="t-img">
@@ -282,7 +285,7 @@
         <h3>Como as infrações de vídeo aparecem <span class="badge-sim">simulação</span></h3>
         <p class="muted">Para ver sem esperar acontecer ao vivo. O vídeo é real (câmera pública de um cruzamento em Tubarão, SC),
           mas nenhum carro cometeu estas infrações na gravação: em cada exemplo, uma regra foi desenhada ou trocada
-          e o sistema reprocessou o vídeo. Caixa vermelha = suspeita de infração; a velocidade escrita nas caixas é estimada, sem calibração. Toque para ampliar.</p>
+          e o sistema reprocessou o vídeo. Caixa vermelha = suspeita de infração; o km/h escrito nas caixas é só uma estimativa aproximada. Toque para ampliar.</p>
         <div class="prints-grid">
           <figure>
             <a href="/static/demo/infracao-vermelho.jpg" target="_blank" rel="noopener">
@@ -425,9 +428,12 @@
                    'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas' };
 
   function renderSamples() {
-    $('samples').innerHTML = samples.filter(s => s.kind === kind).map(s =>
-      `<button type="button" class="sample" data-id="${esc(s.id)}" aria-pressed="false" aria-label="Analisar: ${esc(s.label)}">
-         <img src="${esc(s.url)}" alt="" loading="lazy"><span>${esc(s.label)}</span></button>`).join('');
+    const tile = s =>
+      `<button type="button" class="sample" data-id="${esc(s.id)}" aria-pressed="false" aria-label="Analisar: ${esc(s.label)}${s.campus ? ' (gravado no campus)' : ''}">
+         <img src="${esc(s.url)}" alt="" loading="lazy">${s.campus ? '<span class="tag" aria-hidden="true">IFSULDEMINAS</span>' : ''}<span>${esc(s.label)}</span></button>`;
+    const list = samples.filter(s => s.kind === kind), campus = list.filter(s => s.campus), other = list.filter(s => !s.campus);
+    $('samples').innerHTML = (campus.length ? `<p class="samples-sep">Gravados no Campus Muzambinho (rostos e placas borrados)</p>` + campus.map(tile).join('') : '')
+      + (campus.length && other.length ? `<p class="samples-sep">Outros exemplos (datasets públicos)</p>` : '') + other.map(tile).join('');
   }
   document.querySelectorAll('#img-tabs button').forEach(b => b.addEventListener('click', () => {
     kind = b.dataset.kind;
