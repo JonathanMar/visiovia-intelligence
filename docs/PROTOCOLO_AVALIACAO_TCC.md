@@ -148,9 +148,15 @@ variante ganha um MAE comparável.
   janela); v = 3,6 × mediana dos passos (px/s) na janela de 1 s × escala, com média móvel (α = 0,5) e teto de
   180 km/h. O tempo é o do próprio stream (carimbo do quadro), não o relógio de processamento.
 - Por que não a escala fixa anterior (`dist_meters` / altura do quadro): ela supunha a mesma escala em toda a
-  imagem. Medido em 12/12/2026 em 40 s de cada câmera pública: na BR-101 (Itajaí) e na Tamoios (trânsito
-  parado) ela chegava a 180 e 139 km/h, com 7% e 10% das leituras acima de 60 km/h; a escala pelo tamanho do
-  veículo deu máximo de 39 e 54 km/h, coerente com as imagens.
+  imagem. Medido em 12/12/2026 em 40 s de cada câmera pública: na BR-101 (Itajaí, pista da frente lenta) e
+  na Tamoios (faixas da frente paradas, pista do fundo à direita fluindo) ela chegava a 180 e 139 km/h, com 7%
+  e 10% das leituras acima de 60 km/h. A escala pelo tamanho do veículo deu máximo de 39 e 54 km/h e nenhuma
+  leitura acima de 60; o máximo da Tamoios é de um carro pequeno na pista do fundo que flui (caixa de 32 px,
+  onde o erro relativo é maior). Não há velocidade de referência nessas câmeras: é coerência, não acurácia.
+- Mediana dos passos **projetados na direção do movimento** (o tremor lateral da caixa se cancela); andou menos
+  que 1/10 do próprio tamanho em 1 s = parado. Movimento quase todo vertical (vindo de frente ou indo embora)
+  **não é estimado**: a caixa inclui a altura do veículo e a medida sairia ~4× baixa. Sem medida nova (borda,
+  troca de id), a última vale por no máximo 1 s e não marca excesso.
 - Limitações: erra com veículos fora do tamanho típico (picape/van como "truck", carreta) e em vista de frente
   (a caixa no sentido do movimento não é o comprimento). Caixa cortada na borda e troca de id (salto ou
   mudança de tamanho na janela) são descartadas.

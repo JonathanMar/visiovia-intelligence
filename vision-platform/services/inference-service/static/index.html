@@ -904,7 +904,7 @@
       <div class="academic-title">Parâmetros de validação (modo banca)</div>
       <div class="formula" id="academic-formula">
         Processamento não iniciado.<br>
-        Inicie um fluxo de vídeo para inspecionar os parâmetros cinemáticos, suavização EMA e interseção de linha em tempo real.
+        Inicie um fluxo de vídeo para inspecionar os parâmetros cinemáticos, a média móvel da velocidade e a interseção de linha em tempo real.
       </div>
     </div>
     <!-- Live body -->
@@ -1236,7 +1236,7 @@
         <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:900px;">
           Métricas do protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md). Precisão com IC 95% de Wilson sobre as
           unidades validadas; revocação e F1 apenas onde há gabarito de ocorrências. Velocidade é <b>estimada (proxy)</b>,
-          dependente da calibração; os resultados dependem do cenário e não se generalizam sem novos testes.
+          pelo tamanho típico do veículo; os resultados dependem do cenário e não se generalizam sem novos testes.
         </div>
       </div>
       <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
@@ -1905,7 +1905,7 @@
     document.getElementById('sci-speed').innerHTML = st.n
       ? `n=${st.n} · média ${kmh(st.mean)} · mín ${kmh(st.min)} · máx ${kmh(st.max)} · p95 ${kmh(st.p95)} km/h · excessos estimados: ${sp.violations_estimated}`
       : 'Sem medições de velocidade (desativada em vídeos gravados com câmera na mão).';
-    document.getElementById('sci-speed').innerHTML += `<div style="color:#6b7c8f;margin-top:.2rem;">Escala pelo tamanho do veículo (carro 4,5 m, moto 2 m) · limite ${sciEsc(sp.calibration?.max_speed_kmh)} km/h. ${sciEsc(sp.warning)}</div>`;
+    document.getElementById('sci-speed').innerHTML += `<div style="color:#6b7c8f;margin-top:.2rem;">Escala pelo tamanho do veículo (carro 4,5 m, moto 2 m, ônibus 12 m, caminhão 7 m) · limite ${sciEsc(sp.calibration?.max_speed_kmh)} km/h. ${sciEsc(sp.warning)}</div>`;
 
     const ab = r.ablation;
     document.getElementById('sci-ablation').innerHTML = ab
@@ -2665,11 +2665,11 @@
     const spd = first.speed_kmh != null ? parseFloat(first.speed_kmh) : null;
     const statusTxt = spd == null ? 'N/D' : (spd > maxS ? 'EXCESSO (ESTIMADO)' : 'DENTRO DO LIMITE (ESTIMADO)');
     document.getElementById('academic-formula').innerHTML = `
-      <strong>Modelo Cinemático:</strong> escala = L_classe / extensão da caixa no sentido do movimento (carro 4,5 m, moto 2 m) &nbsp;|&nbsp; v = 3,6 · Δpx · escala / Δt (janela de 1 s, tempo do stream) &nbsp;|&nbsp; v_t = 0,5·v + 0,5·v_{t−1} (teto 180 km/h)<br>
+      <strong>Modelo Cinemático:</strong> escala = L_classe / extensão da caixa no sentido do movimento (carro 4,5 m, moto 2 m) &nbsp;|&nbsp; v = 3,6 · mediana dos passos na direção do movimento (px/s, janela de 1 s, tempo do stream) · escala; de frente não estima &nbsp;|&nbsp; v_t = 0,5·v + 0,5·v_{t−1} (teto 180 km/h)<br>
       <strong>Gatilho Virtual:</strong> Interseção de segmentos P1→P2 e Q1→Q2 via orientação anti-horária (CCW)<br><br>
       Objeto em análise: <span>${escA(first.label)}</span> (track_id: <span>${first.track_id ?? 'N/D'}</span>) &nbsp;|&nbsp; Confiança: <span>${first.confidence ?? 'N/D'}%</span><br>
       Limite: <span>v_max = ${maxS} km/h</span> &nbsp;|&nbsp; Resolução: <span>${data.resolution || 'N/D'}</span><br>
-      Velocidade estimada (EMA): <span style="font-size:1.05rem;color:${spd != null && spd > maxS ? 'var(--danger)' : 'var(--success)'}">
+      Velocidade estimada (média móvel α=0,5): <span style="font-size:1.05rem;color:${spd != null && spd > maxS ? 'var(--danger)' : 'var(--success)'}">
         ${spd != null ? spd.toFixed(2) + ' km/h' : 'N/D'}
       </span> (${statusTxt})<br><br>
       FPS atual: <span>${(data.fps||0).toFixed(1)}</span> &nbsp;|&nbsp;

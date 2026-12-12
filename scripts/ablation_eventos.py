@@ -117,7 +117,7 @@ def process(path: Path, coco: COCODetector, helmet: ONNXDetector | None, line: l
             ref = VirtualLine.from_normalized("linha", line, fw, fh)
 
         dets = coco.detect(frame)
-        dets = tracker.update(dets, fw, fh, line, max_speed=1e9, dist_meters=30.0, now=idx / fps)
+        dets = tracker.update(dets, fw, fh, line, max_speed=1e9, now=idx / fps)
 
         for d in dets:                                   # L0: sem rastreador
             if d.get("label") in VEHICLES:

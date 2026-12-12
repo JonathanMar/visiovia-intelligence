@@ -66,7 +66,7 @@ PUBLIC_CAMERAS = {
     "tubarao_cruzamento": {
         "label": "Tubarão (SC) - cruzamento (Real)",
         "url": "youtube:aL0NXRp-dcY",
-        "speed": False,                       # sem calibração: não estima km/h
+        "speed": False,                       # sem km/h aqui: vista/ângulo ruins para a estimativa
         "description": "Cruzamento das ruas Expedicionário e Padre Nóbrega: dois semáforos, duas faixas de pedestres, "
                        "placa de proibido seguir em frente e muitas motos",
         "line": [0.5, 0.45, 0.5, 0.95],
@@ -98,7 +98,7 @@ PUBLIC_CAMERAS = {
     "itaocara_rotatoria": {
         "label": "Itaocara (RJ) - rotatória com PARE (Real)",
         "url": "youtube:Xun9vhN7LVU",
-        "speed": False,                       # sem calibração: não estima km/h
+        "speed": False,                       # sem km/h aqui: vista/ângulo ruins para a estimativa
         "description": "Rotatória; PARE pintado na pista da direita, antes da rua de cima. Motos passam perto da câmera",
         "line": [0.5, 0.62, 0.5, 1.0],
         "rules": {
@@ -115,7 +115,7 @@ PUBLIC_CAMERAS = {
     "natal_prudente": {
         "label": "Natal (RN) - faixa de pedestres (Real)",
         "url": "youtube:b2TVbZ4jZBc",
-        "speed": False,                       # sem calibração: não estima km/h
+        "speed": False,                       # sem km/h aqui: vista/ângulo ruins para a estimativa
         "description": "Av. Prudente de Morais: cruzamento com semáforo e faixa de pedestres larga em primeiro plano",
         "line": [0.2, 0.55, 0.95, 0.55],
         "rules": {
@@ -130,7 +130,7 @@ PUBLIC_CAMERAS = {
     "santafe_rotatoria": {
         "label": "Santa Fé do Sul (SP) - rotatória (Real)",
         "url": "youtube:DG5krIK5cR0",
-        "speed": False,                       # sem calibração: não estima km/h
+        "speed": False,                       # sem km/h aqui: vista/ângulo ruins para a estimativa
         "description": "Rotatória principal, perto do Campus II da UNIFUNEC",
     },
     "tamoios_sp": {
@@ -449,7 +449,7 @@ def _line_segments_intersect(P1: tuple[int, int], P2: tuple[int, int], Q1: tuple
 
 
 class SpeedConfigRequest(BaseModel):
-    max_speed: float = 60.0    # limite em km/h
+    max_speed: float = Field(60.0, ge=1.0, le=300.0)    # limite em km/h
     dist_meters: Optional[float] = None   # obsoleto: a escala vem do tamanho do veículo (ignorado)
 
 
@@ -464,6 +464,36 @@ SPEED_MIN_SPAN_S = 0.5      # ... com pelo menos isso de trilha e 3 pontos
 SPEED_MIN_MOVE_PX = 4.0     # menos que isso na janela = parado (tremor)
 SPEED_EDGE = 0.01           # caixa encostada na borda está cortada: não entra na conta
 SPEED_MAX_SIZE_RATIO = 1.8  # caixa que muda mais que isso de tamanho na janela: medida descartada
+SPEED_MAX_VERTICAL = 2.0    # movimento vertical maior que isso × horizontal: vista de frente, não estima
+SPEED_STOPPED_FRAC = 0.1    # andou menos que isso × o próprio tamanho na janela: parado
+SPEED_HOLD_S = 1.0          # sem medida nova (borda, troca de id): mantém a última por no máx. isso
+
+
+class StreamClock:
+    """Relógio da velocidade a partir do carimbo do quadro (CAP_PROP_POS_MSEC).
+
+    O laço processa os quadros em sequência, mais devagar que 1/fps: o relógio real andava 3-4x mais
+    que o vídeo entre dois quadros. Carimbo ausente: relógio real. Carimbo repetido: não anda.
+    Descontinuidade (volta, ou salto de 2 s ou mais: recarga do HLS, reconexão): anda 1/fps."""
+
+    def __init__(self, fps: float = 30.0):
+        self.t = 0.0
+        self.fps = fps if fps and fps > 0 else 30.0
+        self._pos: Optional[float] = None
+        self._wall: Optional[float] = None
+
+    def tick(self, pos_s: float, wall_s: float) -> float:
+        if pos_s and pos_s > 0:
+            if self._pos is not None:
+                step = pos_s - self._pos
+                self.t += step if 0.0 <= step < 2.0 else 1.0 / self.fps
+            self._pos = pos_s
+        else:
+            if self._wall is not None:
+                self.t += max(0.0, wall_s - self._wall)
+            self._pos = None
+        self._wall = wall_s
+        return self.t
 
 
 def _window_speed_kmh(hist) -> Optional[float]:
@@ -482,6 +512,10 @@ def _window_speed_kmh(hist) -> Optional[float]:
     dist = float(np.hypot(dx, dy))
     if dist < SPEED_MIN_MOVE_PX:
         return 0.0
+    if abs(dy) > SPEED_MAX_VERTICAL * abs(dx):
+        # vindo de frente/indo embora: a caixa no sentido do movimento inclui a altura do veículo
+        # (não encurta com a perspectiva) e a medida sairia ~4x baixa; não estima
+        return None
     labels: dict = {}
     for p in win:
         labels[p[6]] = labels.get(p[6], 0) + 1
@@ -492,11 +526,16 @@ def _window_speed_kmh(hist) -> Optional[float]:
     exts = [abs(dx) / dist * p[3] + abs(dy) / dist * p[4] for p in win]
     if min(exts) <= 1.0 or max(exts) / min(exts) > SPEED_MAX_SIZE_RATIO:
         return None                       # tamanho mudou demais: troca de id ou caixa cortada
-    steps = [float(np.hypot(q[1] - p[1], q[2] - p[2])) / (q[0] - p[0])
+    ext = float(np.median(exts))
+    if dist < SPEED_STOPPED_FRAC * ext:
+        return 0.0                        # andou menos que 1/10 do próprio tamanho em 1 s: parado
+    # passo projetado na direção do movimento: o tremor da caixa (para os lados) se cancela
+    ux, uy = dx / dist, dy / dist
+    steps = [((q[1] - p[1]) * ux + (q[2] - p[2]) * uy) / (q[0] - p[0])
              for p, q in zip(win, win[1:]) if q[0] > p[0]]
     if not steps:
         return None
-    return float(np.median(steps)) * (length / float(np.median(exts))) * 3.6
+    return max(0.0, float(np.median(steps))) * (length / ext) * 3.6
 
 
 class CentroidTracker:
@@ -519,6 +558,7 @@ class CentroidTracker:
         self.last_cross_event_time = 0
         self.frame_count: dict[int, int] = {}                    # id -> frames tracked
         self.history: dict[int, deque] = {}                      # id -> [(t, cx, cy, w, h, borda, rótulo)] px
+        self.speed_at: dict[int, float] = {}                     # id -> instante da última medida válida
 
     def _remember(self, obj_id: int, det: dict, frame_w: int, frame_h: int, now: float) -> None:
         x1, y1, x2, y2 = det.get("bbox", [0, 0, 1, 1])
@@ -531,7 +571,7 @@ class CentroidTracker:
 
     def _forget(self, obj_id: int) -> None:
         for d in (self.objects, self.timestamps, self.speeds, self.categories, self.disappeared,
-                  self.frame_count, self.history):
+                  self.frame_count, self.history, self.speed_at):
             d.pop(obj_id, None)
 
     def update(self, detections: list[dict], frame_w: int, frame_h: int, line_coords: list[float], max_speed: float = 60.0, now: Optional[float] = None) -> list[dict]:
@@ -621,9 +661,12 @@ class CentroidTracker:
             calc = _window_speed_kmh(self.history[obj_id])
             prev_speed = self.speeds.get(obj_id, 0.0)
             if calc is None:
-                speed_kmh = prev_speed                     # janela curta ou caixa cortada: mantém
+                # borda, troca de id, vista de frente: mantém a última por pouco tempo, depois zera
+                fresh = now - self.speed_at.get(obj_id, -1e9) <= SPEED_HOLD_S
+                speed_kmh = prev_speed if fresh else 0.0
             else:
                 speed_kmh = round(calc if prev_speed <= 0 else 0.5 * calc + 0.5 * prev_speed, 1)
+                self.speed_at[obj_id] = now
             speed_kmh = min(speed_kmh, 180.0)
             self.speeds[obj_id] = speed_kmh
             self.objects[obj_id] = curr_pt
@@ -636,7 +679,7 @@ class CentroidTracker:
 
             # Checa Infração de Velocidade
             cat = input_dets[col].get("category")
-            if cat in ("vehicle", "motorcycle") and speed_kmh > max_speed:
+            if cat in ("vehicle", "motorcycle") and calc is not None and speed_kmh > max_speed:
                 input_dets[col]["is_speed_violation"] = True
                 input_dets[col]["category"] = "speed_violation"
                 orig_label = input_dets[col].get("label", "vehicle")
@@ -1165,7 +1208,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
     tracker = CentroidTracker(max_disappeared=15, max_distance=90)
     is_synthetic = (url == "synthetic")
     is_file = url.startswith("file:")
-    no_speed = PUBLIC_CAMERAS.get(camera_id, {}).get("speed") is False   # sem calibração de distância
+    no_speed = PUBLIC_CAMERAS.get(camera_id, {}).get("speed") is False   # sem km/h nesta câmera pública
     video_fps = 0.0
     # Eventos de circulação com sentido. Com câmera em movimento (celular na mão) os
     # eventos ficam pausados: a linha estática não acompanha a cena.
@@ -1284,7 +1327,8 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
     prev_frame_gray = None        # para detectar frames duplicados (YouTube HLS)
     dup_streak = 0
     MAX_DUP_SKIP = 10
-    speed_time, last_pos, last_wall = 0.0, None, None   # relógio da velocidade (tempo do stream)
+    speed_time = 0.0
+    speed_clock = StreamClock(cap.get(cv2.CAP_PROP_FPS) if cap is not None else 30.0)   # tempo do stream
     frames_skipped = 0
     speed_ids: set = set()        # veículos já listados no painel por excesso de velocidade
     with _state_lock:
@@ -1371,11 +1415,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                 if is_file or cap is None:
                     speed_time = frame_time
                 else:
-                    pos = (cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0) / 1000.0
-                    wall_now = time.time()
-                    step = pos - last_pos if (last_pos is not None and pos > 0) else -1.0
-                    speed_time += step if 0.0 < step < 2.0 else (wall_now - last_wall if last_wall else 0.0)
-                    last_pos, last_wall = (pos if pos > 0 else None), wall_now
+                    speed_time = speed_clock.tick((cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0) / 1000.0, time.time())
                 if is_file and settings.VIDEO_REALTIME:
                     ahead = frame_time - (time.time() - wall_start)
                     if ahead > 0:
@@ -1421,7 +1461,7 @@ def _live_processing_loop(url: str, camera_id: str, state: Optional[dict] = None
                 if is_file or no_speed:
                     # Vídeo gravado (celular): o movimento da câmera contamina a velocidade,
                     # então não exibimos km/h nem marcamos excesso. Contagem e detecção seguem.
-                    # Câmeras públicas sem calibração ("speed": False) também.
+                    # Câmeras públicas marcadas "speed": False também.
                     for d in detections:
                         d["speed_kmh"] = 0.0
                         d.pop("is_speed_violation", None)

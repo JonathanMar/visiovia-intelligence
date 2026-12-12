@@ -102,6 +102,46 @@ class TestTrackerVideoClock:
         # carro de 60 px andando 10 px/0,1 s = 0,75 m/0,1 s = 27 km/h; nunca a conta do ônibus (> 50)
         assert max(sp) < 35.0
 
+    def test_parado_com_tremor_forte_e_zero(self):
+        # ±5 px para todos os lados numa caixa de 200 px: não é movimento
+        import itertools
+        jit = itertools.cycle([(0.005, 0.0), (-0.005, 0.004), (0.004, -0.005), (-0.004, 0.005)])
+        t = CentroidTracker()
+        sp = []
+        for k in range(30):
+            jx, jy = next(jit)
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9,
+                  "bbox": [0.40 + jx, 0.5 + jy, 0.60 + jx, 0.6 + jy]}]
+            sp.append(t.update(d, 1000, 1000, [0.0, 0.95, 1.0, 0.95], now=50.0 + k / 30)[0]["speed_kmh"])
+        assert max(sp) < 3.0
+
+    def test_vindo_de_frente_nao_estima(self):
+        sp = self._drive_vertical()
+        assert max(sp) == 0.0
+
+    def _drive_vertical(self):
+        t = CentroidTracker()
+        out = []
+        for k in range(14):
+            y = 0.10 + 0.03 * k
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [0.45, y, 0.55, y + 0.1]}]
+            out.append(t.update(d, 1000, 1000, [0.0, 0.99, 1.0, 0.99], now=50.0 + k * 0.1)[0]["speed_kmh"])
+        return out
+
+    def test_sem_medida_nova_zera_e_nao_marca_excesso(self):
+        # anda rápido (excesso) e depois encosta na borda: mantém só por 1 s e não marca excesso
+        t = CentroidTracker()
+        line = [0.0, 0.99, 1.0, 0.99]
+        res = []
+        for k in range(30):
+            x = min(0.05 + 0.05 * k, 0.80)
+            bbox = [x, 0.5, x + 0.2, 0.6] if k < 12 else [0.81, 0.5, 1.0, 0.6]   # cortada na borda
+            d = [{"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": bbox}]
+            res.append(t.update(d, 1000, 1000, line, max_speed=30, now=50.0 + k * 0.1)[0])
+        assert res[11].get("is_speed_violation")                     # medido: ~40 km/h > 30
+        assert not any(r.get("is_speed_violation") for r in res[12:])
+        assert res[-1]["speed_kmh"] == 0.0                            # passou de 1 s sem medida
+
     def test_velocidade_usa_tempo_do_frame(self):
         """Mesmo deslocamento no tempo do vídeo: mesma velocidade, não importa o relógio."""
         def run(wall_pause):
@@ -297,3 +337,23 @@ class TestSeatbeltInLive:
         assert st["seatbelt_counts"] == {"com_cinto": 0, "sem_cinto": 1}
         sv = [o for o in t.saved if o.category == "seatbelt_violation"]
         assert len(sv) == 1 and sv[0].source_model == "seatbelt-live" and sv[0].label == "person_without_seatbelt"
+
+
+class TestStreamClock:
+    def test_segue_o_carimbo_do_stream_e_nao_o_relogio(self):
+        c = live.StreamClock(30)
+        ts = [c.tick(10.0 + k / 30, 1000.0 + k * 0.12) for k in range(10)]   # processa a 120 ms/quadro
+        assert ts[-1] == pytest.approx(9 / 30)
+
+    def test_carimbo_repetido_nao_anda_e_salto_anda_um_quadro(self):
+        c = live.StreamClock(25)
+        c.tick(5.0, 0.0)
+        assert c.tick(5.0, 0.5) == 0.0                 # repetido
+        assert c.tick(5.04, 0.6) == pytest.approx(0.04)
+        assert c.tick(1.0, 0.7) == pytest.approx(0.08)  # voltou (recarga do HLS): 1/fps
+        assert c.tick(9.0, 0.8) == pytest.approx(0.12)  # salto de 8 s: 1/fps
+
+    def test_sem_carimbo_usa_o_relogio(self):
+        c = live.StreamClock(30)
+        c.tick(0.0, 100.0)
+        assert c.tick(0.0, 100.25) == pytest.approx(0.25)
