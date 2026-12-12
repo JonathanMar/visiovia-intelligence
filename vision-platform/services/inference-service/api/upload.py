@@ -305,7 +305,7 @@ def _repeat_violation(recent: list, cat: str, bbox: list, t: float) -> bool:
         return False
     cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
     for r in recent:
-        if r[0] != cat:
+        if r[0] != cat or r[2] == t:      # do mesmo quadro: piloto e garupa são duas ocorrências
             continue
         b = r[1]
         ix = max(0.0, min(b[2], bbox[2]) - max(b[0], bbox[0])); iy = max(0.0, min(b[3], bbox[3]) - max(b[1], bbox[1]))
@@ -398,7 +398,8 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         # Banco: objetos como antes (por quadro); "com capacete/com cinto" não entram (não são objetos);
         # cada infração entra uma vez por ocorrência, não uma vez por quadro em que aparece
         detections = []
-        t_now = frame_idx / fps
+        pos_ms = cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0
+        t_now = pos_ms / 1000.0 if pos_ms > 0 else frame_idx / (fps if 1 <= fps <= 120 else 30.0)
         for d in found:
             cat = d.get("category") or ""
             if cat == "animal" or (d.get("source_model") in SPECIALIST_SOURCES and not cat.endswith("_violation")):

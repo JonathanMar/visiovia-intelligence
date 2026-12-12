@@ -410,6 +410,9 @@ def test_ocorrencia_repetida_vs_nova():
     assert not upload_api._repeat_violation(rec, "helmet_violation", [0.7, 0.1, 0.8, 0.3], 0.5)  # outra pessoa
     assert not upload_api._repeat_violation(rec, "seatbelt_violation", [0.15, 0.1, 0.25, 0.3], 0.5)
     assert not upload_api._repeat_violation(rec, "helmet_violation", [0.15, 0.1, 0.25, 0.3], 3.5)  # passou de 2 s
+    rec = []                                                    # piloto e garupa lado a lado, mesmo quadro
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.40, 0.1, 0.46, 0.2], 9.0)
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.47, 0.1, 0.53, 0.2], 9.0)
 
 
 def test_video_segue_so_com_objetos_se_especialista_falha(campus, monkeypatch, tmp_path):
