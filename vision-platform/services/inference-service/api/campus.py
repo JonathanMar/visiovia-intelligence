@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
+import re
 import stat
 import threading
+import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -159,6 +162,162 @@ def _recorded_seconds(camera_id: str, entry: dict) -> Optional[float]:
     return round(total, 1) if total else None
 
 
+# ── Local automático (GPS do vídeo ou nome do arquivo) ───────────────────────
+
+_ISO6709 = re.compile(rb"([+-]\d{1,2}\.\d{3,})([+-]\d{1,3}\.\d{3,})")
+_GPS_SCAN_BYTES = 8 * 1024 * 1024
+# palavras dos nomes de arquivo que não dizem o local
+_NAME_STOP = {"video", "videos", "campus", "img", "mov", "vid", "gravacao", "celular", "predio", "pedagogico",
+              "teste", "corte", "cortado", "copia", "final", "pm", "am", "de", "da", "do", "das", "dos"}
+_NAME_ALIAS = {"info": "informatica", "rest": "restaurante", "eng": "engenharia", "adm": "administrativo",
+               "admin": "administrativo", "biblio": "biblioteca", "vet": "veterinaria", "bio": "biologia",
+               "agro": "agronomica", "ru": "restaurante"}
+
+
+def _norm(t: str) -> str:
+    t = unicodedata.normalize("NFD", t or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def name_slug(filename: str) -> str:
+    """'eng_agronomica_03.mp4' -> 'eng-agronomica' (sem o número do corte)."""
+    full = _norm(Path(filename or "").stem)
+    stem = re.sub(r"(\s*\d+)+$", "", full).strip()
+    if not [t for t in stem.split() if len(t) >= 3 and t not in _NAME_STOP]:
+        stem = full          # "IMG_1234", "VID 2": nome genérico do celular, cada arquivo é um ponto
+    return re.sub(r"\s+", "-", stem)[:40]
+
+
+def video_gps(path: str) -> Optional[tuple[float, float]]:
+    """Lat/lon gravados pelo celular (QuickTime/MP4, formato ISO 6709), procurados no começo e no fim
+    do arquivo (o átomo moov pode estar em qualquer ponta). Só aceita ponto dentro do campus."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            head = f.read(_GPS_SCAN_BYTES)
+            tail = b""
+            if size > _GPS_SCAN_BYTES:
+                f.seek(max(_GPS_SCAN_BYTES, size - _GPS_SCAN_BYTES))
+                tail = f.read()
+    except OSError:
+        return None
+    for m in _ISO6709.finditer(head + b"\0" + tail):
+        lat, lon = float(m.group(1)), float(m.group(2))
+        if LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]:
+            return lat, lon
+    return None
+
+
+def _geo_features() -> list[dict]:
+    try:
+        return json.loads(GEOJSON_PATH.read_text(encoding="utf-8")).get("features", [])
+    except (OSError, ValueError):
+        return []
+
+
+def place_from_name(filename: str) -> Optional[dict]:
+    """Prédio do campus citado no nome do arquivo ('predio_info_02' -> Prédio Ped. Informática).
+    Cada palavra do nome (com apelidos: info, rest, eng...) precisa ser início de uma palavra do prédio;
+    vence o prédio com mais palavras em comum; empate ou nada em comum: None."""
+    tokens = [_NAME_ALIAS.get(t, t) for t in _norm(Path(filename or "").stem).split()]
+    tokens = [t for t in tokens if len(t) >= 3 and not t.isdigit() and t not in _NAME_STOP]
+    if not tokens:
+        return None
+    scored = []
+    for f in _geo_features():
+        pr = f.get("properties") or {}
+        if not (pr.get("campus") and pr.get("name") and pr.get("center")):
+            continue
+        words = _norm(pr["name"]).split()
+        score = sum(1 for t in tokens if any(w.startswith(t) or t.startswith(w) and len(w) >= 4 for w in words))
+        if score:
+            scored.append((score, pr["name"], pr["center"]))
+    if not scored:
+        return None
+    scored.sort(key=lambda x: -x[0])
+    if len(scored) > 1 and scored[0][0] == scored[1][0]:
+        return None
+    _, name, (lon, lat) = scored[0]
+    return {"place": name, "lat": lat, "lon": lon}
+
+
+def road_point(lat: float, lon: float, max_m: float = 60.0) -> tuple[float, float]:
+    """Ponto da rua mais próxima (as gravações são feitas da rua, não de dentro do prédio)."""
+    best, bd = (lat, lon), max_m
+    kx, ky = 111_320 * math.cos(math.radians(lat)), 110_574
+    for f in _geo_features():
+        if (f.get("properties") or {}).get("kind") != "road" or f["geometry"]["type"] != "LineString":
+            continue
+        pts = f["geometry"]["coordinates"]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            dx, dy = (bx - ax) * kx, (by - ay) * ky
+            px, py = (lon - ax) * kx, (lat - ay) * ky
+            L = dx * dx + dy * dy
+            t = max(0.0, min(1.0, (px * dx + py * dy) / L)) if L else 0.0
+            d = math.hypot(px - t * dx, py - t * dy)
+            if d < bd:
+                bd, best = d, (ay + t * (by - ay), ax + t * (bx - ax))
+    return round(best[0], 7), round(best[1], 7)
+
+
+def nearest_place(lat: float, lon: float, max_m: float = 80.0) -> Optional[str]:
+    best, bd = None, max_m
+    for f in _geo_features():
+        pr = f.get("properties") or {}
+        if pr.get("campus") and pr.get("name") and pr.get("center"):
+            d = math.hypot((pr["center"][0] - lon) * 103_900, (pr["center"][1] - lat) * 110_574)
+            if d < bd:
+                bd, best = d, pr["name"]
+    return best
+
+
+def detect_location(path: str, filename: str) -> dict:
+    """Local de um vídeo enviado: 1º o GPS gravado pelo celular, 2º o prédio citado no nome do arquivo.
+    Devolve sempre um camera_id ('celular:<nome>', que agrupa os cortes do mesmo lugar) e, quando acha,
+    lat/lon/place e a origem ('gps' ou 'nome')."""
+    slug = name_slug(filename)
+    gps = video_gps(path)
+    if gps:
+        place = nearest_place(*gps)
+        named = place_from_name(filename)
+        cam = slug if named else (re.sub(r"[^a-z0-9]+", "-", _norm(place or "")).strip("-")[:40] if place
+                                  else f"ponto-{gps[0]:.4f}_{gps[1]:.4f}")
+        return {"camera_id": f"celular:{cam or 'video'}", "lat": round(gps[0], 7), "lon": round(gps[1], 7),
+                "place": place, "source": "gps"}
+    named = place_from_name(filename)
+    cam = f"celular:{slug or 'video'}"
+    if named:
+        lat, lon = road_point(named["lat"], named["lon"])
+        return {"camera_id": cam, "lat": lat, "lon": lon, "place": named["place"], "source": "nome"}
+    return {"camera_id": cam, "lat": None, "lon": None, "place": None, "source": None}
+
+
+def add_pending(camera_id: str, username: Optional[str], recording: Optional[dict]) -> dict:
+    """Vídeo enviado sem local conhecido: fica na lista "sem local" até alguém marcar no mapa.
+    Se a câmera já tem ponto, só soma a gravação nele."""
+    camera_id = check_camera_id(camera_id)
+    with _lock:
+        data = load_locations()
+        prev = data.get(camera_id) or {}
+    if prev.get("lat") is not None:
+        return set_location(camera_id, prev["lat"], prev["lon"], prev.get("place"), None, username,
+                            recording=recording, keep_note=True)
+    with _lock:
+        data = load_locations()
+        if camera_id not in data and len(data) >= MAX_LOCATIONS:
+            raise HTTPException(status_code=400, detail=f"Limite de {MAX_LOCATIONS} locais no mapa atingido.")
+        prev = data.get(camera_id) or {}
+        recs = list(prev.get("recordings") or [])
+        if recording:
+            recs = ([r for r in recs if r.get("file") != recording.get("file")] + [recording])[-MAX_RECORDINGS:]
+        entry = {"lat": None, "lon": None, "place": None, "note": prev.get("note"), "source": "celular",
+                 "pending": True, "updated_by": username,
+                 "updated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z", "recordings": recs}
+        data[camera_id] = entry
+        _save_locations(data)
+    return entry
+
+
 # ── Rotas ────────────────────────────────────────────────────────────────────
 
 @router.get("/map")
@@ -237,7 +396,7 @@ def hotspots(hours: Optional[int] = Query(default=None, ge=1, le=24 * 365),
     """
     locs = load_locations()
     if not locs:
-        return {"hotspots": [], "categories": [], "totals": {"locations": 0, "violations": 0, "hours": 0}}
+        return {"hotspots": [], "categories": [], "pending": [], "totals": {"locations": 0, "violations": 0, "hours": 0}}
 
     q = (db.query(DetectionModel.camera_id, DetectionModel.category, func.count(DetectionModel.id),
                   func.min(DetectionModel.timestamp), func.max(DetectionModel.timestamp))
@@ -258,10 +417,15 @@ def hotspots(hours: Optional[int] = Query(default=None, ge=1, le=24 * 365),
         if is_violation(cat):
             all_cats.add(cat)
 
-    out = []
+    out, pending = [], []
     tot_v, tot_h = 0, 0.0
     for cam, loc in locs.items():
         p = per.get(cam, {"by_category": {}, "first": None, "last": None})
+        if loc.get("lat") is None or loc.get("lon") is None:
+            # enviado sem local: fora do mapa até alguém marcar
+            pending.append({"camera_id": cam, "violations": sum(n for c, n in p["by_category"].items() if is_violation(c)),
+                            "videos": len(loc.get("recordings") or [])})
+            continue
         viol = {c: n for c, n in p["by_category"].items() if is_violation(c)}
         objects = {c: n for c, n in p["by_category"].items() if not is_violation(c)}
         v = viol.get(category, 0) if category else sum(viol.values())
@@ -280,6 +444,6 @@ def hotspots(hours: Optional[int] = Query(default=None, ge=1, le=24 * 365),
             "last": p["last"].isoformat() + "Z" if p["last"] else None,
         })
     out.sort(key=lambda h: h["violations"], reverse=True)
-    return {"hotspots": out, "categories": sorted(all_cats),
+    return {"hotspots": out, "categories": sorted(all_cats), "pending": pending,
             "totals": {"locations": len(out), "violations": tot_v, "hours": round(tot_h, 2)},
             "rate_available": not hours}

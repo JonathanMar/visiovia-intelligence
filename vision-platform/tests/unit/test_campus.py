@@ -235,3 +235,70 @@ def test_taxa_por_hora_so_no_periodo_completo(admin, campus, monkeypatch):
     janela = admin.get("/api/campus/hotspots?hours=24").json()
     assert janela["rate_available"] is False and janela["hotspots"][0]["rate_per_hour"] is None
     assert janela["hotspots"][0]["violations"] == 1
+
+
+# ── Local automático (GPS do vídeo ou nome do arquivo) ──────────────────────
+
+@pytest.mark.parametrize("nome,predio", [
+    ("eng_agronomica_03.mp4", "Prédio Pedagógico da Engenharia Agronômica"),
+    ("predio_info_02.mp4", "Prédio Ped. Informática"),
+    ("rest_estudantil_01.mp4", "Restaurante Estudantil"),
+    ("Biblioteca 2.MOV", "Biblioteca Monteiro Lobato"),
+    ("auditorio_01.mp4", None),          # não existe no mapa: fica sem local
+    ("IMG_1234.MOV", None),
+])
+def test_predio_pelo_nome_do_arquivo(nome, predio):
+    achado = campus_api.place_from_name(nome)
+    assert (achado or {}).get("place") == predio
+
+
+def test_nome_agrupa_cortes_do_mesmo_lugar_mas_nao_nomes_genericos():
+    assert campus_api.name_slug("eng_agronomica_03.mp4") == campus_api.name_slug("eng_agronomica_09.mp4") == "eng-agronomica"
+    assert campus_api.name_slug("IMG_1234.MOV") != campus_api.name_slug("IMG_1235.MOV")
+
+
+def test_gps_do_video_dentro_do_campus(tmp_path):
+    v = tmp_path / "a.mov"
+    v.write_bytes(b"\0" * 1000 + b"com.apple.quicktime.location.ISO6709\0\0-21.35132-046.52883+838.149/" + b"\0" * 1000)
+    d = campus_api.detect_location(str(v), "a.mov")
+    assert d["source"] == "gps" and (d["lat"], d["lon"]) == (-21.35132, -46.52883)
+    longe = tmp_path / "b.mov"                                   # GPS de São Paulo: ignora
+    longe.write_bytes(b"-23.55052-046.63331+760/" + b"\0" * 100)
+    assert campus_api.video_gps(str(longe)) is None
+
+
+def test_upload_automatico_pelo_nome_e_sem_local(admin, campus, upload_sem_processar, tmp_path):
+    dados = _video_curto(tmp_path / "v.mp4")
+    r = admin.post("/api/upload/video", files={"file": ("predio_info_02.mp4", dados, "video/mp4")},
+                   data={"auto_location": "true"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["camera_id"] == "celular:predio-info" and d["location_source"] == "nome"
+    assert d["location"]["place"] == "Prédio Ped. Informática"
+    # sem local conhecido: entra como pendente, fora do mapa, e aparece para marcar
+    r = admin.post("/api/upload/video", files={"file": ("auditorio_01.mp4", dados, "video/mp4")},
+                   data={"auto_location": "true"})
+    assert r.json()["camera_id"] == "celular:auditorio" and r.json()["location_source"] is None
+    db = campus()
+    _det(db, "celular:auditorio", "helmet_violation"); _det(db, "celular:predio-info", "seatbelt_violation")
+    db.commit()
+    h = admin.get("/api/campus/hotspots").json()
+    assert [x["camera_id"] for x in h["hotspots"]] == ["celular:predio-info"]
+    assert h["pending"] == [{"camera_id": "celular:auditorio", "violations": 1, "videos": 1}]
+    # marcar depois mantém os vídeos já enviados e tira da lista de pendentes
+    admin.put("/api/campus/locations", json={"camera_id": "celular:auditorio", **BIBLIOTECA})
+    h = admin.get("/api/campus/hotspots").json()
+    assert h["pending"] == [] and {x["camera_id"] for x in h["hotspots"]} == {"celular:predio-info", "celular:auditorio"}
+    loc = admin.get("/api/campus/locations").json()["locations"]["celular:auditorio"]
+    assert loc["recordings"][0]["file"] == "auditorio_01.mp4" and "pending" not in loc
+    # novo corte do mesmo lugar, já marcado: soma no ponto
+    admin.post("/api/upload/video", files={"file": ("auditorio_02.mp4", dados, "video/mp4")}, data={"auto_location": "true"})
+    loc = admin.get("/api/campus/locations").json()["locations"]["celular:auditorio"]
+    assert len(loc["recordings"]) == 2 and loc["lat"] == BIBLIOTECA["lat"]
+
+
+def test_upload_automatico_leitor_nao_pode(admin, campus, upload_sem_processar, tmp_path):
+    leitor = make_user(admin, "leitor2", "leitor")
+    r = leitor.post("/api/upload/video", files={"file": ("predio_info_02.mp4", b"0" * 100, "video/mp4")},
+                    data={"auto_location": "true"})
+    assert r.status_code == 403

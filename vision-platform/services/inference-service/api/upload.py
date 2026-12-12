@@ -401,6 +401,7 @@ async def upload_video(
     lon: Optional[float] = Form(default=None),
     place: Optional[str] = Form(default=None),
     note: Optional[str] = Form(default=None),
+    auto_location: bool = Form(default=False),
 ):
     """
     Inicia processamento assíncrono de um vídeo.
@@ -409,6 +410,8 @@ async def upload_video(
     - **camera_id**: identificador da câmera/origem
     - **frame_skip**: processa 1 a cada N frames (padrão 5)
     - **lat/lon/place**: onde o vídeo foi gravado no Campus Muzambinho (celular); vai para o mapa
+    - **auto_location**: sem lat/lon, descobre o local pelo GPS do vídeo ou pelo nome do arquivo
+      ("eng_agronomica_03.mp4"); se não achar, o vídeo entra no mapa como "sem local" para marcar depois
     """
     camera_id = clean_text(camera_id, "camera_id", 100) or "upload_video"
     allowed_extensions = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".flv", ".wmv"}
@@ -448,8 +451,32 @@ async def upload_video(
             pass
         raise
     
-    location = None
-    if lat is not None:
+    location, location_source = None, None
+    if lat is None and auto_location:
+        user = (current_user(request) or {}).get("username")
+        shown = re.sub(r"[^\w .()\-]", "_", os.path.basename(file.filename or "video"))[:120]
+        try:
+            det = await anyio.to_thread.run_sync(campus.detect_location, filepath, file.filename or "video")
+            secs = await anyio.to_thread.run_sync(campus.video_seconds, filepath)
+            rec = {"file": shown, "seconds": secs, "at": datetime.utcnow().isoformat(timespec="seconds") + "Z"}
+            if camera_id == "upload_video" or not camera_id:
+                camera_id = det["camera_id"]
+            camera_id = campus.check_camera_id(camera_id)
+            location_source = det["source"]
+            if det["lat"] is not None:
+                how = "GPS do vídeo" if det["source"] == "gps" else "nome do arquivo"
+                location = await anyio.to_thread.run_sync(lambda: campus.set_location(
+                    camera_id, det["lat"], det["lon"], det["place"], f"Local detectado pelo {how}", user,
+                    keep_note=True, recording=rec))
+            else:
+                location = await anyio.to_thread.run_sync(lambda: campus.add_pending(camera_id, user, rec))
+        except BaseException:
+            try:
+                os.remove(filepath)
+            except OSError:
+                pass
+            raise
+    elif lat is not None:
         # cv2 e disco fora do event loop: um arquivo malformado não congela o servidor
         user = (current_user(request) or {}).get("username")
         shown = re.sub(r"[^\w .()\-]", "_", os.path.basename(file.filename or "video"))[:120]
@@ -495,6 +522,7 @@ async def upload_video(
         "camera_id": camera_id,
         "frame_skip": frame_skip,
         "location": location,
+        "location_source": location_source,
         "message": "Processamento iniciado em background. Use GET /api/upload/status para acompanhar."
     }
 
