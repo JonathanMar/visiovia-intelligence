@@ -371,3 +371,67 @@ def test_leitor_nao_recebe_pendentes_em_locations(admin, campus, upload_sem_proc
                data={"auto_location": "true"})
     leitor = make_user(admin, "leitor4", "leitor")
     assert "fulano" not in str(leitor.get("/api/campus/locations").json())
+
+
+def test_video_enviado_roda_capacete_e_cinto(campus, monkeypatch, tmp_path):
+    """Antes só o COCO rodava no vídeo enviado: nenhuma infração chegava ao mapa."""
+    import api.upload as upload_api
+
+    class Coco:
+        session = True
+        def detect(self, frame):
+            return [{"label": "motorcycle", "category": "motorcycle", "confidence": 0.9, "bbox": [0.1, 0.1, 0.5, 0.9]}]
+    monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
+    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets: (
+        [{"label": "BikesNoHelmets", "category": "helmet_violation", "confidence": 0.8, "bbox": [0.2, 0.1, 0.3, 0.2],
+          "source_model": "helmet"},
+         {"label": "person_with_seatbelt", "category": "seatbelt_ok", "confidence": 0.8, "bbox": [0.6, 0.1, 0.7, 0.2],
+          "source_model": "seatbelt"}], {"helmet": True, "seatbelt": True}))
+    monkeypatch.setattr(upload_api, "SessionLocal", campus)
+    monkeypatch.setattr(upload_api, "save_frame", lambda img, fid: str(tmp_path / f"{fid}.jpg"))
+    monkeypatch.setattr(upload_api, "save_original", lambda img, path: None)
+    _video_curto(tmp_path / "v.mp4", segundos=1, fps=10)
+    upload_api._video_processing_state["running"] = True
+    upload_api._process_video(str(tmp_path / "v.mp4"), "celular:teste", frame_skip=5)
+    rows = campus().query(DetectionModel).filter_by(camera_id="celular:teste").all()
+    cats = {(r.category, r.source_model) for r in rows}
+    assert ("helmet_violation", "helmet") in cats and ("motorcycle", "coco_upload_video") in cats
+    # mesma infração parada no mesmo lugar em todos os quadros: 1 ocorrência, não 1 por quadro
+    assert sum(r.category == "helmet_violation" for r in rows) == 1
+    assert sum(r.category == "motorcycle" for r in rows) == 2          # objetos seguem por quadro
+    assert not any(r.category == "seatbelt_ok" for r in rows)          # "com cinto" não é objeto
+
+
+def test_ocorrencia_repetida_vs_nova():
+    import api.upload as upload_api
+    rec = []
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.1, 0.1, 0.2, 0.3], 0.0)
+    assert upload_api._repeat_violation(rec, "helmet_violation", [0.15, 0.1, 0.25, 0.3], 0.4)   # andou um pouco
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.7, 0.1, 0.8, 0.3], 0.5)  # outra pessoa
+    assert not upload_api._repeat_violation(rec, "seatbelt_violation", [0.15, 0.1, 0.25, 0.3], 0.5)
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.15, 0.1, 0.25, 0.3], 3.5)  # passou de 2 s
+    rec = []                                                    # piloto e garupa lado a lado, mesmo quadro
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.40, 0.1, 0.46, 0.2], 9.0)
+    assert not upload_api._repeat_violation(rec, "helmet_violation", [0.47, 0.1, 0.53, 0.2], 9.0)
+
+
+def test_video_segue_so_com_objetos_se_especialista_falha(campus, monkeypatch, tmp_path):
+    import api.upload as upload_api
+
+    class Coco:
+        session = True
+        def detect(self, frame):
+            return [{"label": "motorcycle", "category": "motorcycle", "confidence": 0.9, "bbox": [0.1, 0.1, 0.5, 0.9]}]
+
+    def quebra(frame, dets):
+        raise RuntimeError("modelo corrompido")
+    monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
+    monkeypatch.setattr(upload_api, "analyze_image", quebra)
+    monkeypatch.setattr(upload_api, "SessionLocal", campus)
+    monkeypatch.setattr(upload_api, "save_frame", lambda img, fid: str(tmp_path / f"{fid}.jpg"))
+    monkeypatch.setattr(upload_api, "save_original", lambda img, path: None)
+    _video_curto(tmp_path / "v.mp4", segundos=1, fps=10)
+    upload_api._video_processing_state["running"] = True
+    upload_api._process_video(str(tmp_path / "v.mp4"), "celular:quebra", frame_skip=5)
+    rows = campus().query(DetectionModel).filter_by(camera_id="celular:quebra").all()
+    assert rows and {r.category for r in rows} == {"motorcycle"}

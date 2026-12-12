@@ -294,6 +294,31 @@ def _process_video_background(filepath: str, camera_id: str, frame_skip: int = 1
             pass
 
 
+VIOLATION_REPEAT_S = 2.0     # mesma infração no mesmo lugar dentro disso (tempo do vídeo) = mesma ocorrência
+
+
+def _repeat_violation(recent: list, cat: str, bbox: list, t: float) -> bool:
+    """True se a infração já foi gravada há pouco no mesmo lugar (sobreposição ou centro perto, já que
+    a pessoa se move entre os quadros analisados). Atualiza a posição para seguir o movimento."""
+    recent[:] = [r for r in recent if t - r[2] <= VIOLATION_REPEAT_S]
+    if len(bbox) != 4:
+        return False
+    cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    for r in recent:
+        if r[0] != cat or r[2] == t:      # do mesmo quadro: piloto e garupa são duas ocorrências
+            continue
+        b = r[1]
+        ix = max(0.0, min(b[2], bbox[2]) - max(b[0], bbox[0])); iy = max(0.0, min(b[3], bbox[3]) - max(b[1], bbox[1]))
+        inter = ix * iy
+        union = (b[2] - b[0]) * (b[3] - b[1]) + (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) - inter
+        size = max(b[2] - b[0], b[3] - b[1], 1e-6)
+        if (union > 0 and inter / union > 0.2) or np.hypot(cx - (b[0] + b[2]) / 2, cy - (b[1] + b[3]) / 2) < size:
+            r[1], r[2] = list(bbox), t
+            return True
+    recent.append([cat, list(bbox), t])
+    return False
+
+
 def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
     global _video_processing_state
     
@@ -322,6 +347,8 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
     
     frame_idx = 0
     saved_count = 0
+    recent: list = []          # infrações já gravadas: [categoria, bbox, instante no vídeo]
+    warned: set = set()
     
     while True:
         with _video_state_lock:
@@ -338,26 +365,56 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         if frame_skip > 1 and frame_idx % frame_skip != 0:
             continue
         
-        # Redimensiona se necessário
+        # Redimensiona se necessário (1920 como na imagem: capacete e cinto precisam de resolução)
         h, w = frame.shape[:2]
-        if w > 1280:
-            scale = 1280 / w
-            frame = cv2.resize(frame, (1280, int(h * scale)))
+        if w > 1920:
+            scale = 1920 / w
+            frame = cv2.resize(frame, (1920, int(h * scale)))
             h, w = frame.shape[:2]
         
-        # Inferência
+        # Inferência: objetos + especialistas (capacete, cinto) + regras de imagem parada (moto com 3+).
+        # Antes só rodava o COCO: vídeo enviado nunca gerava infração, e o mapa do campus ficava zerado.
         try:
-            detections = [d for d in detector.detect(frame) if d.get("category") != "animal"]
+            found = detector.detect(frame)
         except Exception as e:
             logger.error(f"[UPLOAD VIDEO] Erro na inferência frame {frame_idx}: {e}")
             continue
+        if any(d.get("category") in ("vehicle", "motorcycle", "person") for d in found):   # quadro vazio: pula
+            try:
+                spec, models = analyze_image(frame, found)
+                found = found + spec
+                from domain.zone_rules import still_image_rules
+                found = found + still_image_rules(found)
+                for name, on in models.items():
+                    if not on and name not in warned:
+                        warned.add(name)
+                        logger.warning(f"[UPLOAD VIDEO] Modelo '{name}' indisponível: o vídeo não terá essa infração.")
+                with _video_state_lock:
+                    _video_processing_state["models"] = models
+            except Exception as e:
+                if "erro" not in warned:
+                    warned.add("erro")
+                    logger.warning(f"[UPLOAD VIDEO] Especialistas falharam (frame {frame_idx}); seguindo só com objetos: {e}")
+        # Banco: objetos como antes (por quadro); "com capacete/com cinto" não entram (não são objetos);
+        # cada infração entra uma vez por ocorrência, não uma vez por quadro em que aparece
+        detections = []
+        pos_ms = cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0
+        t_now = pos_ms / 1000.0 if pos_ms > 0 else frame_idx / (fps if 1 <= fps <= 120 else 30.0)
+        for d in found:
+            cat = d.get("category") or ""
+            if cat == "animal" or (d.get("source_model") in SPECIALIST_SOURCES and not cat.endswith("_violation")):
+                continue
+            if cat.endswith("_violation") and _repeat_violation(recent, cat, d.get("bbox") or [], t_now):
+                continue
+            detections.append(d)
         
         # Salva detecções no banco (batch a cada 10 frames ou no final)
         if detections:
             db = SessionLocal()
             try:
                 frame_id = generate_frame_id()
-                saved_path = save_frame(frame, frame_id)
+                saved_path = save_frame(_draw_detections_on_frame(frame, found, COLOR_MAP), frame_id)
+                save_original(frame, saved_path)
                 
                 for det in detections:
                     db.add(DetectionModel(
@@ -367,7 +424,7 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
                         confidence=det.get("confidence", 0.0),
                         bbox=det.get("bbox", []),
                         camera_id=camera_id,
-                        source_model="coco_upload_video",
+                        source_model=det.get("source_model") or "coco_upload_video",
                         frame_path=saved_path,
                     ))
                     saved_count += 1
@@ -432,7 +489,7 @@ async def upload_video(
         # reserva já aqui: gravar o arquivo e achar o local demoram, e outro envio passaria no teste acima
         token = uuid.uuid4().hex
         _video_processing_state.update(running=True, filename=file.filename, total_frames=0, processed_frames=0,
-                                       current_frame=0, detections_count=0, error=None, reservation=token)
+                                       current_frame=0, detections_count=0, error=None, reservation=token, models=None)
     try:
         return await _start_upload(request, file, camera_id, frame_skip, lat, lon, place, note, auto_location,
                                    file_ext, token)
@@ -576,6 +633,7 @@ def get_upload_status():
         "detections_count": state["detections_count"],
         "progress_percent": progress,
         "error": state["error"],
+        "models": state.get("models"),        # especialistas que rodaram (capacete/cinto)
     }
 
 
