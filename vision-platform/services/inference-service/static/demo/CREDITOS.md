@@ -34,5 +34,6 @@ Pedagógico de Informática.
 
 Alterações: **rostos borrados** (borrão leve, só no rosto: dá para ver se a cabeça tem capacete, não
 dá para reconhecer a pessoa) e **placas borradas** (todas as legíveis, inclusive de carros ao fundo).
-Os quadros de 4K foram reduzidos para 1600 px. Cada imagem foi conferida: o detector continua
+Os quadros de 4K foram reduzidos para 1600 px de largura (os do Auditório já eram de 1280 px). No
+ônibus escolar ao fundo, o adesivo com nome, número e telefone da empresa também foi borrado. Cada imagem foi conferida: o detector continua
 apontando a infração depois do borrão (um quadro em que o borrão apagava a detecção ficou de fora).
