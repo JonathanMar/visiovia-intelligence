@@ -194,11 +194,48 @@
     .cu-queue .where { grid-column:1 / -1; color:#66788c; font-size:.7rem; }
     .cu-opts { display:grid; gap:.35rem; font-size:.8rem; margin:.5rem 0; }
     .cu-opts label { display:flex; gap:.45rem; align-items:flex-start; }
-    .hot-videos { margin-top:.35rem; font-size:.7rem; color:#42566d; max-height:110px; overflow-y:auto; }
-    .hot-videos li { list-style:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    /* Painel do ponto: dentro do mapa, nunca mais alto que ele (o popup antigo crescia para cima e era cortado) */
+    .hot-panel { position:absolute; left:10px; top:10px; bottom:10px; width:min(320px, calc(100% - 20px)); z-index:4; background:#fff;
+                 border:1px solid #d7dde5; border-radius:8px; box-shadow:0 8px 28px rgba(15,23,32,.28); display:flex; flex-direction:column;
+                 overflow:hidden; font-size:.8rem; color:#1f2d3d; }
+    .hot-panel[hidden] { display:none; }
+    .campus-map.panel-open .campus-legend { display:none; }
+    .hp-head { display:flex; align-items:flex-start; gap:.5rem; padding:.7rem .8rem .55rem; border-bottom:1px solid #eef2f6; }
+    .hp-head h3 { font-size:.92rem; font-weight:700; color:#24364a; line-height:1.25; }
+    .hp-head p { font-size:.7rem; color:#66788c; margin-top:.15rem; overflow-wrap:anywhere; }
+    .hp-x { margin-left:auto; flex:none; width:36px; height:36px; border:0; border-radius:6px; background:#f0f3f6; color:#42566d;
+            font-size:1.1rem; line-height:1; cursor:pointer; }
+    .hp-x:hover { background:#e2e8ef; }
+    .hp-x:focus-visible, .hp-vids summary:focus-visible { outline:2px solid #1f4f8a; outline-offset:2px; }
+    .hp-body { flex:1; min-height:0; overflow-y:auto; padding:.7rem .8rem; display:grid; gap:.7rem; align-content:start; }
+    .hp-stats { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid #eef2f6; border-radius:6px; }
+    .hp-stats div { padding:.45rem .3rem; text-align:center; }
+    .hp-stats div + div { border-left:1px solid #eef2f6; }
+    .hp-stats b { display:block; font-size:1.05rem; font-variant-numeric:tabular-nums; }
+    .hp-stats span { font-size:.66rem; color:#66788c; }
+    .hp-types { list-style:none; display:grid; gap:.35rem; }
+    .hp-types li { display:grid; grid-template-columns:minmax(0,1fr) 70px 2.2em; gap:.45rem; align-items:center; }
+    .hp-types li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .hp-types i { height:6px; border-radius:3px; background:#f0f3f6; position:relative; overflow:hidden; }
+    .hp-types i::after { content:""; position:absolute; inset:0 auto 0 0; width:var(--w); background:#dc2626; border-radius:3px; }
+    .hp-types b { text-align:right; font-variant-numeric:tabular-nums; }
+    .hp-none { color:#66788c; }
+    .hp-photo { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:6px; background:#dfe6ee; }
+    .hp-cap { font-size:.68rem; color:#66788c; margin-top:-.4rem; }
+    .hp-vids summary { cursor:pointer; font-weight:600; color:#24364a; padding:.2rem 0; }
+    .hp-vids ul { list-style:none; margin-top:.3rem; display:grid; gap:.15rem; font-size:.72rem; color:#42566d; }
+    .hp-vids li { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .hp-objs { font-size:.7rem; color:#66788c; }
+    .hp-foot { border-top:1px solid #eef2f6; padding:.55rem .8rem; display:flex; gap:.5rem; }
+    .hp-foot .btn { flex:1; justify-content:center; }
+    @media (max-width: 640px) {
+      .hot-panel { left:0; right:0; top:auto; bottom:0; width:auto; max-height:72%; border-radius:12px 12px 0 0; border-bottom:0; }
+      .hp-head { padding:.5rem .7rem .4rem; }
+      .hp-x { width:44px; height:44px; }
+      .hp-foot { padding:.4rem .7rem; }
+    }
     .campus-top { font-size:.74rem; color:#42566d; padding:.5rem .8rem; border-bottom:1px solid #e6ebf1; background:#fffbeb; }
     .campus-top[hidden] { display:none; }
-    .hot-photo { display:block; width:100%; max-width:270px; aspect-ratio:16/9; object-fit:cover; border-radius:4px; margin:.4rem 0 .2rem; }
     .hot-label { background:#1f2d3d; color:#fff; font:600 11px/1 'IBM Plex Sans','Segoe UI',Arial,sans-serif; padding:3px 6px; border-radius:10px; border:1.5px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); cursor:pointer; white-space:nowrap; }
     .maplibregl-popup-content { font-family:'IBM Plex Sans','Segoe UI',Arial,sans-serif; font-size:.78rem; color:#1f2d3d; padding:.6rem .75rem; border-radius:6px; }
     .maplibregl-popup-content h4 { font-size:.82rem; margin:0 0 .3rem; }
@@ -1071,6 +1108,7 @@
       <div id="campus-map" class="campus-map"><div class="campus-loading">Carregando mapa 3D do campus…</div>
         <div class="campus-legend" id="campus-legend" hidden><div id="campus-legend-title">Infrações por local</div><div class="bar"></div><div class="ends"><span>menos</span><span>mais</span></div></div>
         <div class="campus-tour" id="campus-tour" hidden role="status" aria-live="polite"><span id="campus-tour-txt"></span><button type="button" onclick="endCampusTour(true)">Pular</button></div>
+        <aside class="hot-panel" id="hot-panel" hidden aria-labelledby="hp-title"></aside>
       </div>
       <div class="campus-side">
         <div class="campus-totals">
@@ -3795,6 +3833,7 @@
                attribution: 'Relevo: AWS Terrain Tiles' },
         campus: { type: 'geojson', data: geo, attribution: '© colaboradores do OpenStreetMap' },
       },
+      terrain: { source: 'dem', exaggeration: 1.4 },
       sky: { 'sky-color': '#7fb1e3', 'horizon-color': '#e4eef8', 'fog-color': '#eef3f8',
              'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.85 },
       layers: [
@@ -3830,7 +3869,6 @@
     map.once('load', () => el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
-    map.on('load', () => { try { map.setTerrain({ source: 'dem', exaggeration: 1.4 }); } catch (_) {} });
     // nome do prédio ao passar o mouse
     const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
     let hovered = null;
@@ -3872,7 +3910,9 @@
               bike_lane_violation: 'Veículo na ciclofaixa', bus_lane_violation: 'Veículo na faixa de ônibus', bus_stop_violation: 'Parado no ponto de ônibus', intersection_block_violation: 'Parado no cruzamento', solid_line_violation: 'Cruzou linha contínua', red_light_violation: 'Avançou o sinal vermelho' })[c] || c.replace(/_violation$/, '').replace(/_/g, ' ');
   }
 
+  let hotReq = 0;
   async function loadCampusHotspots() {
+    const my = ++hotReq;
     const qs = new URLSearchParams();
     const cat = document.getElementById('campus-cat').value, hrs = document.getElementById('campus-hours').value;
     if (cat) qs.set('category', cat); if (hrs) qs.set('hours', hrs);
@@ -3882,9 +3922,11 @@
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       d = await r.json();
     } catch (_) {
+      if (my !== hotReq) return true;
       document.getElementById('campus-list').innerHTML = '<li class="campus-empty" style="display:block;cursor:default">Não foi possível carregar os pontos do mapa. Atualize a página em instantes.</li>';
       return false;
     }
+    if (my !== hotReq) return true;        // chegou depois de uma consulta mais nova (troca de filtro): descarta
     const sel = document.getElementById('campus-cat');
     const prev = sel.value;
     sel.innerHTML = '<option value="">Todas as infrações</option>' + (d.categories || []).map(c => `<option value="${escA(c)}">${escA(catLabel(c))}</option>`).join('');
@@ -3948,9 +3990,12 @@
         'circle-radius': ['interpolate', ['linear'], ['get', 'w'], 0, 6, 1, 16],
         'circle-color': ['interpolate', ['linear'], ['get', 'w'], 0, HOT_COLORS[0], 0.33, HOT_COLORS[1], 0.66, HOT_COLORS[2], 1, HOT_COLORS[3]],
         'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-opacity': 0.95 } });
-      if (tourOn) { campusMap.setPaintProperty('hot-heat', 'heatmap-opacity', 0); campusMap.setPaintProperty('hot-dot', 'circle-opacity', 0);
+      if (tourOn || introPending) { campusMap.setPaintProperty('hot-heat', 'heatmap-opacity', 0); campusMap.setPaintProperty('hot-dot', 'circle-opacity', 0);
                     campusMap.setPaintProperty('hot-dot', 'circle-stroke-opacity', 0); }
       campusMap.on('click', 'hot-dot', e => focusHotspot(e.features[0].properties.i));
+      campusMap.on('click', e => {
+        if (!campusMap.queryRenderedFeatures(e.point, { layers: ['hot-dot'] }).length) closeHotPanel();
+      });
       campusMap.on('mouseenter', 'hot-dot', () => campusMap.getCanvas().style.cursor = 'pointer');
       campusMap.on('mouseleave', 'hot-dot', () => campusMap.getCanvas().style.cursor = '');
     }
@@ -3964,37 +4009,110 @@
       return new maplibregl.Marker({ element: el, offset: [0, -22] }).setLngLat([h.lon, h.lat]).addTo(campusMap);
     });
     const lg = document.getElementById('campus-legend'); if (lg) lg.hidden = !campusHot.length;
+    if (focusedCam && !document.getElementById('hot-panel').hidden) {      // filtro mudou: atualiza o painel aberto
+      const j = campusHot.findIndex(h => h.camera_id === focusedCam);
+      if (j >= 0) refreshHotPanel(campusHot[j]); else closeHotPanel();
+    }
   }
 
-  let hotPopup = null, focusedCam = null;
+  let focusedCam = null, panelReturn = null, panelKey = '';
+  const hotKey = h => JSON.stringify(h) + JSON.stringify(campusLocations[h.camera_id]?.recordings || []);
+  // atualização de 60 s / filtro: só refaz se os dados mudaram, mantendo rolagem, vídeos abertos e foco
+  function refreshHotPanel(h) {
+    if (hotKey(h) === panelKey) return;
+    const el = document.getElementById('hot-panel'), body = el.querySelector('.hp-body');
+    const scroll = body ? body.scrollTop : 0, open = !!el.querySelector('.hp-vids[open]');
+    const f = document.activeElement;
+    const sel = el.contains(f) ? (f.classList.contains('hp-x') ? '.hp-x' : f.closest('.hp-vids') ? '.hp-vids summary' : '.hp-foot .btn') : null;
+    renderHotPanel(h);
+    const v = el.querySelector('.hp-vids'); if (v && open) v.open = true;
+    const nb = el.querySelector('.hp-body'); if (nb) nb.scrollTop = scroll;
+    if (sel) el.querySelector(sel)?.focus({ preventScroll: true });
+  }
+  function renderHotPanel(h) {
+    const el = document.getElementById('hot-panel');
+    panelKey = hotKey(h);
+    const canEdit = document.body.dataset.role !== 'leitor';
+    const types = Object.entries(h.violations_by_type || {}).sort((a, b) => b[1] - a[1]);
+    const tmax = Math.max(1, ...types.map(t => t[1]));
+    const objs = Object.entries(h.objects || {}).map(([c, n]) => `${escA(c)}: ${Number(n) || 0}`).join(', ');
+    const recs = canEdit ? (campusLocations[h.camera_id]?.recordings || []) : [];
+    const photo = CAMPUS_PHOTOS[h.camera_id];
+    el.innerHTML = `
+      <div class="hp-head"><div><h3 id="hp-title">${escA(h.place || 'Ponto sem nome')}</h3>
+        ${canEdit || h.note ? `<p>${canEdit ? escA(h.camera_id) : ''}${canEdit && h.note ? ' · ' : ''}${h.note ? escA(h.note) : ''}</p>` : ''}</div>
+        <button type="button" class="hp-x" aria-label="Fechar" onclick="closeHotPanel()">×</button></div>
+      <div class="hp-body">
+        <div class="hp-stats">
+          <div><b>${fmtNum(h.violations)}</b><span>infrações</span></div>
+          <div><b>${fmtHours(h.recorded_hours == null ? null : Number(h.recorded_hours))}</b><span>gravados</span></div>
+          <div><b>${h.rate_per_hour != null ? fmtNum(h.rate_per_hour) : '—'}</b><span>por hora</span></div>
+        </div>
+        ${types.length ? `<ul class="hp-types" aria-label="Infrações por tipo">${types.map(([c, n]) =>
+            `<li><span title="${escA(catLabel(c))}">${escA(catLabel(c))}</span><i style="--w:${Math.round(100 * n / tmax) || 0}%" aria-hidden="true"></i><b>${Number(n) || 0}</b></li>`).join('')}</ul>`
+          : '<p class="hp-none">Sem infrações neste filtro.</p>'}
+        ${photo ? `<img class="hp-photo" src="${photo}" alt="Exemplo gravado neste local, com rostos e placas borrados" onerror="this.nextElementSibling?.remove(); this.remove()"><p class="hp-cap">Exemplo gravado aqui (rostos e placas borrados)</p>` : ''}
+        ${recs.length ? `<details class="hp-vids"><summary>${recs.length} ${recs.length === 1 ? 'vídeo' : 'vídeos'} deste local</summary><ul>${recs.slice().reverse().map(r =>
+            `<li title="${escA(r.file)}">${escA(r.file)}${r.seconds ? ` · ${fmtNum(r.seconds)} s` : ''}</li>`).join('')}</ul></details>` : ''}
+        ${objs ? `<p class="hp-objs">Objetos vistos: ${objs}</p>` : ''}
+      </div>
+      ${canEdit ? `<div class="hp-foot"><button class="btn" type="button" onclick="openCampusPicker({kind:'camera', id: focusedCam})">Mudar local</button></div>` : ''}`;
+  }
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function skipIntro() {
+    introPending = false; introSkipped = true; tourText(''); setHotVisible(true, 300);
+    try { sessionStorage.setItem('vv-campus-tour', '1'); } catch (_) {}
+  }
+  function closeHotPanel() {
+    const el = document.getElementById('hot-panel'); if (!el || el.hidden) return;
+    const hadFocus = el.contains(document.activeElement);
+    el.hidden = true; el.innerHTML = ''; focusedCam = null; panelKey = '';
+    document.getElementById('campus-map').classList.remove('panel-open');
+    if (hadFocus && panelReturn && document.contains(panelReturn)) panelReturn.focus({ preventScroll: true });
+    panelReturn = null;
+  }
   function focusHotspot(i) {
     const h = campusHot[i]; if (!h || !campusMap) return;
+    if (tourOn) endCampusTour(true, false);
+    else if (introPending) skipIntro();                     // abriu um ponto antes da abertura: ela não roda mais
     focusedCam = h.camera_id;
-    hotPopup?.remove();
-    campusMap.flyTo({ center: [h.lon, h.lat], zoom: 17.6, pitch: 62, duration: 1100 });
-    const types = Object.entries(h.violations_by_type || {}).sort((a, b) => b[1] - a[1])
-      .map(([c, n]) => `<tr><td>${escA(catLabel(c))}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join('');
-    const objs = Object.entries(h.objects || {}).map(([c, n]) => `${escA(c)}: ${n}`).join(' · ');
-    const canEdit = document.body.dataset.role !== 'leitor';
-    const recs = canEdit ? (campusLocations[h.camera_id]?.recordings || []) : [];
-    hotPopup = new maplibregl.Popup({ offset: 14, maxWidth: '300px' }).setLngLat([h.lon, h.lat]).setHTML(`
-      <h4>${escA(h.place || 'Ponto sem nome')}</h4>
-      <div style="color:#66788c;margin-bottom:.3rem">${escA(h.camera_id)}${h.note ? ' · ' + escA(h.note) : ''}</div>
-      ${CAMPUS_PHOTOS[h.camera_id] ? `<img class="hot-photo" src="${CAMPUS_PHOTOS[h.camera_id]}" alt="Exemplo gravado neste local, com rostos e placas borrados" onerror="this.remove()">` : ''}
-      <div><b>${h.violations}</b> infrações · ${fmtHours(h.recorded_hours)} gravadas${h.rate_per_hour != null ? ` · <b>${fmtNum(h.rate_per_hour)}</b>/h` : ''}</div>
-      ${types ? `<table style="margin-top:.35rem">${types}</table>` : '<div style="color:#66788c;margin-top:.3rem">Sem infrações neste filtro.</div>'}
-      ${objs ? `<div style="color:#66788c;margin-top:.35rem;font-size:.72rem">Objetos: ${objs}</div>` : ''}
-      ${recs.length ? `<ul class="hot-videos" aria-label="Vídeos deste local">${recs.slice(-8).reverse().map(r =>
-          `<li>▶ ${escA(r.file)}${r.seconds ? ` · ${fmtNum(r.seconds)} s` : ''}</li>`).join('')}${recs.length > 8 ? `<li>+ ${recs.length - 8} vídeos</li>` : ''}</ul>` : ''}
-      ${canEdit ? `<button class="btn" style="margin-top:.5rem;font-size:.72rem;padding:.25rem .55rem" onclick="openCampusPicker({kind:'camera', id: focusedCam})">Mudar local</button>` : ''}
-    `).addTo(campusMap);
+    const panel = document.getElementById('hot-panel'), box = document.getElementById('campus-map');
+    renderHotPanel(h);
+    const wasHidden = panel.hidden;
+    panel.hidden = false; box.classList.add('panel-open');
+    if (wasHidden) panelReturn = document.activeElement;
+    panel.querySelector('.hp-x')?.focus({ preventScroll: true });
+    // o ponto fica no meio da parte do mapa que sobra ao lado (ou acima, no celular) do painel
+    // lista abaixo do mapa (telas estreitas): rola até o mapa, senão parece que nada aconteceu
+    const r = box.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    const sheet = matchMedia('(max-width: 640px)').matches;
+    const offset = sheet ? [0, -Math.round(panel.offsetHeight / 2)] : [Math.round((panel.offsetWidth + 10) / 2), 0];
+    campusMap.flyTo({ center: [h.lon, h.lat], zoom: 17.4, pitch: 58, offset, duration: reduceMotion() ? 0 : 1000 });
   }
 
   async function initCampusCard() {
     loadCampusHotspots();                       // lista e totais não dependem do mapa
     setInterval(() => { if (!document.hidden) loadCampusHotspots(); }, 60000);
+    let seen = false; try { seen = sessionStorage.getItem('vv-campus-tour') === '1'; } catch (_) {}
+    introPending = !seen && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('campus-map').addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !document.getElementById('hot-panel').hidden) { e.stopPropagation(); closeHotPanel(); }
+    });
     try {
-      campusMap = await makeCampusMap('campus-map', { cooperative: matchMedia('(pointer: coarse)').matches });
+      // abre direto na vista de cima do campus (mesma área da vista final: os tiles já servem para as duas)
+      campusMap = await makeCampusMap('campus-map', { cooperative: matchMedia('(pointer: coarse)').matches,
+        ...(introPending ? { zoom: 15.5, pitch: 0, bearing: 0 } : {}) });
+      let userMoved = false;
+      if (introPending) {
+        document.getElementById('campus-map').classList.add('touring'); tourText('<b>IFSULDEMINAS</b> · Campus Muzambinho');
+        // mexeu no mapa antes da abertura começar: cancela a abertura e deixa a pessoa onde está
+        const early = e => {
+          if (!e.originalEvent || tourOn || !introPending) return;
+          userMoved = true; skipIntro();
+        };
+        ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(ev => campusMap.on(ev, early));
+      }
       // estilo pronto basta para desenhar os pontos (o 'load' espera os tiles, que podem falhar na rede do campus)
       const ready = () => {
         if (campusReady) return; campusReady = true;
@@ -4002,8 +4120,9 @@
         const tiles = new Promise(res => { if (campusMap.loaded()) res(); else { campusMap.once('load', res); setTimeout(res, 2500); } });
         Promise.all([loadCampusHotspots(), tiles]).then(([ok]) => {
           let sat = false; try { sat = campusMap.isSourceLoaded('sat'); } catch (_) {}
-          if (ok && sat) campusTour(false);
-          else if (ok) { setHotVisible(true, 0); campusFinalView(0); }
+          if (ok && sat && introPending) campusTour(false, true);
+          // sem a abertura: vista final direto, a não ser que a pessoa já tenha mexido, aberto um ponto ou iniciado o Tour
+          else if (!tourOn) { introPending = false; tourText(''); setHotVisible(true, 0); if (ok && !introSkipped) campusFinalView(0); }
         });
       };
       if (campusMap.style && campusMap.style._loaded) ready(); else campusMap.once('style.load', ready);
@@ -4017,7 +4136,8 @@
   }
 
   // ── Tour de abertura ──
-  // Na 1ª vez que o mapa aparece na sessão: uma volta curta (~10 s: chegada 3 s, volta 4 s, vista final 2 s) que termina parada, enquadrando os
+  // Abertura automática (1ª vez na sessão): um movimento só, da vista de cima até a vista final (campusTour(false, true)).
+  // Botão "Tour" (apresentações): uma volta curta (~10 s: chegada 3 s, volta 4 s, vista final 2 s) que termina parada, enquadrando os
   // pontos quentes, com o calor aparecendo aos poucos. Não gira para sempre (cansa, gasta GPU e atrapalha
   // clicar). Qualquer clique, toque, rolagem ou tecla no mapa pula; com "reduzir movimento" vai direto
   // para a vista final. O botão "Tour" repete (útil para apresentar).
@@ -4026,7 +4146,7 @@
     'celular:predio-pedagogico-da-engenharia-agronomi': '/static/demo/campus-eng-agronomica-sem-capacete-2.jpg',
     'celular:predio-ped-informatica': '/static/demo/campus-predio-info-sem-cinto.jpg',
   };
-  let tourOn = false, tourRun = 0, tourCleanup = null;
+  let tourOn = false, tourRun = 0, tourCleanup = null, introPending = false, introSkipped = false;
   function tourText(html) {
     const box = document.getElementById('campus-tour'); if (!box) return;
     box.hidden = !html; if (html) document.getElementById('campus-tour-txt').innerHTML = html;
@@ -4049,21 +4169,24 @@
     } else campusMap.easeTo({ ...base, center: pts.length ? [pts[0].lon, pts[0].lat] : CAMPUS_CENTER, zoom: pts.length ? 17 : 16.2 });
   }
   function endCampusTour(skipped, goFinal = true) {
+    if (!tourOn && introPending) { skipIntro(); if (campusMap && goFinal) campusFinalView(600); return; }   // "Pular" na espera
     if (!tourOn) return;
-    tourOn = false; tourRun++;
+    tourOn = false; tourRun++; introPending = false;
     if (tourCleanup) { tourCleanup(); tourCleanup = null; }
     try { sessionStorage.setItem('vv-campus-tour', '1'); } catch (_) {}
     tourText('');
     // "Pular" leva à vista final; um clique/arraste no mapa só para a volta e deixa a pessoa no controle
     if (campusMap && skipped) { campusMap.stop(); setHotVisible(true, 300); if (goFinal) campusFinalView(600); }
   }
-  async function campusTour(force) {
+  // short = abertura automática: um movimento só, da vista de cima até a vista final (sem ir para longe,
+  // o que obrigava a baixar outros tiles e dava o "pulo" no início). O botão "Tour" faz a volta completa.
+  async function campusTour(force, short = false) {
     if (!campusMap || !campusReady || tourOn) return;
     let seen = false; try { seen = sessionStorage.getItem('vv-campus-tour') === '1'; } catch (_) {}
     if (!force && seen) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       try { sessionStorage.setItem('vv-campus-tour', '1'); } catch (_) {}
-      setHotVisible(true, 0); campusFinalView(0); return;
+      introPending = false; tourText(''); setHotVisible(true, 0); campusFinalView(0); return;
     }
     tourOn = true; const run = ++tourRun;
     const alive = () => tourOn && run === tourRun;
@@ -4077,16 +4200,26 @@
     evs.forEach(ev => campusMap.on(ev, onUser));
     const el = document.getElementById('campus-map'); el.addEventListener('keydown', onKey);
     tourCleanup = () => { evs.forEach(ev => campusMap.off(ev, onUser)); el.removeEventListener('keydown', onKey); };
-    hotPopup?.remove();
+    closeHotPanel();
+    const locs = campusHot.length, viol = campusHot.reduce((a, h) => a + (Number(h.violations) || 0), 0), top = campusHot[0];
+    const summary = locs ? `<b>${locs}</b> ${locs === 1 ? 'local gravado' : 'locais gravados'} · <b>${viol.toLocaleString('pt-BR')}</b> infrações detectadas`
+                         : 'Nenhum local gravado ainda: marque onde o vídeo foi feito';
+    if (short) {
+      tourText(summary);
+      setHotVisible(true, 1800);
+      await move(() => campusFinalView(2600), 2600);
+      if (!alive()) return;
+      if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(top.place || 'ponto sem nome')}</b>`);
+      setTimeout(() => { if (alive()) endCampusTour(false); }, 2200);
+      return;
+    }
     setHotVisible(false, 0);
-    const locs = campusHot.length, viol = campusHot.reduce((a, h) => a + (h.violations || 0), 0), top = campusHot[0];
     // sempre no mesmo sentido: -170 -> -110 (chegada) -> -30 (volta) -> -18 (vista final)
     campusMap.jumpTo({ center: [CAMPUS_CENTER[0] + 0.006, CAMPUS_CENTER[1] - 0.008], zoom: 14.6, pitch: 25, bearing: -170 });
     tourText('<b>IFSULDEMINAS</b> · Campus Muzambinho');
     await move(() => campusMap.flyTo({ center: CAMPUS_CENTER, zoom: 16.4, pitch: 64, bearing: -110, duration: 3000, curve: 1.2, essential: true }), 3000);
     if (!alive()) return;
-    tourText(locs ? `<b>${locs}</b> ${locs === 1 ? 'local gravado' : 'locais gravados'} · <b>${viol.toLocaleString('pt-BR')}</b> infrações detectadas`
-                  : 'Nenhum local gravado ainda: marque onde o vídeo foi feito');
+    tourText(summary);
     await move(() => campusMap.rotateTo(-30, { duration: 4000, easing: t => t, essential: true }), 4000);
     if (!alive()) return;
     if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(top.place || 'ponto sem nome')}</b>`);
