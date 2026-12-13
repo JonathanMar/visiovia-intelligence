@@ -364,6 +364,18 @@ def _export_validation_sample(detection, req: FeedbackRequest):
     # base em <repo>/models_local/validation (mesmo nível dos modelos)
     repo_root = getattr(settings, "_REPO_ROOT", None) or os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     base = os.path.join(repo_root, "models_local", "validation")
+    # Remarcar (correto -> incorreto, ou outra categoria): apaga a amostra anterior desta detecção,
+    # senão ficam duas versões contraditórias e o conjunto de teste pode ler a velha
+    import glob as _glob
+    did = _glob.escape(str(getattr(detection, "id", "") or ""))
+    olds = [] if not did else (_glob.glob(os.path.join(base, "*", "*", f"{did}.json"))
+                               + _glob.glob(os.path.join(base, "*", "*", "images", f"{did}.*"))
+                               + _glob.glob(os.path.join(base, "*", "*", "labels", f"{did}.txt")))
+    for old in olds:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
     from api.test_sets import slugify
     cat = slugify(req.corrected_category or detection.category or detection.label or "") or "uncategorized"
     status = "correto" if req.is_correct else "incorreto"
@@ -513,6 +525,28 @@ def get_review_queue(
             "validated_by": d.validated_by,
         } for d in items
     ], "total": len(items)}
+
+
+# Rota com parâmetro: precisa ficar DEPOIS de qualquer GET /detections/<nome fixo> (ex.: review-queue),
+# senão engole a rota fixa
+@router.get("/detections/{detection_id}")
+def get_detection(detection_id: str, db: Session = Depends(get_db)):
+    """Uma detecção (mesmos campos da fila de validação): abrir uma já validada para revisar."""
+    d = db.query(DetectionModel).filter(DetectionModel.id == detection_id).first()
+    if not d:
+        return JSONResponse(status_code=404, content={"detail": "Detecção não encontrada."})
+    return {
+        "id": d.id,
+        "timestamp": d.timestamp.isoformat() if d.timestamp else None,
+        "label": d.label,
+        "category": d.category,
+        "confidence": d.confidence,
+        "bbox": d.bbox,
+        "camera_id": d.camera_id,
+        "has_frame": d.frame_path is not None,
+        "is_correct": d.is_correct,
+        "validated_by": d.validated_by,
+    }
 
 
 @router.get("/frames/{detection_id}")

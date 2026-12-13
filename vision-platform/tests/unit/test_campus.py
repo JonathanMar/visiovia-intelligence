@@ -525,3 +525,40 @@ def test_cinto_carro_piscando_no_detector_continua_uma_ocorrencia():
     # capacete continua com a janela curta e não se mistura com o cinto
     assert not R(rec, "helmet_violation", drv, 20.0)
     assert not R(rec, "helmet_violation", drv, 23.0)
+
+
+def test_detecao_ja_validada_abre_por_id_e_visitante_nao_ve(admin, campus):
+    db = campus(); _det(db, "celular:x", "helmet_violation", ok=False); db.commit()
+    did = db.query(DetectionModel).filter_by(camera_id="celular:x").first().id; db.close()
+    r = admin.get(f"/api/detections/{did}")
+    assert r.status_code == 200 and r.json()["id"] == did and r.json()["is_correct"] is False
+    assert admin.get("/api/detections/nao-existe").status_code == 404
+    assert admin.get("/api/detections/review-queue?limit=5").status_code == 200   # rota fixa não é engolida
+    vis = make_user(admin, "visit9", "visitante")
+    assert vis.get(f"/api/detections/{did}").status_code in (401, 403)
+
+
+def test_validacao_mantem_marcadas_para_voltar_e_abre_validada_sem_limite_invalido():
+    html = open(os.path.join(os.path.dirname(__file__), "..", "..", "services", "inference-service",
+                             "static", "index.html"), encoding="utf-8").read()
+    sub = html[html.index("async function submitReview("):html.index("async function resetDatabase(")]
+    assert "reviewItems.splice(" not in sub and "it.is_correct = d.is_correct" in sub
+    load = html[html.index("async function loadReviewQueue("):html.index("async function openReviewById(")]
+    assert "fetch(`/api/detections?limit=500" not in load and "/api/detections/${encodeURIComponent(firstId)}" in load
+
+
+def test_remarcar_apaga_a_amostra_anterior_da_validacao(admin, campus, monkeypatch, tmp_path):
+    from core.settings import settings as st
+    monkeypatch.setattr(st, "_REPO_ROOT", str(tmp_path), raising=False)
+    frame = tmp_path / "f.jpg"; frame.write_bytes(b"\xff\xd8\xff\xd9")
+    db = campus()
+    db.add(DetectionModel(label="BikesNoHelmets", category="helmet_violation", confidence=0.9, bbox=[0.1, 0.1, 0.2, 0.2],
+                          camera_id="celular:y", frame_path=str(frame), timestamp=datetime.utcnow()))
+    db.commit(); did = db.query(DetectionModel).filter_by(camera_id="celular:y").first().id; db.close()
+    assert admin.post(f"/api/detections/{did}/feedback", json={"is_correct": True}).status_code == 200
+    assert admin.post(f"/api/detections/{did}/feedback",
+                      json={"is_correct": False, "corrected_category": "motorcycle"}).status_code == 200
+    base = tmp_path / "models_local" / "validation"
+    jsons = sorted(str(p.relative_to(base)) for p in base.rglob(f"{did}.json"))
+    imgs = list(base.rglob(f"images/{did}.*"))
+    assert jsons == [f"motorcycle/incorreto/{did}.json"] and len(imgs) == 1
