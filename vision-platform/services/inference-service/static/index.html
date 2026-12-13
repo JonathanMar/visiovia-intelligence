@@ -419,15 +419,17 @@
     .btn-preset:hover { border-color: var(--primary); color: var(--primary); }
 
     /* Academic panel */
+    /* Texto escuro sobre fundo claro: o cinza #d1d5db (resto do tema escuro) ficava ilegível */
     .academic-panel {
       margin: 1rem 1.5rem; display: none;
-      background: rgba(245,158,11,.04); border: 1px solid rgba(245,158,11,.3);
+      background: #fffaf0; border: 1px solid #e6cf9f;
       border-radius: 8px; padding: 1rem;
     }
     .academic-panel.active { display: block; }
-    .academic-title { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--warning); margin-bottom: .6rem; }
-    .formula { font-family: 'Courier New', monospace; font-size: .85rem; line-height: 1.8; color: #d1d5db; }
-    .formula span { color: var(--warning); font-weight: 700; }
+    .academic-title { font-size: .78rem; font-weight: 700; letter-spacing: .02em; color: #7a4f00; margin-bottom: .6rem; }
+    .formula { font-family: 'Courier New', monospace; font-size: .85rem; line-height: 1.75; color: var(--text); }
+    .formula strong { color: #10202f; }
+    .formula span { color: #7a4f00; font-weight: 700; }
 
     /* Status bar */
     #status-bar { padding: .5rem 1rem; font-size: .75rem; color: var(--muted); border-top: 1px solid var(--border); }
