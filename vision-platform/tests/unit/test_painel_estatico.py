@@ -96,3 +96,21 @@ def test_painel_e_abertura_respeitam_a_pessoa():
     assert "if (hotKey(h) === panelKey) return;" in INDEX
     assert "if (my !== hotReq) return true;" in INDEX                  # resposta velha de filtro é descartada
     assert "duration: reduceMotion() ? 0 : 1000" in INDEX              # reduzir movimento: salta, não voa
+
+
+def test_banca_nao_trata_coleta_encenada_como_real():
+    # as gravações do TCC com celular são infrações encenadas: o painel não pode chamá-las de reais
+    assert "gravações reais" not in INDEX
+    assert "encenadas" in INDEX
+    assert "function isStagedHot(h) { return String((h && h.camera_id) || '').startsWith('celular:'); }" in INDEX
+
+
+def test_mapa_nao_aponta_gravacao_encenada_como_ponto_critico():
+    assert "isStagedHot(h0) ? 'Mais detecções' : 'Mais infrações'" in INDEX
+    assert "${isStagedHot(h0) ? ' · cenas encenadas' : ''}" in INDEX
+    assert "pontos quentes\">Tour" not in INDEX and "termina nos locais com mais detecções" in INDEX
+    # o tour do mapa usa a mesma regra nos dois caminhos (curto e completo)
+    assert INDEX.count("isStagedHot(top) ? 'Mais detecções (cenas encenadas)'") == 2
+    # texto mais longo no tour curto fica mais tempo na tela
+    assert "endCampusTour(false); }, isStagedHot(top) ? 3500 : 2200);" in INDEX
+    assert "`Onde há mais infrações: <b>" not in INDEX

@@ -799,7 +799,8 @@
          e regras de trânsito. Cada infração encontrada vira uma <b>suspeita</b> com a imagem do momento, que uma
          pessoa confere: o sistema não autua, ele aponta onde olhar.</p>
       <p>A avaliação tem duas partes: o desempenho dos modelos em imagens de teste separadas do treino e a
-         conferência humana das detecções feitas em gravações reais no campus.</p>
+         conferência humana das detecções em vídeos gravados no campus com infrações <b>encenadas</b> para o teste:
+         eles medem se o sistema acerta, não onde ou quanto as infrações acontecem.</p>
       <div class="bi-detects">
         <b>Principais infrações</b>
         <ul>
@@ -820,7 +821,7 @@
       <h3 id="bi-steps-title">Roteiro da apresentação</h3>
       <ol>
         <li><a class="bi-step" href="#campus-card" data-go="campus-card"><strong>Resultados no campus</strong>
-          <span><span class="bi-fig" id="bi-campus"></span> Mapa com os pontos gravados e as infrações de cada um.</span></a></li>
+          <span><span class="bi-fig" id="bi-campus"></span> Mapa com os pontos gravados e os alertas de cada um (cenas encenadas).</span></a></li>
         <li><a class="bi-step" href="#model-metrics-card" data-go="model-metrics-card"><strong>Desempenho dos modelos</strong>
           <span><span class="bi-fig" id="bi-models"></span> Precisão em campo com intervalo de confiança e métricas no conjunto de teste.</span></a></li>
         <li><a class="bi-step" href="#sci-report-card" data-go="sci-report-card"><strong>Relatório de validação</strong>
@@ -1036,7 +1037,7 @@
     <div class="campus-head">
       <div>
         <h2>Mapa do campus — IFSULDEMINAS Muzambinho</h2>
-        <p>Cada ponto é um local onde houve gravação com celular. A cor e o tamanho mostram quantas infrações foram detectadas ali (as marcadas como erro na validação não contam). Arraste com o botão direito ou dois dedos para girar e inclinar.</p>
+        <p>Cada ponto é um local onde houve gravação com celular. A cor e o tamanho mostram quantas infrações foram detectadas ali (as marcadas como erro na validação não contam). As infrações foram encenadas para testar a detecção: o mapa mostra onde se gravou, não os pontos mais perigosos. Arraste com o botão direito ou dois dedos para girar e inclinar.</p>
       </div>
       <div class="campus-filters">
         <select id="campus-cat" onchange="loadCampusHotspots()" aria-label="Tipo de infração"><option value="">Todas as infrações</option></select>
@@ -1044,9 +1045,9 @@
           <option value="">Todo o período</option><option value="24">Últimas 24 h</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option>
         </select>
         <select id="campus-metric" onchange="loadCampusHotspots()" aria-label="Medida">
-          <option value="count">Total de infrações</option><option value="rate">Infrações por hora gravada</option>
+          <option value="count">Total de infrações</option><option value="rate">Detecções por hora gravada</option>
         </select>
-        <button class="btn" onclick="campusTour(true)" title="Repete a volta pelo campus e termina nos pontos quentes">Tour</button>
+        <button class="btn" onclick="campusTour(true)" title="Repete a volta pelo campus e termina nos locais com mais detecções">Tour</button>
         <button class="btn" onclick="campusView('3d')">3D</button>
         <button class="btn" onclick="campusView('top')">Vista de cima</button>
         <button class="btn op-write banca-hide" onclick="openCampusUpload()">Enviar vídeos</button>
@@ -1761,6 +1762,9 @@
   };
 
   let currentUser = null;
+  // Premissa do TCC: toda gravação com celular (camera_id "celular:...") é cena encenada para teste, não ocorrência real.
+  // Se um dia entrarem vídeos de celular com ocorrências de verdade, marcar isso no backend (ex.: campo staged) em vez de usar o prefixo.
+  function isStagedHot(h) { return String((h && h.camera_id) || '').startsWith('celular:'); }
   function ptName(h, dflt) {
     const n = h && h.note && !/^Local detectado/.test(h.note) ? h.note : '';
     return (h && h.place) || n || dflt;
@@ -4107,10 +4111,10 @@
     document.getElementById('ct-locs').textContent = d.totals.locations;
     document.getElementById('ct-viol').textContent = d.totals.violations.toLocaleString('pt-BR');
     document.getElementById('ct-hours').textContent = d.totals.hours ? fmtHours(d.totals.hours) : '—';
-    const lt = document.getElementById('campus-legend-title'); if (lt) lt.textContent = byRate ? 'Infrações por hora gravada' : 'Infrações por local';
+    const lt = document.getElementById('campus-legend-title'); if (lt) lt.textContent = byRate ? 'Detecções por hora gravada' : 'Infrações por local';
     const top = document.getElementById('campus-top'), h0 = campusHot[0];
     top.hidden = !(h0 && val(h0) > 0);
-    if (!top.hidden) top.innerHTML = `Mais infrações: <b>${escA(ptName(h0, 'ponto sem nome'))}</b> (${byRate ? fmtNum(h0.rate_per_hour) + ' por hora gravada' : h0.violations + ' detectadas'})`;
+    if (!top.hidden) top.innerHTML = `${isStagedHot(h0) ? 'Mais detecções' : 'Mais infrações'}: <b>${escA(ptName(h0, 'ponto sem nome'))}</b> (${byRate ? fmtNum(h0.rate_per_hour) + ' por hora gravada' : h0.violations + ' detectadas'})${isStagedHot(h0) ? ' · cenas encenadas' : ''}`;
     const list = document.getElementById('campus-list');
     list.innerHTML = campusHot.length ? campusHot.map((h, i) => `
       <li><button type="button" class="campus-item" onclick="focusHotspot(${i})">
@@ -4375,8 +4379,8 @@
       setHotVisible(true, 1800);
       await move(() => campusFinalView(2600), 2600);
       if (!alive()) return;
-      if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(ptName(top, 'ponto sem nome'))}</b>`);
-      setTimeout(() => { if (alive()) endCampusTour(false); }, 2200);
+      if (top && top.violations) tourText(`${isStagedHot(top) ? 'Mais detecções (cenas encenadas)' : 'Onde há mais infrações'}: <b>${escA(ptName(top, 'ponto sem nome'))}</b>`);
+      setTimeout(() => { if (alive()) endCampusTour(false); }, isStagedHot(top) ? 3500 : 2200);
       return;
     }
     setHotVisible(false, 0);
@@ -4388,7 +4392,7 @@
     tourText(summary);
     await move(() => campusMap.rotateTo(-30, { duration: 4000, easing: t => t, essential: true }), 4000);
     if (!alive()) return;
-    if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(ptName(top, 'ponto sem nome'))}</b>`);
+    if (top && top.violations) tourText(`${isStagedHot(top) ? 'Mais detecções (cenas encenadas)' : 'Onde há mais infrações'}: <b>${escA(ptName(top, 'ponto sem nome'))}</b>`);
     setHotVisible(true, 1600);
     await move(() => campusFinalView(1800), 1800);
     if (!alive()) return;
