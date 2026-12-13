@@ -67,6 +67,27 @@ def context_box(bbox) -> list[float]:
     return expand_box(bbox, 4.0, 4.6, 4.0, 2.0)
 
 
+SEATBELT_MAX_Y = 0.6   # "sem cinto" dentro de um carro só vale na parte de cima (para-brisa/janela).
+# Medido nos vídeos do campus: os falsos ficavam em rodas e farol (80–92% da altura do carro) e o
+# motorista entre 20 e 35%; nas 154 imagens validadas como corretas, nenhuma passava de 60%.
+
+
+SEATBELT_MAX_Y_BUS = 0.7   # ônibus de frente: a caixa cobre o tronco do motorista, mais baixa na cabine
+
+
+def _low_in_vehicle(d: dict, raw_vehicles: list[tuple[list[float], str]]) -> bool:
+    """True se o centro da caixa cai na parte de baixo de TODOS os veículos que a contêm.
+    Basta estar na parte de cima de um deles: numa fila vista de frente, o motorista do carro da
+    frente fica na base do carro de trás (caixas sobrepostas)."""
+    x1, y1, x2, y2 = d["bbox"]
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    inside = [(v, lab) for v, lab in raw_vehicles if v[0] <= cx <= v[2] and v[1] <= cy <= v[3] and v[3] > v[1]]
+    if not inside:
+        return False
+    return all((cy - v[1]) / (v[3] - v[1]) > (SEATBELT_MAX_Y_BUS if lab == "bus" else SEATBELT_MAX_Y)
+               for v, lab in inside)
+
+
 def vehicle_box(bbox) -> list[float]:
     return expand_box(bbox, 0.05, 0.05, 0.05, 0.05)
 
@@ -191,7 +212,9 @@ def analyze_image(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[Spe
         # só preenche lacuna: não troca a classe de uma cabeça que o recorte justo já viu
         h_dets += [d for d in agnostic_nms(extra) if all(_iou(d["bbox"], o["bbox"]) < 0.3 for o in h_dets)]
     h_dets = [d for d in h_dets if not (_center_in(d, vehicles) and not _center_in(d, motos))]
-    s_dets = [d for d in seatbelt.detect(frame, vehicles) if not (_center_in(d, motos) and not _center_in(d, vehicles))]
+    raw_vehicles = [(d["bbox"], d["label"]) for d in coco_dets if d.get("label") in VEHICLE_LABELS and big(d["bbox"], 64)]
+    s_dets = [d for d in seatbelt.detect(frame, vehicles) if not (_center_in(d, motos) and not _center_in(d, vehicles))
+              and not _low_in_vehicle(d, raw_vehicles)]       # roda, farol, para-choque não têm cinto
     any_vehicle = any(d.get("label") in VEHICLE_LABELS | {"motorcycle"} for d in coco_dets)   # de qualquer tamanho
     if single_model_without_vehicle and not any_vehicle and h_dets and s_dets:
         best = lambda ds: max(d["confidence"] for d in ds)   # noqa: E731

@@ -459,3 +459,38 @@ def test_mapa_tem_campo_de_nome_e_usa_a_observacao_sem_nome():
     assert html.count("ptName(h, 'Ponto sem nome')") == 2 and html.count("ptName(top, 'ponto sem nome')") == 2
     assert "!/^Local detectado/.test(h.note)" in html            # texto automático do GPS não vira nome
     assert "getElementById('cp-name').addEventListener('input'" in html   # digitar desliga o preenchimento automático
+
+
+def test_cinto_repetido_conta_uma_vez_pelo_carro():
+    import api.upload as upload_api
+    R, W = upload_api._repeat_violation, upload_api.SEATBELT_REPEAT_S
+    car1, car2 = [0.20, 0.20, 0.60, 0.70], [0.22, 0.21, 0.63, 0.72]
+    assert upload_api._enclosing_vehicle([0.25, 0.25, 0.28, 0.30], [{"label": "car", "bbox": car1}]) == car1
+    assert upload_api._enclosing_vehicle([0.9, 0.9, 0.95, 0.95], [{"label": "car", "bbox": car1}]) is None
+    # motorista some e volta no para-brisa (caixa pula), mas o carro é o mesmo
+    rec: list = []
+    assert not R(rec, "seatbelt_violation", [0.25, 0.25, 0.28, 0.30], 2.0, W, car1)
+    assert R(rec, "seatbelt_violation", [0.45, 0.30, 0.48, 0.36], 5.5, W, car2)
+    assert not R(rec, "seatbelt_violation", [0.45, 0.30, 0.48, 0.36], 5.5 + W + 0.1, W, car2)   # passou a janela
+
+
+def test_cinto_dois_carros_lado_a_lado_sao_duas_ocorrencias():
+    import api.upload as upload_api
+    R, W = upload_api._repeat_violation, upload_api.SEATBELT_REPEAT_S
+    a, b = [0.10, 0.40, 0.35, 0.60], [0.30, 0.42, 0.55, 0.62]     # leve sobreposição de perspectiva
+    rec: list = []
+    assert not R(rec, "seatbelt_violation", [0.15, 0.43, 0.18, 0.47], 1.0, W, a)
+    assert not R(rec, "seatbelt_violation", [0.36, 0.45, 0.39, 0.49], 2.0, W, b)
+
+
+def test_cinto_carro_piscando_no_detector_continua_uma_ocorrencia():
+    import api.upload as upload_api
+    R, W = upload_api._repeat_violation, upload_api.SEATBELT_REPEAT_S
+    car, drv = [0.20, 0.20, 0.60, 0.70], [0.30, 0.28, 0.34, 0.34]
+    rec: list = []
+    novos = [not R(rec, "seatbelt_violation", drv, t, W if c else None, car if c else None)
+             for t, c in ((0.0, True), (0.5, False), (1.0, True), (1.5, False), (2.0, True))]
+    assert sum(novos) == 1
+    # capacete continua com a janela curta e não se mistura com o cinto
+    assert not R(rec, "helmet_violation", drv, 20.0)
+    assert not R(rec, "helmet_violation", drv, 23.0)

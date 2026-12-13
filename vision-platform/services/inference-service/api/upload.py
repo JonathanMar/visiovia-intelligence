@@ -295,27 +295,67 @@ def _process_video_background(filepath: str, camera_id: str, frame_skip: int = 1
 
 
 VIOLATION_REPEAT_S = 2.0     # mesma infração no mesmo lugar dentro disso (tempo do vídeo) = mesma ocorrência
+SEATBELT_REPEAT_S = 4.0      # cinto: comparado pelo carro, que some e volta no para-brisa (reflexo, ângulo)
 
 
-def _repeat_violation(recent: list, cat: str, bbox: list, t: float) -> bool:
+def _enclosing_vehicle(bbox: list, found: list[dict]) -> Optional[list]:
+    """Menor carro/caminhão/ônibus que contém o centro da caixa (None se nenhum)."""
+    if len(bbox) != 4:
+        return None
+    cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    inside = [d["bbox"] for d in found if d.get("label") in ("car", "truck", "bus") and len(d.get("bbox") or []) == 4
+              and d["bbox"][0] <= cx <= d["bbox"][2] and d["bbox"][1] <= cy <= d["bbox"][3]]
+    return min(inside, key=lambda b: (b[2] - b[0]) * (b[3] - b[1])) if inside else None
+
+
+def _same_place(b: list, bbox: list) -> bool:
+    """Mesma pessoa: caixas sobrepostas ou centro mais perto que o tamanho da caixa anterior."""
+    cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    ix = max(0.0, min(b[2], bbox[2]) - max(b[0], bbox[0])); iy = max(0.0, min(b[3], bbox[3]) - max(b[1], bbox[1]))
+    inter = ix * iy
+    union = (b[2] - b[0]) * (b[3] - b[1]) + (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) - inter
+    size = max(b[2] - b[0], b[3] - b[1], 1e-6)
+    return (union > 0 and inter / union > 0.2) or np.hypot(cx - (b[0] + b[2]) / 2, cy - (b[1] + b[3]) / 2) < size
+
+
+def _iou(a: list, b: list) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])); iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _same_car(a: list, b: list) -> bool:
+    """Mesmo carro: sobreposição forte, ou centro a menos de meio lado menor do carro atual. Medido no
+    vídeo predio_info_02 (carro se aproximando): entre detecções o centro anda até 0,49 do lado
+    menor; dois carros lado a lado ficam a cerca de um lado inteiro."""
+    side = max(min(b[2] - b[0], b[3] - b[1]), 1e-6)
+    dist = np.hypot((a[0] + a[2] - b[0] - b[2]) / 2, (a[1] + a[3] - b[1] - b[3]) / 2)
+    return _iou(a, b) > 0.5 or dist < 0.5 * side
+
+
+def _repeat_violation(recent: list, cat: str, bbox: list, t: float, window: Optional[float] = None,
+                      car: Optional[list] = None) -> bool:
     """True se a infração já foi gravada há pouco no mesmo lugar (sobreposição ou centro perto, já que
-    a pessoa se move entre os quadros analisados). Atualiza a posição para seguir o movimento."""
-    recent[:] = [r for r in recent if t - r[2] <= VIOLATION_REPEAT_S]
+    a pessoa se move entre os quadros analisados). Atualiza a posição para seguir o movimento.
+
+    Registro: [categoria, caixa da pessoa, instante, janela, caixa do carro ou None]. Com ``car``
+    (cinto), também é a mesma ocorrência se o carro for o mesmo (``_same_car``): a caixa do motorista
+    pula no para-brisa, a do carro não. O critério do carro é mais estrito que "perto da largura
+    inteira", para dois carros lado a lado não virarem um."""
+    window = VIOLATION_REPEAT_S if window is None else window
+    recent[:] = [r for r in recent if t - r[2] <= r[3]]
     if len(bbox) != 4:
         return False
-    cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
     for r in recent:
         if r[0] != cat or r[2] == t:      # do mesmo quadro: piloto e garupa são duas ocorrências
             continue
-        b = r[1]
-        ix = max(0.0, min(b[2], bbox[2]) - max(b[0], bbox[0])); iy = max(0.0, min(b[3], bbox[3]) - max(b[1], bbox[1]))
-        inter = ix * iy
-        union = (b[2] - b[0]) * (b[3] - b[1]) + (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]) - inter
-        size = max(b[2] - b[0], b[3] - b[1], 1e-6)
-        if (union > 0 and inter / union > 0.2) or np.hypot(cx - (b[0] + b[2]) / 2, cy - (b[1] + b[3]) / 2) < size:
-            r[1], r[2] = list(bbox), t
+        if _same_place(r[1], bbox) or (car is not None and r[4] is not None and _same_car(r[4], car)):
+            r[1], r[2], r[3] = list(bbox), t, max(r[3], window)
+            if car is not None:
+                r[4] = list(car)
             return True
-    recent.append([cat, list(bbox), t])
+    recent.append([cat, list(bbox), t, window, list(car) if car is not None else None])
     return False
 
 
@@ -404,8 +444,11 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
             cat = d.get("category") or ""
             if cat == "animal" or (d.get("source_model") in SPECIALIST_SOURCES and not cat.endswith("_violation")):
                 continue
-            if cat.endswith("_violation") and _repeat_violation(recent, cat, d.get("bbox") or [], t_now):
-                continue
+            if cat.endswith("_violation"):
+                box = d.get("bbox") or []
+                car = _enclosing_vehicle(box, found) if cat == "seatbelt_violation" else None   # cinto: o carro é estável
+                if _repeat_violation(recent, cat, box, t_now, SEATBELT_REPEAT_S if car is not None else None, car):
+                    continue
             detections.append(d)
         
         # Salva detecções no banco (batch a cada 10 frames ou no final)

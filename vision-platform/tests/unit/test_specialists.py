@@ -151,3 +151,43 @@ class TestMotoPequena:
         hf = FakeONNX(0, 0.0)
         analyze_image(FRAME, motos, model("helmet", HELMET_CLASSES, hf), model("seatbelt", SEATBELT_CLASSES, FakeONNX(0, 0.0)))
         assert len(hf.crops) == 1 + 10 + MAX_WIDE_CROPS
+
+
+class TestCintoSoNaParteDeCimaDoCarro:
+    """Roda e farol não têm cinto: "sem cinto" na parte de baixo do carro é descartado."""
+
+    CAR = {"label": "car", "category": "vehicle", "bbox": [0.2, 0.2, 0.8, 0.9]}   # 480 x 280 px
+
+    def run(self, cy):
+        sf = ByCallONNX({0: (0, 0.9, [0.5, cy])}, [[0, 0, 1, 1]])
+        dets, _ = analyze_image(FRAME, [self.CAR], model("helmet", HELMET_CLASSES, FakeONNX(0, 0.0)),
+                                model("seatbelt", SEATBELT_CLASSES, sf))
+        return [d["label"] for d in dets if d["source_model"] == "seatbelt"]
+
+    def test_motorista_no_para_brisa_fica(self):
+        assert self.run(0.38) == ["person_without_seatbelt"]          # 26% da altura do carro
+
+    def test_roda_ou_farol_sai(self):
+        assert self.run(0.80) == []                                    # 86% da altura do carro
+
+    def test_sem_carro_na_imagem_fica(self):
+        sf = ByCallONNX({0: (0, 0.9, [0.5, 0.8])}, [[0, 0, 1, 1]])
+        dets, _ = analyze_image(FRAME, [], model("helmet", HELMET_CLASSES, FakeONNX(0, 0.0)),
+                                model("seatbelt", SEATBELT_CLASSES, sf))
+        assert [d["label"] for d in dets] == ["person_without_seatbelt"]   # foto aproximada: sem carro do COCO
+
+    def test_fila_de_frente_motorista_do_carro_da_frente_fica(self):
+        # carro de trás (menor, encoberto) contém o motorista na base; no carro da frente ele está no alto
+        frente = {"label": "car", "category": "vehicle", "bbox": [0.30, 0.50, 0.60, 0.90]}
+        tras = {"label": "car", "category": "vehicle", "bbox": [0.35, 0.30, 0.58, 0.62]}
+        sf = ByCallONNX({0: (0, 0.9, [0.45, 0.585])}, [[0, 0, 1, 1]])
+        dets, _ = analyze_image(FRAME, [frente, tras], model("helmet", HELMET_CLASSES, FakeONNX(0, 0.0)),
+                                model("seatbelt", SEATBELT_CLASSES, sf))
+        assert [d["label"] for d in dets if d["source_model"] == "seatbelt"] == ["person_without_seatbelt"]
+
+    def test_onibus_tem_limite_mais_folgado(self):
+        bus = {"label": "bus", "category": "vehicle", "bbox": [0.2, 0.2, 0.8, 0.9]}
+        sf = ByCallONNX({0: (0, 0.9, [0.5, 0.65])}, [[0, 0, 1, 1]])   # 64% da altura: carro descartaria
+        dets, _ = analyze_image(FRAME, [bus], model("helmet", HELMET_CLASSES, FakeONNX(0, 0.0)),
+                                model("seatbelt", SEATBELT_CLASSES, sf))
+        assert [d["label"] for d in dets if d["source_model"] == "seatbelt"] == ["person_without_seatbelt"]
