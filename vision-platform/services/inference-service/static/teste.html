@@ -34,7 +34,7 @@
     .btn.ghost { background: var(--surface); color: var(--primary); }
     .btn.small { padding: 5px 12px; min-height: 44px; font-size: .82rem; }
     .btn:disabled { opacity: .55; cursor: default; }
-    .btn:focus-visible, .sample:focus-visible, select:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
+    .btn:focus-visible, .sample:focus-visible, select:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
     .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
     .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     .tabs button { border: 0; background: var(--surface); padding: 7px 14px; min-height: 44px; font: inherit; font-size: .82rem; cursor: pointer; color: var(--muted); }
@@ -44,23 +44,87 @@
     }
     .tabs button:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
     .tabs button[aria-pressed="true"] { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-    .test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; }
-    .samples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .sample { position: relative; border: 2px solid transparent; border-radius: 8px; padding: 0; background: var(--surface2);
-              cursor: pointer; overflow: hidden; aspect-ratio: 1; }
-    .sample img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .sample span { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 7px; font-size: .8rem; color: #fff;
-                   background: rgba(0, 0, 0, .62); text-align: left; }
-    .sample[aria-pressed="true"] { border-color: var(--primary); }
-    .sample .tag { position: absolute; left: 6px; top: 6px; right: auto; bottom: auto; padding: 2px 6px; border-radius: 4px;
-                   font-size: .68rem; font-weight: 600; letter-spacing: .02em; background: #14532d; color: #fff; }
-    .samples-sep { grid-column: 1 / -1; font-size: .74rem; color: var(--muted); margin: 4px 0 -2px; }
-    .upload { margin-top: 12px; display: grid; gap: 8px; }
-    .upload .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .upload .row .btn { flex: 1 1 150px; }
-    .result { border: 1px dashed var(--border); border-radius: 8px; min-height: 320px; display: flex; flex-direction: column;
-              align-items: center; justify-content: center; padding: 12px; gap: 10px; text-align: center; }
-    .result img { max-width: 100%; max-height: 520px; border-radius: 6px; }
+    /* Testar com imagens: galeria | painel de análise (visor) | sua foto */
+    .test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-areas: "gal stage" "drop stage";
+            gap: 18px 22px; align-items: start; }
+    .gallery { grid-area: gal; display: grid; gap: 14px; }
+    .tabs button { white-space: nowrap; }
+    .tabs .n { display: inline-block; min-width: 1.6em; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: .72rem;
+               font-weight: 600; background: var(--surface2); color: var(--muted); }
+    .tabs button[aria-pressed="true"] .n { background: #fff; color: var(--primary); }
+    .samples-sep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8rem; font-weight: 600; margin: 0 0 8px; }
+    .samples-sep small { font-weight: 400; color: var(--muted); }
+    .samples-sep .if { width: 10px; height: 10px; border-radius: 2px; background: #2e7d32; flex: none; }
+    .samples-sep .pub { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+    .samples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .sample { display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; cursor: pointer;
+              border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+    .sample .ph { position: relative; aspect-ratio: 4 / 3; background: #0f1720; overflow: hidden; }
+    .sample img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
+    .sample .cap { padding: 6px 8px 8px; font-size: .78rem; line-height: 1.3; }
+    .sample .cap small { display: block; font-size: .74rem; color: var(--muted); }
+    .sample:hover { border-color: var(--primary); }
+    .sample:hover img { transform: scale(1.04); }
+    .sample[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+    .sample[aria-pressed="true"] .cap { background: var(--primary-soft); color: var(--primary); }
+    .sample[aria-disabled="true"]:not([aria-busy="true"]) { opacity: .55; cursor: wait; }
+    .sample[aria-busy="true"] .ph::after { content: ""; position: absolute; inset: 0; background: rgba(15, 23, 32, .45); }
+    .drop { grid-area: drop; border: 2px dashed var(--border); border-radius: 10px; padding: 14px; display: grid; gap: 8px;
+            background: var(--surface2); transition: border-color .15s, background .15s; }
+    .drop.over { border-color: var(--primary); background: var(--primary-soft); }
+    .drop .dtitle { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: .92rem; }
+    .drop .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .drop .row .btn { flex: 1 1 150px; }
+    /* Visor: o lugar onde a análise acontece. Cantos de enquadramento como num visor de câmera. */
+    .stage { grid-area: stage; position: sticky; top: 12px; display: grid; gap: 0; border-radius: 10px; overflow: hidden;
+             border: 1px solid #1d2a38; background: #0f1720; }
+    .viewer { position: relative; min-height: 300px; display: grid; place-items: center; background: #0f1720; color: #c8d3df; }
+    .viewer::before, .viewer::after { content: ""; position: absolute; width: 26px; height: 26px; pointer-events: none;
+                                      border: 2px solid rgba(200, 211, 223, .55); z-index: 2; }
+    .viewer::before { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+    .viewer::after { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+    .viewer img { display: block; max-width: 100%; max-height: 62vh; margin: 0 auto; }
+    .viewer .zoom { all: unset; display: block; cursor: zoom-in; width: 100%; }
+    .viewer .zoom:focus-visible { outline: 3px solid #9cb8dc; outline-offset: -3px; }
+    .verdict:focus { outline: none; }
+    .viewer .empty { max-width: 34ch; text-align: center; padding: 40px 20px; font-size: .92rem; line-height: 1.5; }
+    .viewer .empty svg { display: block; margin: 0 auto 12px; opacity: .7; }
+    .viewer.busy img { filter: brightness(.55) saturate(.6); }
+    .viewer .scan { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #6fb1ff;
+                    box-shadow: 0 0 18px 4px rgba(111, 177, 255, .55); animation: scan 1.4s ease-in-out infinite alternate; z-index: 1; }
+    @keyframes scan { from { top: 2%; } to { top: 96%; } }
+    @media (prefers-reduced-motion: reduce) { .viewer .scan { animation: none; top: 50%; } .sample img { transition: none; } }
+    .viewer .mode { position: absolute; left: 12px; bottom: 12px; z-index: 2; font-size: .74rem; padding: 3px 8px; border-radius: 4px;
+                    background: rgba(15, 23, 32, .75); color: #e6edf5; }
+    .verdict { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; padding: 12px 14px; color: #fff;
+               background: #3a4757; }
+    .verdict .ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16);
+                    font-weight: 700; font-size: 1.05rem; }
+    .verdict strong { display: block; font-size: 1rem; }
+    .verdict span { font-size: .84rem; }
+    .verdict.bad { background: #a33c3c; }
+    .verdict.ok { background: #2e7d5b; }
+    .verdict.err { background: #7a4b12; }
+    .panel { background: var(--surface); padding: 12px 14px 14px; display: grid; gap: 12px; }
+    .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .findings li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: .86rem;
+                   padding: 6px 8px; border-radius: 6px; background: var(--surface2); }
+    .findings li.bad { background: #f8e9e9; color: #8f2f2f; font-weight: 600; }
+    .findings .sw { width: 12px; height: 12px; border-radius: 3px; }
+    .findings .conf { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--muted); font-weight: 400; white-space: nowrap; }
+    .findings .meter { width: 54px; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, .1); overflow: hidden; }
+    .findings li.bad .conf { color: inherit; }
+    .findings .meter i { display: block; height: 100%; background: currentColor; }
+    .stage-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .stage-actions .btn { flex: 1 1 140px; }
+    .legend { font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+    .legend .k { display: inline-flex; align-items: center; gap: 5px; }
+    .legend .k i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .legend p { flex-basis: 100%; margin: 2px 0 0; }
+    dialog.zoombox { border: 0; padding: 0; background: transparent; max-width: 96vw; max-height: 94vh; }
+    dialog.zoombox::backdrop { background: rgba(8, 12, 18, .85); }
+    dialog.zoombox img { display: block; max-width: 96vw; max-height: 86vh; border-radius: 6px; }
+    dialog.zoombox form { text-align: right; margin-top: 8px; }
     .prints { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
     .prints h3 { font-size: .95rem; margin: 0 0 4px; }
     .prints-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(230px, 30%)), 1fr)); gap: 14px; margin-top: 10px; }
@@ -83,11 +147,6 @@
                       padding: 10px 4px; cursor: pointer; min-height: 44px; }
     .tipos .linkbtn:focus-visible, .legend .linkbtn:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
     .legend .linkbtn { border: 0; background: none; color: var(--primary); text-decoration: underline; font: inherit; padding: 0; cursor: pointer; }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-    .chip { font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); }
-    .chip.bad { background: #f8e9e9; border-color: #e5bcbc; color: var(--danger); font-weight: 600; }
-    .chip.ok { background: #e6f2ec; border-color: #b9dbc9; color: var(--success); }
-    .legend { font-size: .76rem; color: var(--muted); }
     .spin { width: 28px; height: 28px; border: 3px solid var(--primary-soft); border-top-color: var(--primary); border-radius: 50%;
             animation: r 0.9s linear infinite; }
     @keyframes r { to { transform: rotate(360deg); } }
@@ -168,11 +227,16 @@
     .survey { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
               background: var(--primary-soft); border-color: #c9d7ea; }
     @media (max-width: 760px) {
-      .test { grid-template-columns: 1fr; }
+      .test { grid-template-columns: 1fr; grid-template-areas: "gal" "stage" "drop"; }
+      .stage { position: static; }
+      .viewer { min-height: 220px; }
+      /* no celular a galeria vira uma faixa que rola para o lado: o resultado fica logo abaixo */
+      .samples { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%; overflow-x: auto;
+                 scroll-snap-type: x mandatory; padding-bottom: 6px; }
+      .sample { scroll-snap-align: start; }
       .who .name { display: none; }
       main { padding: 12px; gap: 12px; }
       .card { padding: 14px; }
-      .result { min-height: 220px; }
       .sim { grid-template-columns: 1fr; }
       select { font-size: 16px; }
     }
@@ -209,7 +273,7 @@
       <div class="head">
         <div>
           <h2 id="t-img">Testar com imagens</h2>
-          <p class="muted">Toque ou clique numa imagem para analisar. Caixas vermelhas indicam infração.</p>
+          <p class="muted">Escolha uma imagem para o sistema analisar. Caixas vermelhas marcam infrações.</p>
         </div>
         <div class="tabs" id="img-tabs" role="group" aria-label="Tipo de exemplo">
           <button type="button" data-kind="capacete" aria-pressed="true">Sem capacete</button>
@@ -218,22 +282,34 @@
         </div>
       </div>
       <div class="test">
-        <div>
-          <div class="samples" id="samples"></div>
-          <div class="upload">
-            <div class="row">
-              <button type="button" class="btn ghost" id="pick-photo">Enviar uma foto</button>
-              <button type="button" class="btn ghost" id="camera-btn">Tirar foto agora</button>
+        <div class="gallery" id="samples" role="group" aria-label="Imagens de exemplo"></div>
+        <div class="stage" id="stage">
+          <div class="viewer" id="viewer">
+            <div class="empty">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.5"/></svg>
+              Escolha um exemplo ou envie uma foto. O resultado aparece aqui, com uma caixa em volta de cada coisa que o sistema reconheceu.
+              <p class="stage-actions" style="margin-top:14px;justify-content:center"><button type="button" class="btn" id="start-first">Analisar o primeiro exemplo</button><button type="button" class="btn ghost" id="start-own">Escolher uma foto sua</button></p>
             </div>
-            <input type="file" id="f-photo" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true">
-            <input type="file" id="f-camera" class="file-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
-            <p class="note">Funciona melhor com a moto ou o carro ocupando boa parte da foto. Cinto: vista de frente, pelo para-brisa.</p>
           </div>
+          <div id="result"></div>
+          <p class="sr" id="img-live" role="status" aria-live="polite"></p>
         </div>
-        <div class="result" id="result" aria-live="polite">
-          <p class="muted">O resultado aparece aqui.</p>
+        <div class="drop" id="drop">
+          <p class="dtitle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>Teste com uma foto sua</p>
+          <p class="muted" id="drop-hint">Arraste uma foto para cá, cole com Ctrl+V ou escolha um arquivo. A foto é analisada e descartada.</p>
+          <div class="row">
+            <button type="button" class="btn ghost" id="pick-photo">Escolher foto</button>
+            <button type="button" class="btn ghost" id="camera-btn">Tirar foto agora</button>
+          </div>
+          <input type="file" id="f-photo" class="file-input" accept="image/*" tabindex="-1" aria-hidden="true">
+          <input type="file" id="f-camera" class="file-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+          <p class="note">Funciona melhor com a moto ou o carro ocupando boa parte da foto. Para o cinto, a foto precisa ser de frente, pelo para-brisa.</p>
         </div>
       </div>
+      <dialog class="zoombox" id="zoombox" aria-label="Imagem ampliada">
+        <img id="zoom-img" alt="">
+        <form><button class="btn" type="button" id="zoom-close">Fechar</button></form>
+      </dialog>
       <details class="tipos" id="tipos">
         <summary>Tudo o que o sistema detecta (20 infrações) e onde testar cada uma</summary>
         <p class="muted">Numa foto só dá para ver o que aparece num instante. O resto depende do movimento
@@ -421,84 +497,215 @@
     return d;
   }
 
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // ── Imagens ───────────────────────────────────────────────────────────────
-  let samples = [], kind = 'capacete', busy = false;
+  let samples = [], kind = 'capacete', busy = false, last = null;
   const BAD = new Set(['sem capacete', 'sem cinto', 'moto com 3 ou mais pessoas']), OK = new Set(['com cinto', 'com capacete']);
   const PLURAL = { 'moto': 'motos', 'veículo': 'veículos', 'pessoa': 'pessoas', 'animal': 'animais',
                    'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas' };
+  // mesmas cores das caixas desenhadas no servidor (api/upload.py)
+  const SWATCH = { 'sem capacete': '#ff0000', 'sem cinto': '#ff0000', 'moto com 3 ou mais pessoas': '#ff0000',
+                   'com capacete': '#00be00', 'com cinto': '#00be00', 'moto': '#ffa500', 'veículo': '#008cff',
+                   'pessoa': '#c8c8c8', 'animal': '#ff69b4' };
+  const NAME = { helmet_violation: 'sem capacete', seatbelt_violation: 'sem cinto', seatbelt_ok: 'com cinto',
+                 motorcycle: 'moto', vehicle: 'veículo', person: 'pessoa', moto_overload_violation: 'moto com 3 ou mais pessoas',
+                 animal: 'animal' };
+  const nameOf = d => d.label === 'BikesHelmets' ? 'com capacete' : NAME[d.category];
+  const qty = (n, k) => `${n} ${n > 1 ? (PLURAL[k] || k) : k}`;
+  const listPt = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1];
 
   function renderSamples() {
-    const tile = s =>
-      `<button type="button" class="sample" data-id="${esc(s.id)}" aria-pressed="false" aria-label="Analisar: ${esc(s.label)}${s.campus ? ' (gravado no campus)' : ''}">
-         <img src="${esc(s.url)}" alt="" loading="lazy">${s.campus ? '<span class="tag" aria-hidden="true">IFSULDEMINAS</span>' : ''}<span>${esc(s.label)}</span></button>`;
+    const tile = s => {
+      const [place, what] = s.label.includes(': ') ? s.label.split(': ') : ['', s.label];
+      return `<button type="button" class="sample" data-id="${esc(s.id)}" aria-pressed="false" aria-label="Analisar: ${esc(s.label)}${s.campus ? ' (gravado no campus)' : ''}">
+         <span class="ph"><img src="${esc(s.url)}" alt="" loading="${s.campus ? 'eager' : 'lazy'}" decoding="async"></span>
+         <span class="cap">${place ? `<small>${esc(place)}</small>` : ''}${esc(what.charAt(0).toUpperCase() + what.slice(1))}</span></button>`;
+    };
     const list = samples.filter(s => s.kind === kind), campus = list.filter(s => s.campus), other = list.filter(s => !s.campus);
-    $('samples').innerHTML = (campus.length ? `<p class="samples-sep">Gravados no Campus Muzambinho (rostos e placas borrados)</p>` + campus.map(tile).join('') : '')
-      + (campus.length && other.length ? `<p class="samples-sep">Outros exemplos (datasets públicos)</p>` : '') + other.map(tile).join('');
+    let g = 0;
+    const group = (head, items) => items.length ? `<div>${head.replace('<p class="samples-sep"', `<p class="samples-sep" id="sg-${++g}"`)}<div class="samples" role="group" aria-labelledby="sg-${g}">${items.map(tile).join('')}</div></div>` : '';
+    $('samples').innerHTML =
+      group(`<p class="samples-sep"><span class="if" aria-hidden="true"></span>IFSULDEMINAS, Campus Muzambinho <small>rostos e placas borrados</small></p>`, campus)
+      + group(`<p class="samples-sep"><span class="pub" aria-hidden="true"></span>Outros exemplos <small>datasets públicos</small></p>`, other);
+    const sel = last && last.sample;
+    if (sel) document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.id === sel)));
+  }
+  function renderTabs() {
+    document.querySelectorAll('#img-tabs button').forEach(b => {
+      const n = samples.filter(s => s.kind === b.dataset.kind).length;
+      let tag = b.querySelector('.n');
+      if (!tag) { tag = document.createElement('span'); tag.className = 'n'; tag.setAttribute('aria-hidden', 'true'); b.append(tag); }
+      tag.textContent = n;
+    });
   }
   document.querySelectorAll('#img-tabs button').forEach(b => b.addEventListener('click', () => {
     kind = b.dataset.kind;
     document.querySelectorAll('#img-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     renderSamples();
   }));
-  $('samples').addEventListener('click', e => {
-    const b = e.target.closest('.sample'); if (!b || busy) return;
-    document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    const fd = new FormData(); fd.append('sample', b.dataset.id); analyze(fd);
-  });
+  function runSample(id) {
+    const s = samples.find(x => x.id === id); if (!s || busy) return false;
+    document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.id === id)));
+    const fd = new FormData(); fd.append('sample', id);
+    analyze(fd, { src: s.url, sample: id, title: s.label });
+    return true;
+  }
+  $('samples').addEventListener('click', e => { const b = e.target.closest('.sample'); if (b) runSample(b.dataset.id); });
 
   // Reduz a foto no próprio aparelho (fotos de celular têm 3 a 12 MB e às vezes vêm em HEIC)
   async function shrink(file) {
+    const url = URL.createObjectURL(file);
     try {
-      const url = URL.createObjectURL(file);
       const img = new Image(); img.src = url; await img.decode();
       const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
       const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88));
       return blob || file;
-    } catch (_) { return file; }
+    } catch (_) { return file; } finally { URL.revokeObjectURL(url); }
+  }
+  let ownUrl = null;
+  async function runFile(f) {
+    if (!f || busy) return;
+    if (!/^image\//.test(f.type || 'image/')) { last = null; showError('Esse arquivo não é uma imagem. Envie uma foto JPG ou PNG.'); return; }
+    busy = true;                     // ocupa já: colar duas fotos seguidas não roda duas análises
+    document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    let blob;
+    try { blob = await shrink(f); } finally { busy = false; }
+    if (ownUrl) URL.revokeObjectURL(ownUrl);
+    ownUrl = URL.createObjectURL(blob);
+    const fd = new FormData(); fd.append('file', blob, 'foto.jpg');
+    analyze(fd, { src: ownUrl, title: 'Sua foto' });
   }
   for (const id of ['f-photo', 'f-camera']) {
-    $(id).addEventListener('change', async e => {
-      const f = e.target.files && e.target.files[0]; e.target.value = '';
-      if (!f || busy) return;
-      document.querySelectorAll('.sample').forEach(x => x.setAttribute('aria-pressed', 'false'));
-      const fd = new FormData(); fd.append('file', await shrink(f), 'foto.jpg'); analyze(fd);
-    });
+    $(id).addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; runFile(f); });
   }
-  // "Tirar foto" só faz sentido em aparelho com câmera (celular/tablet)
+  // "Tirar foto" só faz sentido em aparelho com câmera (celular/tablet); arrastar e colar, só com mouse e teclado
   if (!matchMedia('(pointer: coarse)').matches) $('camera-btn').hidden = true;
+  else $('drop-hint').textContent = 'Escolha uma foto da galeria ou tire uma agora. A foto é analisada e descartada.';
   $('pick-photo').addEventListener('click', () => $('f-photo').click());
   $('camera-btn').addEventListener('click', () => $('f-camera').click());
+  for (const el of [$('drop'), $('stage')]) {
+    el.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); $('drop').classList.add('over'); } });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) $('drop').classList.remove('over'); });
+    el.addEventListener('drop', e => {
+      e.preventDefault(); $('drop').classList.remove('over');
+      runFile(e.dataTransfer?.files?.[0]);
+    });
+  }
+  document.addEventListener('paste', e => {
+    if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+    const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/'));
+    if (f) { e.preventDefault(); runFile(f); }
+  });
 
-  async function analyze(fd) {
-    busy = true;
-    $('result').innerHTML = '<div class="spin" aria-hidden="true"></div><p class="muted">Analisando a imagem…</p>';
-    const box = $('result').getBoundingClientRect();   // no celular o resultado fica abaixo das imagens
-    if (box.top > innerHeight - 80 || box.bottom < 0) $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function setViewer(src, { busyNow = false, mode = '' } = {}) {
+    const v = $('viewer');
+    v.classList.toggle('busy', busyNow);
+    v.innerHTML = busyNow
+      ? `<img src="${esc(src)}" alt=""><div class="scan" aria-hidden="true"></div><span class="mode">Analisando…</span>`
+      : `<button type="button" class="zoom" id="zoom-open" aria-label="Ampliar a imagem"><img src="${esc(src)}" alt="${esc(mode)}"></button>`
+        + `<span class="mode" aria-hidden="true">${esc(mode)}</span>`;
+  }
+  function showError(msg) {
+    if (last && last.src) setViewer(last.src, { mode: 'Imagem original' });
+    else { $('viewer').classList.remove('busy'); $('viewer').querySelectorAll('.scan, .mode, .zoom').forEach(x => x.remove()); }
+    $('img-live').textContent = 'Não deu para analisar. ' + msg;
+    $('result').innerHTML = `<div class="verdict err" tabindex="-1"><span class="ico" aria-hidden="true">!</span><div><strong>Não deu para analisar</strong><span>${esc(msg)}</span></div></div>
+      ${last ? '<div class="panel"><div class="stage-actions"><button type="button" class="btn" data-act="retry">Tentar de novo</button></div></div>' : ''}`;
+  }
+
+  let focusVerdict = false;
+  async function analyze(fd, meta) {
+    busy = true; last = { fd, ...meta, showBoxes: true };
+    $('img-live').textContent = 'Analisando a imagem…';
+    document.querySelectorAll('.sample').forEach(x => { x.setAttribute('aria-busy', String(x.dataset.id === meta.sample)); x.setAttribute('aria-disabled', 'true'); });
+    setViewer(meta.src, { busyNow: true });
+    $('result').innerHTML = `<div class="verdict"><span class="ico" aria-hidden="true">…</span><div><strong>Analisando ${esc(meta.title.toLowerCase().startsWith('sua') ? 'a sua foto' : 'a imagem')}</strong><span>Procurando motos, carros, pessoas, capacete e cinto.</span></div></div>`;
+    const box = $('stage').getBoundingClientRect();   // no celular o visor fica abaixo da galeria
+    if (box.top > innerHeight - 120 || box.bottom < 0) $('stage').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    const t0 = performance.now();
     try {
       const d = await api('/api/demo/detect', { method: 'POST', body: fd });
-      const entries = Object.entries(d.summary || {}).sort((a, b) => (BAD.has(b[0]) - BAD.has(a[0])));
-      const chips = entries.map(([k, n]) =>
-        `<span class="chip ${BAD.has(k) ? 'bad' : OK.has(k) ? 'ok' : ''}">${n} ${esc(n > 1 ? (PLURAL[k] || k) : k)}</span>`).join('');
-      const viol = entries.some(([k]) => BAD.has(k));
-      $('result').innerHTML =
-        `<img src="${esc(d.preview)}" alt="Imagem analisada com as caixas das detecções">
-         <p><strong>${viol ? 'Infração encontrada' : entries.length ? 'Nenhuma infração encontrada' : 'Nada detectado nesta imagem'}</strong></p>
-         <div class="chips">${chips}</div>
-         <p class="legend">Vermelho: infração · verde: com capacete ou com cinto · laranja: moto · azul: veículo · cinza: pessoa · rosa: animal. O modelo pode errar; no TCC cada ocorrência é conferida por uma pessoa.</p>
-         <p class="legend">As outras infrações dependem do movimento: <button type="button" class="linkbtn" data-open-tipos>veja onde testar cada uma</button>.</p>`;
+      last.preview = d.preview; last.data = d; last.secs = (performance.now() - t0) / 1000;
+      renderResult();
     } catch (e) {
-      $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`;
-    } finally { busy = false; }
+      showError(e.message);
+    } finally {
+      busy = false;
+      document.querySelectorAll('.sample').forEach(x => { x.removeAttribute('aria-busy'); x.removeAttribute('aria-disabled'); });
+      if (focusVerdict) { focusVerdict = false; $('result').querySelector('.verdict')?.focus(); }
+    }
   }
+
+  function renderResult(announce = true) {
+    const d = last.data;
+    const entries = Object.entries(d.summary || {}).sort((a, b) => (BAD.has(b[0]) - BAD.has(a[0])) || b[1] - a[1]);
+    const best = {};
+    for (const x of d.detections || []) { const k = nameOf(x); if (k) best[k] = Math.max(best[k] || 0, x.confidence || 0); }
+    const bad = entries.filter(([k]) => BAD.has(k)), good = entries.filter(([k]) => !BAD.has(k));
+    const secs = last.secs.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    let cls = '', ico = '?', title = 'O sistema não reconheceu nada nesta imagem',
+        sub = 'Tente uma foto com a moto ou o carro maior no quadro.';
+    if (bad.length) { cls = 'bad'; ico = '!'; title = 'Infração encontrada'; sub = listPt(bad.map(([k, n]) => qty(n, k))) + '.'; }
+    else if (entries.length) { cls = 'ok'; ico = '✓'; title = 'Nenhuma infração'; sub = `O sistema reconheceu ${listPt(good.map(([k, n]) => qty(n, k)))}.`; }
+    if (announce) $('img-live').textContent = `${title}. ${sub}`;
+    setViewer(last.showBoxes ? last.preview : last.src, { mode: last.showBoxes ? 'Com as caixas do sistema' : 'Imagem original' });
+    const rows = entries.map(([k, n]) => {
+      const c = Math.min(100, Math.round(best[k] > 1 ? best[k] : 100 * (best[k] || 0)));
+      return `<li class="${BAD.has(k) ? 'bad' : ''}"><span class="sw" style="background:${SWATCH[k] || '#999'}" aria-hidden="true"></span>
+        <span>${esc(qty(n, k))}</span>
+        ${c ? `<span class="conf" title="Maior certeza do modelo entre as caixas deste tipo"><span class="meter" aria-hidden="true"><i style="width:${c}%"></i></span>${c}% de certeza</span>` : '<span></span>'}</li>`;
+    }).join('');
+    const list = samples.filter(s => s.kind === kind);
+    const hasNext = last.sample && list.length > 1;
+    $('result').innerHTML =
+      `<div class="verdict ${cls}" tabindex="-1"><span class="ico" aria-hidden="true">${ico}</span><div><strong>${esc(title)}</strong><span>${esc(sub)} Análise em ${secs} s.</span></div></div>
+       <div class="panel">
+         ${rows ? `<ul class="findings" aria-label="O que o sistema reconheceu">${rows}</ul>` : ''}
+         <div class="stage-actions">
+           <button type="button" class="btn ghost" data-act="toggle">${last.showBoxes ? 'Ver a imagem original' : 'Ver com as caixas'}</button>
+           ${hasNext ? '<button type="button" class="btn" data-act="next">Próximo exemplo</button>' : '<button type="button" class="btn" data-act="pick">Testar outra foto</button>'}
+         </div>
+         <div class="legend">
+           <span class="k"><i style="background:#ff0000"></i>infração</span><span class="k"><i style="background:#00be00"></i>com capacete ou cinto</span>
+           <span class="k"><i style="background:#ffa500"></i>moto</span><span class="k"><i style="background:#008cff"></i>veículo</span>
+           <span class="k"><i style="background:#c8c8c8"></i>pessoa</span><span class="k"><i style="background:#ff69b4"></i>animal</span>
+           <p>O modelo pode errar: no TCC, cada ocorrência é conferida por uma pessoa. As outras infrações dependem do movimento; <button type="button" class="linkbtn" data-open-tipos>veja onde testar cada uma</button>.</p>
+         </div>
+       </div>`;
+  }
+  $('result').addEventListener('click', e => {
+    const a = e.target.closest('[data-act]'); if (!a || busy) return;
+    if (a.dataset.act === 'toggle') { last.showBoxes = !last.showBoxes; renderResult(false); $('result').querySelector('[data-act="toggle"]').focus(); }
+    else if (a.dataset.act === 'retry') { focusVerdict = true; analyze(last.fd, last); }
+    else if (a.dataset.act === 'pick') $('pick-photo').click();
+    else if (a.dataset.act === 'next') {
+      const list = samples.filter(s => s.kind === kind), i = list.findIndex(s => s.id === last.sample);
+      const nx = list[(i + 1) % list.length];
+      if (!nx) return;
+      focusVerdict = runSample(nx.id);
+      // só a faixa de exemplos rola (na horizontal, no celular): a página fica no resultado
+      const tile = document.querySelector(`.sample[data-id="${CSS.escape(nx.id)}"]`);
+      if (tile) tile.parentElement.scrollTo({ left: tile.offsetLeft - tile.parentElement.offsetLeft - 8, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+  });
+  $('viewer').addEventListener('click', e => {
+    if (e.target.closest('#start-first')) { const s = samples.find(x => x.kind === kind); if (s) focusVerdict = runSample(s.id); return; }
+    if (e.target.closest('#start-own')) { $('pick-photo').click(); return; }
+    if (!e.target.closest('#zoom-open') || !last) return;
+    const boxes = last.showBoxes && last.preview;
+    $('zoom-img').src = boxes ? last.preview : last.src;
+    $('zoom-img').alt = boxes ? 'Imagem analisada, com as caixas do sistema' : 'Imagem original';
+    $('zoombox').showModal();
+  });
+  $('zoombox').addEventListener('click', e => { if (e.target === $('zoombox')) $('zoombox').close(); });
+  $('zoom-close').addEventListener('click', () => $('zoombox').close());
 
   // ── Animais: simulação de câmera de segurança ────────────────────────────
   const sim = { scene: 'abandono', data: {}, i: 0, playing: false, last: 0, acc: 0, bg: null, lastStatus: '',
                 lastStage: null, stepsHtml: '', raf: 0 };
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const STEPS = {
     abandono: [[0, 'Carro chega e para'], [2, 'Cão visto dentro do carro'], [3, 'Cão desce na calçada'],
                [4, 'Carro vai embora e o cão fica sozinho'], [5, '20 s sozinho: alerta de abandono']],
@@ -911,14 +1118,15 @@
   (async () => {
     try {
       const info = await api('/api/demo/info');
-      samples = info.samples || []; renderSamples();
+      samples = info.samples || []; renderTabs(); renderSamples();
+      if (!samples.length) $('start-first').hidden = true;
       const u = info.user || {};
       $('who').textContent = u.shared ? 'Acesso de demonstração' : (u.full_name || u.username || '');
       if (u.role && u.role !== 'visitante') $('to-panel').hidden = false;
       if (info.survey_url) { $('survey-link').href = info.survey_url; $('survey').hidden = false; }
       if (info.live_max_minutes) $('live-hint').textContent =
         `Um veículo é contado ao cruzar a linha azul. Linhas vermelhas são regras (PARE, proibido seguir em frente) e contornos brancos, faixas de pedestres. Até 3 câmeras podem ficar abertas ao mesmo tempo; se a sua já estiver aberta, você assiste junto. Cada câmera fecha sozinha em ${Math.round(info.live_max_minutes)} minutos, ou antes, se ninguém estiver assistindo.`;
-    } catch (e) { $('result').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
+    } catch (e) { $('start-first').hidden = true; showError(e.message); }
     try {
       const { cameras } = await api('/api/live/cameras');
       fillCams(cameras);

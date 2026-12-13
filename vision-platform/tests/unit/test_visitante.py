@@ -892,3 +892,21 @@ def test_prints_de_infracao_existem_e_visitante_pode_abrir(admin):
         assert c.get(src).status_code == 200, src                  # passa pelo controle de acesso
     assert 'class="badge-sim">simulação</span>' in bloco             # aviso visível, não só no alt
     assert bloco.count('alt="Simulação:') == 6
+
+
+def test_teste_de_imagens_tem_visor_envio_e_resultado_escapado():
+    import re
+    html = open(os.path.join(os.path.dirname(__file__), "../../services/inference-service/static/teste.html"),
+                encoding="utf-8").read()
+    for el in ('id="samples"', 'id="viewer"', 'id="result"', 'id="drop"', 'id="zoombox"', 'id="start-first"',
+               'id="pick-photo"', 'id="f-photo"', 'id="camera-btn"'):
+        assert el in html, el
+    assert 'id="img-live" role="status" aria-live="polite"' in html     # anúncio curto, não o painel inteiro
+    ini = html.index("  // ── Imagens"); js = html[ini:html.index("  // ── Animais", ini)]
+    # o que vem da API ou do nome do exemplo nunca vai cru para o innerHTML
+    html_js = "\n".join(ln for ln in js.splitlines() if ".textContent =" not in ln)   # textContent não interpreta HTML
+    cru = re.findall(r"\$\{\s*(s\.(?:label|url|id)|place|what|title|sub|msg|e\.message|d\.preview)\s*\}", html_js)
+    assert cru == []
+    assert "esc(s.label)" in js and "esc(title)" in js and "esc(msg)" in js
+    # certeza mostrada em % e nunca acima de 100, venha a API em 0–1 ou 0–100
+    assert "Math.min(100" in js
