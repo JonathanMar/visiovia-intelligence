@@ -435,3 +435,27 @@ def test_video_segue_so_com_objetos_se_especialista_falha(campus, monkeypatch, t
     upload_api._process_video(str(tmp_path / "v.mp4"), "celular:quebra", frame_skip=5)
     rows = campus().query(DetectionModel).filter_by(camera_id="celular:quebra").all()
     assert rows and {r.category for r in rows} == {"motorcycle"}
+
+
+def test_nome_livre_do_local_e_observacao_chegam_ao_mapa(admin, campus):
+    # local fora da lista de prédios (ex.: Auditório): o nome é texto livre e vai para os pontos quentes
+    r = admin.put("/api/campus/locations", json={"camera_id": "celular:auditorio", "lat": -21.35179, "lon": -46.52906,
+                                                 "place": "Auditório", "note": "perto do Pavilhão"})
+    assert r.status_code == 200, r.text
+    db = campus(); _det(db, "celular:auditorio", "helmet_violation"); db.commit(); db.close()
+    (h,) = [h for h in admin.get("/api/campus/hotspots").json()["hotspots"] if h["camera_id"] == "celular:auditorio"]
+    assert (h["place"], h["note"], h["violations"]) == ("Auditório", "perto do Pavilhão", 1)
+    assert admin.put("/api/campus/locations", json={"camera_id": "celular:auditorio", "lat": -21.35179, "lon": -46.52906,
+                                                    "place": "<b>x</b>"}).status_code == 422
+
+
+def test_mapa_tem_campo_de_nome_e_usa_a_observacao_sem_nome():
+    import re
+    html = open(os.path.join(os.path.dirname(__file__), "../../services/inference-service/static/index.html"),
+                encoding="utf-8").read()
+    assert 'id="cp-name"' in html and "getElementById('cp-name').value.trim() ||" in html
+    # nenhum rótulo de ponto cai em "sem nome" sem antes tentar a observação
+    assert re.findall(r"\b(h0|h|top)\.place \|\| ", html) == []
+    assert html.count("ptName(h, 'Ponto sem nome')") == 2 and html.count("ptName(top, 'ponto sem nome')") == 2
+    assert "!/^Local detectado/.test(h.note)" in html            # texto automático do GPS não vira nome
+    assert "getElementById('cp-name').addEventListener('input'" in html   # digitar desliga o preenchimento automático

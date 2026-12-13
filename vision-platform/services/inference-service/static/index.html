@@ -697,13 +697,14 @@
 
 <dialog id="dlg-campus-pick" class="auth-dlg wide campus-dlg">
   <h3>Onde este vídeo foi gravado?</h3>
-  <p class="dlg-hint">Clique no ponto exato do mapa (dá para arrastar o marcador) ou escolha o prédio de referência mais próximo. <span id="cp-target"></span></p>
+  <p class="dlg-hint">Clique no ponto exato do mapa (dá para arrastar o marcador) ou escolha o prédio de referência mais próximo. O nome aparece no mapa: se o local não estiver na lista, digite-o. <span id="cp-target"></span></p>
   <div class="cp-row" id="cp-cam-row" hidden>
     <input id="cp-cam" list="cp-cam-list" maxlength="100" aria-label="Câmera ou vídeo" placeholder="câmera / vídeo (ex.: video:IMG_0412.mov ou celular:portaria)">
     <datalist id="cp-cam-list"></datalist>
   </div>
   <div class="cp-row">
     <select id="cp-place" onchange="onCampusPlaceChange()" aria-label="Prédio ou local de referência"><option value="">Prédio / local de referência…</option></select>
+    <input id="cp-name" maxlength="120" aria-label="Nome no mapa" title="Nome no mapa" placeholder="nome no mapa (ex.: Auditório)">
     <input id="cp-note" maxlength="300" aria-label="Observação sobre o local" placeholder="observação (ex.: portaria, de frente para o estacionamento)">
   </div>
   <div id="cp-map" class="campus-map"><div class="campus-loading">Carregando mapa…</div></div>
@@ -1667,6 +1668,10 @@
   };
 
   let currentUser = null;
+  function ptName(h, dflt) {
+    const n = h && h.note && !/^Local detectado/.test(h.note) ? h.note : '';
+    return (h && h.place) || n || dflt;
+  }
   function escA(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function fmtDate(iso) { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleString('pt-BR'); }
 
@@ -3945,12 +3950,12 @@
     const lt = document.getElementById('campus-legend-title'); if (lt) lt.textContent = byRate ? 'Infrações por hora gravada' : 'Infrações por local';
     const top = document.getElementById('campus-top'), h0 = campusHot[0];
     top.hidden = !(h0 && val(h0) > 0);
-    if (!top.hidden) top.innerHTML = `Mais infrações: <b>${escA(h0.place || 'ponto sem nome')}</b> (${byRate ? fmtNum(h0.rate_per_hour) + ' por hora gravada' : h0.violations + ' detectadas'})`;
+    if (!top.hidden) top.innerHTML = `Mais infrações: <b>${escA(ptName(h0, 'ponto sem nome'))}</b> (${byRate ? fmtNum(h0.rate_per_hour) + ' por hora gravada' : h0.violations + ' detectadas'})`;
     const list = document.getElementById('campus-list');
     list.innerHTML = campusHot.length ? campusHot.map((h, i) => `
       <li><button type="button" class="campus-item" onclick="focusHotspot(${i})">
         <span class="rk" style="background:${hotColor(val(h) / max)};${val(h) / max < .3 ? 'color:#7a4b00' : ''}">${i + 1}</span>
-        <span style="min-width:0"><span class="nm">${escA(h.place || 'Ponto sem nome')}</span>
+        <span style="min-width:0"><span class="nm">${escA(ptName(h, 'Ponto sem nome'))}</span>
           <span class="sb">${escA(h.camera_id)} · ${fmtHours(h.recorded_hours)}</span></span>
         <span class="vl">${byRate ? fmtNum(h.rate_per_hour) : h.violations}<small>${byRate ? 'por hora' : 'infrações'}</small></span>
       </button></li>`).join('')
@@ -4002,7 +4007,7 @@
     hotMarkers.forEach(m => m.remove());
     hotMarkers = campusHot.map((h, i) => {
       const el = document.createElement('div'); el.className = 'hot-label';
-      el.textContent = `${h.place || 'Ponto'} · ${fmtNum(val(h))}`;
+      el.textContent = `${ptName(h, 'Ponto')} · ${fmtNum(val(h))}`;
       el.tabIndex = 0; el.setAttribute('role', 'button');
       el.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); focusHotspot(i); } });
       el.addEventListener('click', ev => { ev.stopPropagation(); focusHotspot(i); });
@@ -4039,8 +4044,9 @@
     const recs = canEdit ? (campusLocations[h.camera_id]?.recordings || []) : [];
     const photo = CAMPUS_PHOTOS[h.camera_id];
     el.innerHTML = `
-      <div class="hp-head"><div><h3 id="hp-title">${escA(h.place || 'Ponto sem nome')}</h3>
-        ${canEdit || h.note ? `<p>${canEdit ? escA(h.camera_id) : ''}${canEdit && h.note ? ' · ' : ''}${h.note ? escA(h.note) : ''}</p>` : ''}</div>
+      <div class="hp-head"><div><h3 id="hp-title">${escA(ptName(h, 'Ponto sem nome'))}</h3>
+        ${(() => { const note = h.place ? h.note : (ptName(h, '') === h.note ? '' : h.note);   // não repete a observação que virou título
+                   return canEdit || note ? `<p>${canEdit ? escA(h.camera_id) : ''}${canEdit && note ? ' · ' : ''}${note ? escA(note) : ''}</p>` : ''; })()}</div>
         <button type="button" class="hp-x" aria-label="Fechar" onclick="closeHotPanel()">×</button></div>
       <div class="hp-body">
         <div class="hp-stats">
@@ -4209,7 +4215,7 @@
       setHotVisible(true, 1800);
       await move(() => campusFinalView(2600), 2600);
       if (!alive()) return;
-      if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(top.place || 'ponto sem nome')}</b>`);
+      if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(ptName(top, 'ponto sem nome'))}</b>`);
       setTimeout(() => { if (alive()) endCampusTour(false); }, 2200);
       return;
     }
@@ -4222,7 +4228,7 @@
     tourText(summary);
     await move(() => campusMap.rotateTo(-30, { duration: 4000, easing: t => t, essential: true }), 4000);
     if (!alive()) return;
-    if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(top.place || 'ponto sem nome')}</b>`);
+    if (top && top.violations) tourText(`Onde há mais infrações: <b>${escA(ptName(top, 'ponto sem nome'))}</b>`);
     setHotVisible(true, 1600);
     await move(() => campusFinalView(1800), 1800);
     if (!alive()) return;
@@ -4361,13 +4367,22 @@
     if (placeName !== undefined) sel.value = campusPlaces.find(p => p.name === placeName)?.id || '';
     else { const near = placeNear(lon, lat); sel.value = near ? near.id : ''; }
     const pl = campusPlaces.find(p => p.id === sel.value);
+    const nm = document.getElementById('cp-name');
+    if (pl && (!nm.value.trim() || nm.dataset.auto === '1')) { nm.value = pl.name; nm.dataset.auto = '1'; }
     document.getElementById('cp-coords').textContent =
       `Ponto: ${lat.toFixed(6)}, ${lon.toFixed(6)}` + (pl ? ` · referência: ${pl.name}` : ' · ponto livre (sem prédio por perto)');
     document.getElementById('cp-save').disabled = false;
   }
+  document.getElementById('cp-name').addEventListener('input', e => { e.target.dataset.auto = ''; });
+  // nome igual ao de um prédio da lista = veio do preenchimento automático: acompanha a troca de prédio
+  function markAutoName() {
+    const nm = document.getElementById('cp-name');
+    nm.dataset.auto = nm.value.trim() && campusPlaces.some(p => p.name === nm.value.trim()) ? '1' : '';
+  }
   function onCampusPlaceChange() {
     const pl = campusPlaces.find(p => p.id === document.getElementById('cp-place').value);
-    if (!pl) return;
+    const nm = document.getElementById('cp-name');
+    if (!pl) { if (nm.dataset.auto === '1') nm.value = ''; return; }
     setPickPoint(pl.lon, pl.lat, pl.name);
     pickMap?.flyTo({ center: [pl.lon, pl.lat], zoom: 17.5, duration: 700 });
   }
@@ -4383,7 +4398,12 @@
     const camId = target.kind === 'camera' ? target.id : null;
     document.getElementById('cp-target').textContent = target.kind === 'upload' ? 'Vale para o vídeo que você vai enviar.'
       : target.kind === 'batch' ? 'Vale para todos os vídeos desta leva.' : camId ? `Vídeo: ${camId}.` : '';
-    document.getElementById('cp-note').value = (camId && campusLocations[camId]?.note) || (target.kind === 'upload' && uploadLocation?.note) || '';
+    document.getElementById('cp-note').value = (camId && campusLocations[camId]?.note) || (target.kind === 'upload' && uploadLocation?.note)
+                                               || (target.kind === 'batch' && batchLocation?.note) || '';
+    const nm = document.getElementById('cp-name');
+    nm.value = (camId && campusLocations[camId]?.place) || (target.kind === 'upload' && uploadLocation?.place)
+               || (target.kind === 'batch' && batchLocation?.place) || '';
+    nm.dataset.auto = '';
     document.getElementById('cp-remove').hidden = !(camId && campusLocations[camId] && campusLocations[camId].lat != null);
     document.getElementById('cp-save').disabled = true;
     document.getElementById('cp-coords').textContent = 'Nenhum ponto marcado.';
@@ -4392,6 +4412,7 @@
     try { await campusData(); } catch (e) { dlgMsg('cp-msg', escA(e.message)); return; }
     document.getElementById('cp-place').innerHTML = '<option value="">Prédio / local de referência…</option>' +
       campusPlaces.map(p => `<option value="${escA(p.id)}">${escA(p.name)}</option>`).join('');
+    markAutoName();
     if (pickMarker) { pickMarker.remove(); pickMarker = null; }
     let cur = camId ? campusLocations[camId] : (target.kind === 'upload' ? uploadLocation : target.kind === 'batch' ? batchLocation : null);
     if (cur && cur.lat == null) cur = null;                 // vídeo enviado ainda sem local
@@ -4415,6 +4436,7 @@
     if (!loc || loc.lat == null || pickTarget?.kind !== 'free') return;
     pickTarget = { kind: 'camera', id: ev.target.value.trim() };
     document.getElementById('cp-note').value = loc.note || '';
+    document.getElementById('cp-name').value = loc.place || ''; markAutoName();
     document.getElementById('cp-remove').hidden = false;
     setPickPoint(loc.lon, loc.lat, loc.place || undefined);
     pickMap?.jumpTo({ center: [loc.lon, loc.lat], zoom: 17.3 });
@@ -4426,8 +4448,10 @@
   async function saveCampusLocation() {
     if (!pickPoint) return;
     const pl = campusPlaces.find(p => p.id === document.getElementById('cp-place').value);
-    const body = { lat: pickPoint.lat, lon: pickPoint.lon, place: pl ? pl.name : null,
+    const body = { lat: pickPoint.lat, lon: pickPoint.lon,
+                   place: document.getElementById('cp-name').value.trim() || (pl ? pl.name : null),
                    note: document.getElementById('cp-note').value.trim() || null };
+    if (body.place && /[<>"'`&\\]/.test(body.place)) { dlgMsg('cp-msg', 'O nome não pode ter os caracteres &lt; &gt; " \' ` &amp; \\.'); return; }
     if (body.note && /[<>"'`&\\]/.test(body.note)) { dlgMsg('cp-msg', 'A observação não pode ter os caracteres &lt; &gt; " \' ` &amp; \\.'); return; }
     if (pickTarget.kind === 'batch') {
       batchLocation = body;
