@@ -70,3 +70,29 @@ def test_dialogo_de_local_acessivel():
         tag = re.search(r"<(?:input|select)[^>]*" + campo + r"[^>]*>", INDEX).group(0)
         assert "aria-label=" in tag
     assert 'class="campus-item"' in INDEX      # ranking navegável por teclado (button)
+
+
+def test_ponto_do_mapa_abre_painel_dentro_do_mapa_e_nao_popup():
+    # o popup antigo crescia para cima e era cortado pelo topo do mapa inclinado
+    assert '<aside class="hot-panel" id="hot-panel" hidden' in INDEX
+    assert re.search(r"\.hot-panel \{ position:absolute; left:10px; top:10px; bottom:10px;", INDEX)   # nunca maior que o mapa
+    assert re.search(r"\.hp-body \{[^}]*overflow-y:auto", INDEX)                                    # rola por dentro
+    assert "hotPopup" not in INDEX
+    assert "e.key === 'Escape'" in INDEX and 'aria-label="Fechar" onclick="closeHotPanel()"' in INDEX
+
+
+def test_abertura_do_mapa_sem_pulo():
+    # relevo no estilo (não entra depois do load) e abertura de um movimento só, a partir da mesma área
+    assert "terrain: { source: 'dem', exaggeration: 1.4 }," in INDEX and "setTerrain" not in INDEX
+    assert "campusTour(false, true)" in INDEX
+    assert "...(introPending ? { zoom: 15.5, pitch: 0, bearing: 0 } : {})" in INDEX
+    assert "if (ok && !introSkipped) campusFinalView(0)" in INDEX
+
+
+def test_painel_e_abertura_respeitam_a_pessoa():
+    # pular/abrir um ponto antes da abertura começar cancela a abertura; atualização não apaga o painel aberto
+    assert "if (!tourOn && introPending) { skipIntro();" in INDEX
+    assert "else if (introPending) skipIntro();" in INDEX
+    assert "if (hotKey(h) === panelKey) return;" in INDEX
+    assert "if (my !== hotReq) return true;" in INDEX                  # resposta velha de filtro é descartada
+    assert "duration: reduceMotion() ? 0 : 1000" in INDEX              # reduzir movimento: salta, não voa
