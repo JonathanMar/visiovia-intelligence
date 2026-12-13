@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     PHONE_CLASS_IDS: tuple[int, int] = (0, 67)
     PHONE_CONF: float = 0.25
     LIVE_PHONE_MIN_BOX_PX: int = 160      # carros menores que isso (altura) não são avaliados
+    # Vídeo enviado (infrastructure/detectors/phone_video.py): recorte do quadro ORIGINAL + YOLO11s
+    # COCO a 1280. Sem o arquivo do modelo, fica desligado (o vídeo segue sem esta suspeita).
+    VIDEO_PHONE: bool = True
+    VIDEO_PHONE_MODEL_PATH: str = str(Path(_MODELS_DIR) / "phone_yolo11s_1280.onnx")
 
     # --- Login (api/auth.py, core/auth_middleware.py) ---
     AUTH_ENABLED: bool = True

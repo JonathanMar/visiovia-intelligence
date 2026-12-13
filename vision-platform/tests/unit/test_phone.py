@@ -193,3 +193,191 @@ def test_carro_entrando_pela_borda_nao_conta_como_frente():
         car = {"track_id": 3, "label": "car", "bbox": [0.3, 1.0 - (0.1 + 0.01 * i), 0.6, 1.0]}
         out += chk.update(frame, [car], i, i * 0.1)
     assert out == [] and fake.calls == 0
+
+
+# ── vídeo enviado (infrastructure/detectors/phone_video.py) ─────────────────
+from infrastructure.detectors.phone_video import VideoPhoneChecker, VideoPhoneParams, driver_zone  # noqa: E402
+
+CAR = {"label": "car", "category": "vehicle", "bbox": [0.20, 0.20, 0.80, 0.90]}   # carro grande, de frente
+
+
+def _fake(results):
+    """Modelo falso: devolve a próxima lista de [(caixa em px do recorte, conf)] a cada chamada."""
+    calls = []
+
+    def infer(crop):
+        calls.append(crop.shape)
+        return results.pop(0) if results else []
+    return infer, calls
+
+
+def _frame():
+    return np.zeros((2160, 3840, 3), np.uint8)       # 4K: o recorte sai do quadro original
+
+
+def test_video_celular_um_quadro_forte_confirma_uma_vez_por_carro():
+    infer, calls = _fake([[([100, 100, 140, 160], 0.55)]])
+    ck = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0))
+    ck.set_cars([CAR], 0.0)
+    assert ck.hot(0.1)
+    out = ck.check(_frame(), 0.1)
+    assert len(out) == 1 and out[0]["category"] == "phone_violation" and out[0]["confidence"] == 0.55
+    assert out[0]["bbox"] == [round(v, 4) for v in driver_zone(CAR["bbox"], ck.p)]
+    assert calls[0][1] > 1000                         # recorte do 4K, não do quadro reduzido a 1920
+    # o mesmo carro não gera outra suspeita, e sai da lista de verificação
+    ck.set_cars([CAR], 0.2)
+    assert ck.check(_frame(), 0.3) == [] and not ck.hot(0.3)
+
+
+def test_video_celular_dois_fracos_confirmam_um_fraco_nao():
+    infer, _ = _fake([[([100, 100, 140, 160], 0.30)], [], [([110, 100, 150, 160], 0.28)]])
+    ck = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0))
+    ck.set_cars([CAR], 0.0)
+    assert ck.check(_frame(), 0.05) == []
+    assert ck.check(_frame(), 0.10) == []
+    assert len(ck.check(_frame(), 0.15)) == 1
+
+
+def test_video_celular_ignora_painel_sinal_fraco_e_carro_pequeno():
+    p = VideoPhoneParams(check_dt=0)
+    z = driver_zone(CAR["bbox"], p)
+    h = int((z[3] - z[1]) * 2160)
+    infer, _ = _fake([[([100, h - 20, 140, h - 2], 0.9)], [([100, 100, 140, 160], 0.12)]] * 3)
+    ck = VideoPhoneChecker(infer, p)
+    ck.set_cars([CAR], 0.0)
+    assert ck.check(_frame(), 0.05) == []            # suporte no painel (faixa de baixo)
+    assert ck.check(_frame(), 0.10) == []            # 0,12: abaixo do limite fraco
+    small = {"label": "car", "bbox": [0.4, 0.4, 0.5, 0.5]}
+    ck2 = VideoPhoneChecker(infer, p)
+    ck2.set_cars([small, {"label": "truck", "bbox": CAR["bbox"]}], 0.0)
+    assert not ck2.hot(0.1)                          # carro pequeno e caminhão não são verificados
+
+
+def test_video_celular_carro_some_e_sem_modelo_fica_desligado():
+    infer, _ = _fake([])
+    ck = VideoPhoneChecker(infer)
+    ck.set_cars([CAR], 0.0)
+    assert ck.hot(0.5) and not ck.hot(0.7)           # sem ser visto há mais de keep_s
+    off = VideoPhoneChecker(None)
+    off.set_cars([CAR], 0.0)
+    assert not off.enabled and off.check(_frame(), 0.1) == []
+
+
+def test_video_celular_falha_do_modelo_desliga_sem_derrubar():
+    def boom(crop):
+        raise RuntimeError("gpu")
+    ck = VideoPhoneChecker(boom, VideoPhoneParams(check_dt=0))
+    ck.set_cars([CAR], 0.0)
+    assert ck.check(_frame(), 0.1) == [] and not ck.enabled
+
+
+def test_video_celular_modelo_ausente_devolve_none(tmp_path):
+    from infrastructure.detectors.phone_video import yolo_phone_infer
+    assert yolo_phone_infer(str(tmp_path / "nao_existe.onnx")) is None
+
+
+def test_video_celular_caixas_duplicadas_do_mesmo_carro_dao_uma_suspeita():
+    infer, _ = _fake([[([100, 100, 140, 160], 0.55)], [([100, 100, 140, 160], 0.55)]])
+    ck = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0))
+    parcial = {"label": "car", "bbox": [0.45, 0.18, 0.85, 0.80]}   # o detector deu 2 caixas pro mesmo carro
+    ck.set_cars([CAR], 0.0)
+    from infrastructure.detectors.phone_video import _Car
+    ck.cars.append(_Car(list(parcial["bbox"]), 0.0))
+    assert len(ck.check(_frame(), 0.1)) == 1 and not ck.hot(0.1)
+
+
+def test_video_celular_varias_caixas_no_mesmo_quadro_contam_um_acerto():
+    infer, _ = _fake([[([100, 100, 140, 160], 0.30), ([102, 101, 141, 161], 0.29), ([99, 99, 139, 159], 0.27)]])
+    ck = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0))
+    ck.set_cars([CAR], 0.0)
+    assert ck.check(_frame(), 0.1) == [] and len(ck.cars[0].hit_ts) == 1
+
+
+def test_video_celular_carro_que_chega_nao_assume_o_estacionado_ao_lado():
+    ck = VideoPhoneChecker(lambda crop: [], VideoPhoneParams(check_dt=0))
+    parado, chegando = [0.0, 0.30, 0.24, 0.65], [0.24, 0.31, 0.56, 0.76]
+    ck.set_cars([{"label": "car", "bbox": parado}, {"label": "car", "bbox": chegando}], 0.0)
+    # o carro que chega cresce e encosta no estacionado (predio_info_01)
+    ck.set_cars([{"label": "car", "bbox": [0.03, 0.33, 0.53, 0.99]}, {"label": "car", "bbox": parado}], 0.1)
+    boxes = sorted(c.bbox for c in ck.cars)
+    assert boxes == [parado, [0.03, 0.33, 0.53, 0.99]]
+
+
+def test_video_celular_dois_fracos_distantes_no_tempo_nao_confirmam():
+    weak = [([100, 100, 140, 160], 0.26)]
+    infer, _ = _fake([weak, weak])
+    ck = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0))
+    ck.set_cars([CAR], 0.0)
+    assert ck.check(_frame(), 0.1) == []
+    ck.set_cars([CAR], 1.5)
+    assert ck.check(_frame(), 1.6) == []              # 1,5 s depois: fora da janela de 1 s
+
+
+def test_video_celular_custo_limitado():
+    infer, calls = _fake([])
+    ck = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0, max_crops=2, car_budget_s=5.0, max_infer=5, keep_s=5.0))
+    many = [{"label": "car", "bbox": [0.02 + 0.03 * k, 0.2, 0.5 + 0.03 * k, 0.9]} for k in range(4)]
+    from infrastructure.detectors.phone_video import _Car
+    ck.cars = [_Car(list(d["bbox"]), 0.0) for d in many]   # 4 carros grandes distintos
+    ck.check(_frame(), 0.0)
+    assert len(calls) == 2                            # só os 2 maiores por verificação
+    ck.check(_frame(), 0.5); ck.check(_frame(), 0.9)
+    assert len(calls) == 5                            # teto de inferências do vídeo
+    ck2 = VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0, car_budget_s=1.0))
+    ck2.set_cars([CAR], 0.0)
+    for t in (0.0, 0.5, 1.0):
+        ck2.set_cars([CAR], t); ck2.check(_frame(), t)
+    ck2.set_cars([CAR], 1.2); ck2.check(_frame(), 1.2)
+    assert not ck2.hot(1.3)                           # 1 s sem sinal: desiste do carro parado
+
+
+def test_video_celular_intervalo_entre_verificacoes_em_tempo():
+    infer, calls = _fake([])
+    ck = VideoPhoneChecker(infer)                     # check_dt = 1/30 s
+    ck.set_cars([CAR], 0.0)
+    for k in range(12):                               # 60 qps durante 0,2 s
+        ck.check(_frame(), k / 60)
+    assert len(calls) == 6
+
+
+def test_video_celular_modelo_letterbox_e_escala(monkeypatch, tmp_path):
+    import infrastructure.detectors.ort_providers as ort_providers
+    from infrastructure.detectors import phone_video
+
+    class Inp:
+        name, shape = "images", [1, 3, 1280, 1280]
+
+    class Sess:
+        def get_inputs(self):
+            return [Inp()]
+
+        def run(self, _, feed):
+            assert feed["images"].shape == (1, 3, 1280, 1280)
+            out = np.zeros((1, 84, 3), np.float32)
+            out[0, :4, 0] = [640, 320, 128, 64]       # caixa em pixels da entrada 1280
+            out[0, 4 + 67, 0] = 0.6
+            out[0, 4 + 67, 1] = 0.05                  # abaixo do limite
+            return [out]
+    f = tmp_path / "m.onnx"; f.write_bytes(b"x")
+    monkeypatch.setattr(ort_providers, "create_session", lambda path: Sess())
+    infer = phone_video.yolo_phone_infer(str(f))
+    res = infer(np.zeros((400, 800, 3), np.uint8))   # recorte não quadrado: escala 1280/800 = 1,6
+    assert len(res) == 1 and abs(res[0][1] - 0.6) < 1e-6
+    assert [round(v) for v in res[0][0]] == [360, 180, 440, 220]
+    phone_video._infer_cache.pop(str(f), None)
+
+
+def test_video_celular_modelo_copiado_depois_passa_a_valer(tmp_path):
+    from infrastructure.detectors import phone_video
+    f = tmp_path / "depois.onnx"
+    assert phone_video.yolo_phone_infer(str(f)) is None
+    assert str(f) not in phone_video._infer_cache       # falha não fica em cache
+
+
+def test_video_celular_keep_s_acompanha_o_frame_skip():
+    import api.upload as upload_api
+    upload_api.settings.VIDEO_PHONE = False
+    try:
+        assert upload_api._video_phone_checker(2.0).p.keep_s == 2.0
+    finally:
+        upload_api.settings.VIDEO_PHONE = True
