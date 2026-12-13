@@ -381,3 +381,81 @@ def test_video_celular_keep_s_acompanha_o_frame_skip():
         assert upload_api._video_phone_checker(2.0).p.keep_s == 2.0
     finally:
         upload_api.settings.VIDEO_PHONE = True
+
+
+# ── foto: um quadro só ──────────────────────────────────────────────────────
+from infrastructure.detectors.phone_video import check_still  # noqa: E402
+
+
+def _foto():
+    return np.zeros((1080, 1920, 3), np.uint8)       # imagem já reduzida pelo envio
+
+
+def test_foto_celular_so_acerto_forte_vale():
+    infer, _ = _fake([[([100, 100, 140, 160], 0.55)]])
+    out = check_still(_foto(), [CAR], infer)
+    assert len(out) == 1 and out[0]["category"] == "phone_violation" and out[0]["source_model"] == "phone_still"
+    assert "phone_bbox" in out[0]
+    infer, _ = _fake([[([100, 100, 140, 160], 0.30)]])   # fraco: na foto não há como confirmar no tempo
+    assert check_still(_foto(), [CAR], infer) == []
+
+
+def test_foto_celular_ignora_painel_carro_pequeno_e_sem_modelo():
+    z = driver_zone(CAR["bbox"], VideoPhoneParams())
+    zh = (z[3] - z[1]) * 1080
+    infer, _ = _fake([[([100, zh - 5, 140, zh], 0.9)]])   # no painel (suporte)
+    assert check_still(_foto(), [CAR], infer) == []
+    pequeno = {"label": "car", "bbox": [0.4, 0.4, 0.5, 0.5]}
+    infer, calls = _fake([[([1, 1, 5, 5], 0.9)]])
+    assert check_still(_foto(), [pequeno], infer) == [] and calls == []
+    assert check_still(_foto(), [CAR], None) == []
+
+
+def test_foto_celular_caixa_duplicada_e_falha_do_modelo():
+    infer, _ = _fake([[([100, 100, 140, 160], 0.6)], [([100, 100, 140, 160], 0.6)]])
+    dup = {"label": "car", "bbox": [0.21, 0.2, 0.8, 0.9]}
+    assert len(check_still(_foto(), [CAR, dup], infer)) == 1
+
+    def quebra(crop):
+        raise RuntimeError("onnx")
+    assert check_still(_foto(), [CAR], quebra) == []
+
+
+def test_imagem_enviada_e_teste_mostram_celular(monkeypatch):
+    import api.upload as up
+    monkeypatch.setattr(up.settings, "VIDEO_PHONE", True)
+    monkeypatch.setattr("infrastructure.detectors.phone_video.yolo_phone_infer",
+                        lambda p: (lambda crop: [([100, 100, 140, 160], 0.7)]))
+    dets, on = up._still_phone(_foto(), [CAR])
+    assert on and dets and dets[0]["source_model"] in up.SPECIALIST_SOURCES
+    monkeypatch.setattr(up.settings, "VIDEO_PHONE", False)
+    assert up._still_phone(_foto(), [CAR]) == ([], False)
+    html = open(os.path.join(os.path.dirname(__file__), "..", "..", "services", "inference-service",
+                             "static", "teste.html"), encoding="utf-8").read()
+    assert "phone_violation: 'celular ao volante'" in html and "'celular ao volante'])" in html
+
+
+def test_lote_nao_roda_celular_e_conjunto_de_teste_recusa_celular(tmp_path):
+    import inspect
+    from types import SimpleNamespace
+    import api.batch as batch
+    from api.test_sets import save_to_test_set
+    assert "phone=False" in inspect.getsource(batch)          # datasets de capacete/cinto: celular fica de fora
+    img = tmp_path / "f.jpg"; img.write_bytes(b"x")
+    det = SimpleNamespace(frame_path=str(img), source_model="phone_still", category="phone_violation", label="phone_in_hand")
+    import pytest
+    with pytest.raises(ValueError, match="Ainda não há conjunto de teste"):
+        save_to_test_set(det, "noite", tmp_path / "sets")
+    assert not (tmp_path / "sets").exists() or not any((tmp_path / "sets").rglob("*.jpg"))
+
+
+def test_foto_celular_caixa_duplicada_sem_celular_nao_repete_inferencia():
+    infer, calls = _fake([[], []])
+    dup = {"label": "car", "bbox": [0.21, 0.2, 0.8, 0.9]}
+    assert check_still(_foto(), [CAR, dup], infer) == [] and len(calls) == 1
+
+
+def test_visitante_verifica_no_maximo_dois_carros():
+    import inspect
+    from api import demo
+    assert "phone_max_cars=2" in inspect.getsource(demo._detect)

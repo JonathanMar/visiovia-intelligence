@@ -96,6 +96,8 @@ def save_to_test_set(det, context: str, root: Path) -> dict:
     if not slug:
         raise ValueError("contexto vazio")
     family = model_of(det.source_model, det.category, det.label)
+    if family not in FAMILY_CLASSES:      # ex.: celular — não há base rotulada nem classes para o gabarito
+        raise ValueError(f"Ainda não há conjunto de teste para este tipo de detecção ({family}).")
     out = root / slug / family
     (out / "images").mkdir(parents=True, exist_ok=True)
     (out / "labels").mkdir(parents=True, exist_ok=True)

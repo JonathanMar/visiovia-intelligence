@@ -49,6 +49,7 @@ def pipeline(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "FRAMES_DIR", str(tmp_path / "frames"))
     monkeypatch.setattr(upload, "_get_coco_detector", lambda: FakeCOCO())
     monkeypatch.setattr(upload, "SessionLocal", FakeSession)
+    monkeypatch.setattr(upload, "_still_phone", lambda f, d, n=3: ([], True))   # não carrega o ONNX real
     monkeypatch.setattr(upload, "analyze_image", lambda f, d: ([{
         "label": "BikesNoHelmets", "category": "helmet_violation", "confidence": 0.8,
         "bbox": [0.2, 0.1, 0.4, 0.4], "source_model": "helmet"}], {"helmet": True, "seatbelt": True}))

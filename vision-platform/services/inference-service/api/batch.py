@@ -108,7 +108,7 @@ def _run(files: list[Path], labels_dir: Optional[Path], camera_id: str, only_spe
             if frame is None:
                 raise ValueError("imagem ilegível")
             gt = _label_for(img, labels_dir)
-            r = process_image_frame(frame, camera_id, save_frames=True, full_pipeline=True,
+            r = process_image_frame(frame, camera_id, save_frames=True, full_pipeline=True, phone=False,
                                     only_specialists=only_specialists,
                                     gt_label_src=str(gt) if gt else None, with_preview=False)
             stats["saved_detections"] += r["saved_count"]

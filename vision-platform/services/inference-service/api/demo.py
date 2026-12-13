@@ -48,6 +48,7 @@ SAMPLES = [
     ("campus-eng-agronomica-de-costas", "Eng. Agronômica: capacete na mão", "capacete"),
     ("campus-auditorio-garupa-de-costas", "Auditório: garupa sem capacete (curva)", "capacete"),
     ("campus-predio-info-sem-cinto", "Prédio de Informática: sem cinto", "cinto"),
+    ("campus-predio-info-celular", "Prédio de Informática: motorista ao celular", "celular"),
     ("moto-sem-capacete-1", "Moto sem capacete (3 pessoas)", "capacete"),
     ("moto-sem-capacete-2", "Moto sem capacete", "capacete"),
     ("moto-sem-capacete-3", "Moto sem capacete (garupa)", "capacete"),
@@ -211,14 +212,16 @@ def _detect(content: bytes) -> Optional[dict]:
     frame = cv2.imdecode(np.frombuffer(content, np.uint8), cv2.IMREAD_COLOR)
     if frame is None:
         return None
+    # visitante: só os 2 maiores carros (o modelo do celular é o mais pesado; vaga do semáforo)
     return process_image_frame(frame, "teste_visitante", save_frames=False, full_pipeline=True, persist=False,
+                               phone_max_cars=2,
                                still_rules=True)
 
 
 @router.post("/api/demo/detect")
 async def demo_detect(request: Request, file: Optional[UploadFile] = File(default=None),
                       sample: Optional[str] = Form(default=None)):
-    """Detecta motos, veículos, pessoas, capacete e cinto numa imagem. Não grava nada."""
+    """Detecta motos, veículos, pessoas, capacete, cinto e celular ao volante numa imagem. Não grava nada."""
     u = current_user(request) or {}
     from api.auth import _ip
     if not _rate_ok(f"{u.get('username')}|{_ip(request)}"):

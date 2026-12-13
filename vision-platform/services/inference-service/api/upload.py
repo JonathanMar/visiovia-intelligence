@@ -120,7 +120,7 @@ def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_m
 
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tiff"}
-SPECIALIST_SOURCES = {"helmet", "seatbelt"}
+SPECIALIST_SOURCES = {"helmet", "seatbelt", "phone_still"}
 COLOR_MAP = {
     "vehicle": (255, 140, 0),
     "motorcycle": (0, 165, 255),
@@ -152,7 +152,8 @@ COLOR_MAP = {
 def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool = True,
                         full_pipeline: bool = False, only_specialists: bool = False,
                         gt_label_src: Optional[str] = None, with_preview: bool = True,
-                        persist: bool = True, still_rules: bool = False) -> dict:
+                        persist: bool = True, still_rules: bool = False, phone: bool = True,
+                        phone_max_cars: int = 3) -> dict:
     """
     Detecta, desenha, salva snapshot + original (+ gabarito) e grava no banco.
     Usado pelo upload de uma imagem e pelo processamento em lote.
@@ -161,6 +162,8 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
     útil para montar a fila de validação de infrações a partir de datasets.
     persist=False: só detecta e desenha (teste de visitante): nada vai para o disco nem para o banco.
     still_rules: aplica as regras que cabem numa imagem parada (moto com 3+).
+    phone: procura celular ao volante (envio de imagem e teste); o lote de datasets desliga, porque
+    as imagens são de capacete/cinto e o gabarito do dataset não serve para o celular.
     """
     h, w = frame.shape[:2]
     if w > 1920:
@@ -174,8 +177,10 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
     models = {"coco": True}
     if full_pipeline or only_specialists:
         specialist_dets, spec_models = analyze_image(frame, detections)
-        detections = detections + specialist_dets
+        phone_dets, phone_on = _still_phone(frame, detections, phone_max_cars) if phone else ([], False)
+        detections = detections + specialist_dets + phone_dets
         models.update(spec_models)
+        models["phone"] = phone_on
 
     if still_rules:
         from domain.zone_rules import still_image_rules
@@ -361,6 +366,15 @@ def _repeat_violation(recent: list, cat: str, bbox: list, t: float, window: Opti
             return True
     recent.append([cat, list(bbox), t, window, list(car) if car is not None else None])
     return False
+
+
+def _still_phone(frame: np.ndarray, detections: list[dict], max_cars: int = 3) -> tuple[list[dict], bool]:
+    """Celular ao volante numa foto (mesmo modelo do vídeo; só acerto forte). (suspeitas, modelo ligado)."""
+    if not settings.VIDEO_PHONE:
+        return [], False
+    from infrastructure.detectors.phone_video import check_still, yolo_phone_infer
+    infer = yolo_phone_infer(settings.VIDEO_PHONE_MODEL_PATH)
+    return check_still(frame, detections, infer, max_cars=max_cars), infer is not None
 
 
 def _video_phone_checker(keep_s: float = 0.6):
