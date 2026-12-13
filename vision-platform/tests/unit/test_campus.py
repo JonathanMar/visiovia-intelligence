@@ -402,6 +402,37 @@ def test_video_enviado_roda_capacete_e_cinto(campus, monkeypatch, tmp_path):
     assert not any(r.category == "seatbelt_ok" for r in rows)          # "com cinto" não é objeto
 
 
+def test_video_celular_ao_volante_vira_uma_suspeita_e_olha_quadros_pulados(campus, monkeypatch, tmp_path):
+    import api.upload as upload_api
+    from infrastructure.detectors.phone_video import VideoPhoneChecker, VideoPhoneParams
+    car = {"label": "car", "category": "vehicle", "confidence": 0.9, "bbox": [0.1, 0.1, 0.9, 0.9]}
+
+    class Coco:
+        session = True
+        def detect(self, frame):
+            return [dict(car)]
+    calls = []
+
+    def infer(crop):                       # o celular só aparece na 3ª verificação
+        calls.append(crop.shape)
+        return [([2, 2, 6, 8], 0.5)] if len(calls) == 3 else []
+    monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
+    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets: ([], {}))
+    monkeypatch.setattr(upload_api, "_video_phone_checker",
+                        lambda keep_s=0.6: VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0, min_zone_px=0, keep_s=keep_s)))
+    monkeypatch.setattr(upload_api, "SessionLocal", campus)
+    monkeypatch.setattr(upload_api, "save_frame", lambda img, fid: str(tmp_path / f"{fid}.jpg"))
+    monkeypatch.setattr(upload_api, "save_original", lambda img, path: None)
+    _video_curto(tmp_path / "v.mp4", segundos=2, fps=10)
+    upload_api._video_processing_state["running"] = True
+    upload_api._process_video(str(tmp_path / "v.mp4"), "celular:cel", frame_skip=5)
+    rows = campus().query(DetectionModel).filter_by(camera_id="celular:cel").all()
+    phones = [r for r in rows if r.category == "phone_violation"]
+    assert len(phones) == 1 and phones[0].source_model == "phone_video"
+    assert len(calls) == 3                 # quadros 6, 7 e 8: entre os analisados (5 e 10), não só neles
+    assert sum(r.label == "car" for r in rows) == 4      # quadros 5, 10, 15, 20: o extra (8) grava só a suspeita
+
+
 def test_ocorrencia_repetida_vs_nova():
     import api.upload as upload_api
     rec = []

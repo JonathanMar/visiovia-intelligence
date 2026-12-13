@@ -84,10 +84,11 @@ _DISPLAY_LABELS = {"BikesHelmets": "com capacete", "BikesNoHelmets": "SEM CAPACE
                    "car": "carro", "motorcycle": "moto", "person": "pessoa", "truck": "caminhao",
                    "bus": "onibus", "bicycle": "bicicleta",
                    # regras de imagem parada (domain.zone_rules.still_image_rules)
-                   "moto_overload": "MOTO COM 3+", "dog": "cachorro", "cat": "gato"}
+                   "moto_overload": "MOTO COM 3+", "dog": "cachorro", "cat": "gato",
+                   "phone_in_hand": "CELULAR AO VOLANTE?"}
 _LABEL_COLORS = {"BikesHelmets": (0, 190, 0), "person_with_seatbelt": (0, 190, 0),
                  "BikesNoHelmets": (0, 0, 255), "person_without_seatbelt": (0, 0, 255),
-                 "moto_overload": (0, 0, 255)}
+                 "moto_overload": (0, 0, 255), "phone_in_hand": (0, 0, 255)}
 
 
 def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_map: dict) -> np.ndarray:
@@ -111,6 +112,9 @@ def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_m
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 3 if raw_label in _LABEL_COLORS else 2)
         cv2.putText(annotated, f"{label} {conf:.2f}", (x1, y1 - 5),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+        pb = det.get("phone_bbox")
+        if pb and len(pb) == 4:                      # o celular dentro do lado do motorista
+            cv2.rectangle(annotated, (int(pb[0] * w), int(pb[1] * h)), (int(pb[2] * w), int(pb[3] * h)), color, 2)
     
     return annotated
 
@@ -359,6 +363,14 @@ def _repeat_violation(recent: list, cat: str, bbox: list, t: float, window: Opti
     return False
 
 
+def _video_phone_checker(keep_s: float = 0.6):
+    """Verificador de celular ao volante do vídeo (desligado sem o modelo: VIDEO_PHONE_MODEL_PATH).
+    ``keep_s``: o carro só é atualizado nos quadros analisados; precisa durar até o próximo."""
+    from infrastructure.detectors.phone_video import VideoPhoneChecker, VideoPhoneParams, yolo_phone_infer
+    infer = yolo_phone_infer(settings.VIDEO_PHONE_MODEL_PATH) if settings.VIDEO_PHONE else None
+    return VideoPhoneChecker(infer, VideoPhoneParams(keep_s=keep_s))
+
+
 def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
     global _video_processing_state
     
@@ -385,6 +397,8 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         _video_processing_state["processed_frames"] = 0
         _video_processing_state["detections_count"] = 0
     
+    phone = _video_phone_checker(max(0.6, 1.5 * max(1, frame_skip) / (fps if 1 <= fps <= 120 else 30.0)))
+    phone_warned = False
     frame_idx = 0
     saved_count = 0
     recent: list = []          # infrações já gravadas: [categoria, bbox, instante no vídeo]
@@ -400,9 +414,16 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
             break
         
         frame_idx += 1
-        
-        # Pula frames conforme frame_skip
-        if frame_skip > 1 and frame_idx % frame_skip != 0:
+        pos_ms = cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0
+        t_now = pos_ms / 1000.0 if pos_ms > 0 else frame_idx / (fps if 1 <= fps <= 120 else 30.0)
+
+        # Celular ao volante: no quadro ORIGINAL (antes de reduzir) e fora do frame_skip enquanto há
+        # carro grande; o quadro em que a suspeita se confirma é analisado e gravado normalmente
+        phone_dets = phone.check(frame, t_now) if phone.hot(t_now) else []
+
+        # Pula frames conforme frame_skip; o quadro extra do celular grava SÓ a suspeita
+        skipped = frame_skip > 1 and frame_idx % frame_skip != 0
+        if skipped and not phone_dets:
             continue
         
         # Redimensiona se necessário (1920 como na imagem: capacete e cinto precisam de resolução)
@@ -414,12 +435,20 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         
         # Inferência: objetos + especialistas (capacete, cinto) + regras de imagem parada (moto com 3+).
         # Antes só rodava o COCO: vídeo enviado nunca gerava infração, e o mapa do campus ficava zerado.
-        try:
-            found = detector.detect(frame)
-        except Exception as e:
-            logger.error(f"[UPLOAD VIDEO] Erro na inferência frame {frame_idx}: {e}")
-            continue
-        if any(d.get("category") in ("vehicle", "motorcycle", "person") for d in found):   # quadro vazio: pula
+        if skipped:
+            found = list(phone_dets)
+        else:
+            try:
+                found = detector.detect(frame)
+            except Exception as e:
+                logger.error(f"[UPLOAD VIDEO] Erro na inferência frame {frame_idx}: {e}")
+                found = []
+                if not phone_dets:
+                    continue
+            if phone.enabled:
+                phone.set_cars(found, t_now)
+            found = found + phone_dets
+        if not skipped and any(d.get("category") in ("vehicle", "motorcycle", "person") for d in found):   # quadro vazio: pula
             try:
                 spec, models = analyze_image(frame, found)
                 found = found + spec
@@ -429,6 +458,10 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
                     if not on and name not in warned:
                         warned.add(name)
                         logger.warning(f"[UPLOAD VIDEO] Modelo '{name}' indisponível: o vídeo não terá essa infração.")
+                models = {**models, "phone_video": phone.enabled}
+                if not phone.enabled and not phone_warned and settings.VIDEO_PHONE:
+                    phone_warned = True
+                    logger.warning("[UPLOAD VIDEO] Modelo de celular ausente: o vídeo não terá suspeita de celular ao volante.")
                 with _video_state_lock:
                     _video_processing_state["models"] = models
             except Exception as e:
@@ -438,8 +471,6 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         # Banco: objetos como antes (por quadro); "com capacete/com cinto" não entram (não são objetos);
         # cada infração entra uma vez por ocorrência, não uma vez por quadro em que aparece
         detections = []
-        pos_ms = cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0
-        t_now = pos_ms / 1000.0 if pos_ms > 0 else frame_idx / (fps if 1 <= fps <= 120 else 30.0)
         for d in found:
             cat = d.get("category") or ""
             if cat == "animal" or (d.get("source_model") in SPECIALIST_SOURCES and not cat.endswith("_violation")):
