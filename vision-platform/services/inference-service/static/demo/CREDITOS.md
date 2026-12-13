@@ -34,6 +34,10 @@ Pedagógico de Informática.
 
 Alterações: **rostos borrados** (borrão leve, só no rosto: dá para ver se a cabeça tem capacete, não
 dá para reconhecer a pessoa) e **placas borradas** (todas as legíveis, inclusive de carros ao fundo).
+No exemplo do motorista ao celular (`campus-predio-info-celular.jpg`), o borrão forte cobre olhos e
+nariz e um mais leve cobre a boca: borrar a cabeça inteira apagava a detecção do celular (o modelo usa
+a cabeça e a mão juntas). O rosto não dá para reconhecer.
+
 Os quadros de 4K foram reduzidos para 1600 px de largura (os do Auditório já eram de 1280 px). No
 ônibus escolar ao fundo, o adesivo com nome, número e telefone da empresa também foi borrado. Cada imagem foi conferida: o detector continua
 apontando a infração depois do borrão (um quadro em que o borrão apagava a detecção ficou de fora).

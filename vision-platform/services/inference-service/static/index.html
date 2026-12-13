@@ -1362,7 +1362,7 @@
           <div style="display:flex;gap:.75rem;margin-top:1rem;flex-wrap:wrap;">
             <input type="text" id="image-camera-id" placeholder="ID da Câmera (ex: upload_img_01)" value="upload_image" style="flex:1;min-width:200px;padding:.5rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.8rem;">
             <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-save-frames" checked> Salvar no banco</label>
-            <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-full-pipeline" checked> Pipeline completo (capacete + cinto)</label>
+            <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-full-pipeline" checked> Pipeline completo (capacete, cinto e celular)</label>
           </div>
           <div class="banca-hide" style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
             <label style="font-size:.75rem;color:var(--muted);">Pasta para salvar:</label>
@@ -1521,7 +1521,7 @@
           <div class="pill" onclick="setFilter(this,'red_light_violation')">Avançou o vermelho</div>
           <div class="pill" onclick="setFilter(this,'animal_abandoned_violation')">Abandono de animal</div>
           <div class="pill" onclick="setFilter(this,'animal_transport_violation')">Animal solto no veículo</div>
-          <div class="pill" onclick="setFilter(this,'phone_violation')" title="Experimental: suspeitas só em vídeos enviados, para validação humana.">Celular (exp.)</div>
+          <div class="pill" onclick="setFilter(this,'phone_violation')" title="Experimental: suspeitas em fotos e vídeos enviados, para validação humana.">Celular (exp.)</div>
         </div>
         <button class="btn primary" onclick="openReview()" style="padding:.35rem .75rem;font-size:.75rem;">Validação rápida (fila)</button>
         <button class="btn danger" onclick="resetDatabase(false)" style="padding:.35rem .75rem;font-size:.75rem;">Limpar registros da câmera</button>
@@ -1602,7 +1602,7 @@
           <div class="pill" data-cat="red_light_violation" onclick="setReviewFilter('red_light_violation')">Avançou o vermelho</div>
           <div class="pill" data-cat="animal_abandoned_violation" onclick="setReviewFilter('animal_abandoned_violation')">Abandono de animal</div>
           <div class="pill" data-cat="animal_transport_violation" onclick="setReviewFilter('animal_transport_violation')">Animal solto no veículo</div>
-          <div class="pill" data-cat="phone_violation" onclick="setReviewFilter('phone_violation')" title="Experimental: suspeitas só em vídeos enviados, para validação humana.">Celular (exp.)</div>
+          <div class="pill" data-cat="phone_violation" onclick="setReviewFilter('phone_violation')" title="Experimental: suspeitas em fotos e vídeos enviados, para validação humana.">Celular (exp.)</div>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:.5rem;">
@@ -3791,12 +3791,12 @@
         document.getElementById('image-detections-list').style.display = 'block';
       }
 
-      const missing = data.full_pipeline ? ['helmet', 'seatbelt'].filter(m => data.models && data.models[m] === false) : [];
-      if (missing.length) {
-        toast(`Modelo não carregado: ${missing.map(m => m === 'helmet' ? 'capacete (models_local/helmet.onnx)' : 'cinto (models_local/seatbelt.onnx)').join(', ')}`, 'err');
-      }
-      const spec = data.detections.filter(d => ['helmet_violation','seatbelt_violation','seatbelt_ok'].includes(d.category) || d.label === 'BikesHelmets').length;
-      toast(`Imagem processada: ${data.detections_count} detecção(ões)` + (data.full_pipeline ? ` · capacete/cinto: ${spec}` : ' · só COCO (marque "Pipeline completo" para capacete e cinto)'), 'ok');
+      const MODEL_FILE = { helmet: 'capacete (models_local/helmet.onnx)', seatbelt: 'cinto (models_local/seatbelt.onnx)',
+                           phone: 'celular (models_local/phone_yolo11s_1280.onnx)' };
+      const missing = data.full_pipeline ? Object.keys(MODEL_FILE).filter(m => data.models && data.models[m] === false) : [];
+      if (missing.length) toast(`Modelo não carregado: ${missing.map(m => MODEL_FILE[m]).join(', ')}`, 'err');
+      const spec = data.detections.filter(d => ['helmet_violation','seatbelt_violation','seatbelt_ok','phone_violation'].includes(d.category) || d.label === 'BikesHelmets').length;
+      toast(`Imagem processada: ${data.detections_count} detecção(ões)` + (data.full_pipeline ? ` · capacete/cinto/celular: ${spec}` : ' · só COCO (marque "Pipeline completo" para capacete, cinto e celular)'), 'ok');
       refresh(); // Atualiza estatísticas
     } catch (e) {
       document.getElementById('image-result').innerHTML = `<div style="text-align:center;color:var(--danger);padding:2rem;">Erro: ${e.message}</div>`;

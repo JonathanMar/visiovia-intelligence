@@ -262,7 +262,7 @@
       <h1 id="t-intro">Teste a plataforma</h1>
       <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
       <ul>
-        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto ou de moto com 3 ou mais pessoas (os primeiros foram gravados no próprio campus), ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto, de motorista ao celular ou de moto com 3 ou mais pessoas (os primeiros foram gravados no próprio campus), ou envie uma foto sua (do celular ou do computador).</li>
         <li><strong>Animais (câmera de segurança):</strong> veja como o sistema decide se um animal foi abandonado ao descer de um carro ou se está sendo levado solto num veículo.</li>
         <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
       </ul>
@@ -278,6 +278,7 @@
         <div class="tabs" id="img-tabs" role="group" aria-label="Tipo de exemplo">
           <button type="button" data-kind="capacete" aria-pressed="true">Sem capacete</button>
           <button type="button" data-kind="cinto" aria-pressed="false">Sem cinto</button>
+          <button type="button" data-kind="celular" aria-pressed="false" title="Celular ao volante">Celular</button>
           <button type="button" data-kind="outras" aria-pressed="false">3+ na moto</button>
         </div>
       </div>
@@ -352,7 +353,7 @@
               <li data-cat="bus_stop_violation">Parado no ponto de ônibus <span>(art. 181, XIII)</span></li>
               <li data-cat="intersection_block_violation">Parado no cruzamento <span>(art. 182, VII)</span></li>
               <li data-cat="solid_line_violation">Cruzou linha contínua <span>(art. 203, V, se amarela)</span></li>
-              <li data-cat="phone_violation">Celular ao volante <span>(art. 252, parágrafo único; experimental: só em vídeos enviados, como suspeita para validar)</span></li>
+              <li data-cat="phone_violation">Celular ao volante <span>(art. 252, parágrafo único; experimental: em fotos e vídeos enviados, como suspeita para validar)</span></li>
             </ul>
           </div>
         </div>
@@ -500,16 +501,16 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // ── Imagens ───────────────────────────────────────────────────────────────
   let samples = [], kind = 'capacete', busy = false, last = null;
-  const BAD = new Set(['sem capacete', 'sem cinto', 'moto com 3 ou mais pessoas']), OK = new Set(['com cinto', 'com capacete']);
+  const BAD = new Set(['sem capacete', 'sem cinto', 'moto com 3 ou mais pessoas', 'celular ao volante']), OK = new Set(['com cinto', 'com capacete']);
   const PLURAL = { 'moto': 'motos', 'veículo': 'veículos', 'pessoa': 'pessoas', 'animal': 'animais',
-                   'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas' };
+                   'moto com 3 ou mais pessoas': 'motos com 3 ou mais pessoas', 'celular ao volante': 'celulares ao volante' };
   // mesmas cores das caixas desenhadas no servidor (api/upload.py)
-  const SWATCH = { 'sem capacete': '#ff0000', 'sem cinto': '#ff0000', 'moto com 3 ou mais pessoas': '#ff0000',
+  const SWATCH = { 'sem capacete': '#ff0000', 'sem cinto': '#ff0000', 'moto com 3 ou mais pessoas': '#ff0000', 'celular ao volante': '#ff0000',
                    'com capacete': '#00be00', 'com cinto': '#00be00', 'moto': '#ffa500', 'veículo': '#008cff',
                    'pessoa': '#c8c8c8', 'animal': '#ff69b4' };
   const NAME = { helmet_violation: 'sem capacete', seatbelt_violation: 'sem cinto', seatbelt_ok: 'com cinto',
                  motorcycle: 'moto', vehicle: 'veículo', person: 'pessoa', moto_overload_violation: 'moto com 3 ou mais pessoas',
-                 animal: 'animal' };
+                 animal: 'animal', phone_violation: 'celular ao volante' };
   const nameOf = d => d.label === 'BikesHelmets' ? 'com capacete' : NAME[d.category];
   const qty = (n, k) => `${n} ${n > 1 ? (PLURAL[k] || k) : k}`;
   const listPt = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1];
@@ -622,7 +623,7 @@
     $('img-live').textContent = 'Analisando a imagem…';
     document.querySelectorAll('.sample').forEach(x => { x.setAttribute('aria-busy', String(x.dataset.id === meta.sample)); x.setAttribute('aria-disabled', 'true'); });
     setViewer(meta.src, { busyNow: true });
-    $('result').innerHTML = `<div class="verdict"><span class="ico" aria-hidden="true">…</span><div><strong>Analisando ${esc(meta.title.toLowerCase().startsWith('sua') ? 'a sua foto' : 'a imagem')}</strong><span>Procurando motos, carros, pessoas, capacete e cinto.</span></div></div>`;
+    $('result').innerHTML = `<div class="verdict"><span class="ico" aria-hidden="true">…</span><div><strong>Analisando ${esc(meta.title.toLowerCase().startsWith('sua') ? 'a sua foto' : 'a imagem')}</strong><span>Procurando motos, carros, pessoas, capacete, cinto e celular ao volante.</span></div></div>`;
     const box = $('stage').getBoundingClientRect();   // no celular o visor fica abaixo da galeria
     if (box.top > innerHeight - 120 || box.bottom < 0) $('stage').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
     const t0 = performance.now();
@@ -650,6 +651,8 @@
         sub = 'Tente uma foto com a moto ou o carro maior no quadro.';
     if (bad.length) { cls = 'bad'; ico = '!'; title = 'Infração encontrada'; sub = listPt(bad.map(([k, n]) => qty(n, k))) + '.'; }
     else if (entries.length) { cls = 'ok'; ico = '✓'; title = 'Nenhuma infração'; sub = `O sistema reconheceu ${listPt(good.map(([k, n]) => qty(n, k)))}.`; }
+    if (!bad.length && d.models && d.models.phone === false && kind === 'celular')
+      sub += ' A verificação de celular está indisponível no momento (modelo não carregado no servidor).';
     if (announce) $('img-live').textContent = `${title}. ${sub}`;
     setViewer(last.showBoxes ? last.preview : last.src, { mode: last.showBoxes ? 'Com as caixas do sistema' : 'Imagem original' });
     const rows = entries.map(([k, n]) => {

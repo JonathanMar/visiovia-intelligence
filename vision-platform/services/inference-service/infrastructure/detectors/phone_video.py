@@ -93,6 +93,65 @@ def driver_zone(car: list[float], p: VideoPhoneParams) -> list[float]:
             min(1.0, x2 + 0.03 * w), min(1.0, y1 + p.zone_bottom * h)]
 
 
+def _zone_ok(z, W, H, min_px) -> bool:
+    return (z[2] - z[0]) * W >= min_px and (z[3] - z[1]) * H >= min_px // 3
+
+
+def _phone_in_zone(frame, car, z, infer, p: VideoPhoneParams):
+    """Celular mais confiante na zona do motorista, fora da faixa do painel: (conf, caixa) ou None.
+    No máximo 1 acerto por carro (as caixas do modelo vêm sem NMS)."""
+    H, W = frame.shape[:2]
+    X1, Y1, X2, Y2 = int(z[0] * W), int(z[1] * H), int(z[2] * W), int(z[3] * H)
+    found = infer(np.ascontiguousarray(frame[Y1:Y2, X1:X2]))
+    # painel: faixa de baixo da zona SEM o corte da borda do quadro (suporte de celular não conta)
+    dash_y = car[1] + (p.zone_bottom - p.dash_band) * (car[3] - car[1])
+    ok = []
+    for box, conf in found:
+        nb = [(X1 + box[0]) / W, (Y1 + box[1]) / H, (X1 + box[2]) / W, (Y1 + box[3]) / H]
+        if conf >= p.weak and (nb[1] + nb[3]) / 2 < dash_y:
+            ok.append((conf, nb))
+    return max(ok, key=lambda x: x[0]) if ok else None
+
+
+# Foto: um quadro só, sem confirmação no tempo -> só o acerto forte vale, e a zona mínima é menor
+# porque a imagem chega reduzida (1920 px no envio, 1600 px na página de teste), não em 4K.
+STILL_MIN_ZONE_PX = 160
+STILL_MAX_CARS = 3
+
+
+def check_still(frame: np.ndarray, detections: list[dict], infer: Optional[PhoneInfer],
+                params: Optional[VideoPhoneParams] = None, max_cars: int = STILL_MAX_CARS) -> list[dict]:
+    """Celular ao volante numa FOTO: os maiores carros, zona do motorista, acerto >= strong."""
+    p = params or VideoPhoneParams()
+    if infer is None:
+        return []
+    H, W = frame.shape[:2]
+    cars = [d["bbox"] for d in detections if d.get("label") == "car" and len(d.get("bbox") or []) == 4
+            and d["bbox"][2] - d["bbox"][0] >= p.min_car_w]
+    cars.sort(key=lambda b: -(b[2] - b[0]) * (b[3] - b[1]))
+    out, checked = [], []
+    for car in cars[:max_cars]:
+        if any(_iou(car, c) > 0.3 for c in checked):          # caixa duplicada do mesmo carro: já verificado
+            continue
+        checked.append(car)
+        z = driver_zone(car, p)
+        if not _zone_ok(z, W, H, STILL_MIN_ZONE_PX):
+            continue
+        try:
+            best = _phone_in_zone(frame, car, z, infer, p)
+        except Exception as e:                       # noqa: BLE001 - suspeita é opcional
+            logger.warning("[PHONE] Falha na inferência na foto: %s", e)
+            return [o["det"] for o in out]
+        if best is None or best[0] < p.strong:
+            continue
+        conf, nb = best
+        out.append({"car": car, "det": {
+            "label": "phone_in_hand", "category": PHONE_VIOLATION, "confidence": round(conf, 3),
+            "bbox": [round(v, 4) for v in z], "phone_bbox": [round(v, 4) for v in nb],
+            "source_model": "phone_still"}})
+    return [o["det"] for o in out]
+
+
 class VideoPhoneChecker:
     """Uma instância por vídeo. ``set_cars`` nos quadros analisados; ``check`` em todo quadro."""
 
@@ -151,28 +210,19 @@ class VideoPhoneChecker:
                     logger.warning("[VIDEO-PHONE] Teto de %d verificações no vídeo; o resto fica sem.", self.p.max_infer)
                     self.inferences += 1
                 return out
-            x1, y1, x2, y2 = c.bbox
             z = driver_zone(c.bbox, self.p)
-            X1, Y1, X2, Y2 = int(z[0] * W), int(z[1] * H), int(z[2] * W), int(z[3] * H)
-            if X2 - X1 < self.p.min_zone_px or Y2 - Y1 < self.p.min_zone_px // 3:
+            if not _zone_ok(z, W, H, self.p.min_zone_px):
                 continue
             self.inferences += 1
             try:
-                found = self.infer(np.ascontiguousarray(frame[Y1:Y2, X1:X2]))
+                best = _phone_in_zone(frame, c.bbox, z, self.infer, self.p)
             except Exception as e:                   # noqa: BLE001 - suspeita é opcional, vídeo segue
                 logger.warning("[VIDEO-PHONE] Falha na inferência: %s", e)
                 self.infer = None
                 return out
-            # painel: faixa de baixo da zona SEM o corte da borda do quadro
-            dash_y = y1 + (self.p.zone_bottom - self.p.dash_band) * (y2 - y1)
-            ok = []
-            for box, conf in found:
-                nb = [(X1 + box[0]) / W, (Y1 + box[1]) / H, (X1 + box[2]) / W, (Y1 + box[3]) / H]
-                if conf >= self.p.weak and (nb[1] + nb[3]) / 2 < dash_y:
-                    ok.append((conf, nb))
-            if not ok:
+            if best is None:
                 continue
-            conf, nb = max(ok, key=lambda x: x[0])   # no máximo 1 acerto por verificação (caixas sem NMS)
+            conf, nb = best
             c.hit_ts = [h for h in c.hit_ts if t - h <= self.p.hit_window_s] + [t]
             if conf < self.p.strong and len(c.hit_ts) < self.p.min_hits:
                 continue
@@ -192,12 +242,26 @@ class VideoPhoneChecker:
 
 # ── modelo ──────────────────────────────────────────────────────────────────
 _infer_cache: dict[str, Optional[PhoneInfer]] = {}
+_failed: dict[str, tuple[float, float]] = {}     # caminho -> (data do arquivo, quando falhou)
+_load_lock = __import__("threading").Lock()
 
 
 def yolo_phone_infer(path: str, phone_id: int = 67, conf: float = 0.2) -> Optional[PhoneInfer]:
     """Carrega (uma vez) um YOLO ONNX e devolve a função recorte -> [(caixa em px do recorte, conf)]."""
     if path in _infer_cache:
         return _infer_cache[path]
+    with _load_lock:
+        if path in _infer_cache:
+            return _infer_cache[path]
+        return _load_phone(path, phone_id, conf)
+
+
+def _load_phone(path: str, phone_id: int, conf: float) -> Optional[PhoneInfer]:
+    import time
+    mtime = os.path.getmtime(path) if path and os.path.isfile(path) else 0.0
+    f = _failed.get(path)
+    if f and f[0] == mtime and time.monotonic() - f[1] < 60:   # arquivo quebrado: não tenta a cada foto
+        return None
     fn: Optional[PhoneInfer] = None
     if path and os.path.isfile(path):
         try:
@@ -230,4 +294,6 @@ def yolo_phone_infer(path: str, phone_id: int = 67, conf: float = 0.2) -> Option
             fn = None
     if fn is not None:                              # falha não fica em cache: copiar o modelo depois vale
         _infer_cache[path] = fn
+    else:
+        _failed[path] = (mtime, time.monotonic())
     return fn
