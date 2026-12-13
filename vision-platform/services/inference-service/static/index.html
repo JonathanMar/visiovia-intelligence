@@ -1484,7 +1484,7 @@
     <div style="display:flex;justify-content:space-between;align-items:center;padding:.9rem 1rem;border-bottom:1px solid #e3e8ee;gap:1rem;">
       <div>
         <div style="font-weight:700;font-size:.95rem;color:#24364a;">Validação rápida de detecções (TCC)</div>
-        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">Só aparecem detecções ainda não validadas. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto · <b>F</b> tela cheia · <b>Z</b> ampliar detecção.</div>
+        <div id="review-sub" style="font-size:.72rem;color:#66788c;margin-top:.2rem;">A fila traz as detecções ainda não validadas; as que você marcar continuam aqui (até trocar o filtro ou fechar) para voltar e corrigir. Teclado: <b>→</b> próxima · <b>←</b> anterior · <b>↑</b> correto · <b>↓</b> incorreto · <b>F</b> tela cheia · <b>Z</b> ampliar detecção.</div>
         <div class="pills" id="review-filters" style="margin-top:.5rem;">
           <div class="pill" data-cat="" onclick="setReviewFilter(null)">Todas</div>
           <div class="pill" data-cat="vehicle" onclick="setReviewFilter('vehicle')">Veículos</div>
@@ -2386,7 +2386,8 @@
   let reviewDrawing = false;
   let reviewDrag = null;
 
-  // Fila de validação: só detecções ainda NÃO validadas; o que é marcado sai da fila.
+  // Fila de validação: carrega as detecções ainda NÃO validadas. O que é marcado continua na lista
+  // da sessão (com o novo status) para voltar com "Anterior"/← e corrigir; o contador mostra as pendentes.
   let reviewCategory = null;
   let reviewSaving = false;
 
@@ -2412,10 +2413,10 @@
       if (idx >= 0) reviewIdx = idx;
       else {
         // Registro já validado: abre ele primeiro (para revisar), seguido dos pendentes.
-        const cam = document.getElementById('global-cam-filter')?.value || '';
-        const d2 = await fetch(`/api/detections?limit=500${cam?`&camera_id=${encodeURIComponent(cam)}`:''}`).then(r => r.json());
-        const one = (d2.items || []).find(x => x.id === firstId);
-        if (one) reviewItems = [one, ...reviewItems];
+        // (antes pedia /api/detections?limit=500, acima do máximo de 200: erro, e a imagem não abria)
+        const r1 = await fetch(`/api/detections/${encodeURIComponent(firstId)}`);
+        if (r1.ok) reviewItems = [await r1.json(), ...reviewItems];
+        else toast('Não foi possível abrir esta detecção.', 'warn');
       }
     }
     loadReviewItem();
@@ -2495,7 +2496,7 @@
     drawViewerBox();
     const it = reviewItems[reviewIdx];
     document.getElementById('rvw-info').textContent = it
-      ? `${reviewIdx+1}/${reviewItems.length} · ${it.label || '—'} · ${Math.round((it.confidence||0)*100)}% · zoom ${Math.round(viewer.s*100)}%`
+      ? `${reviewIdx+1}/${reviewItems.length} · ${it.label || '—'} · ${Math.round((it.confidence||0)*100)}% · ${it.is_correct === true ? 'correto' : it.is_correct === false ? 'incorreto' : 'pendente'} · zoom ${Math.round(viewer.s*100)}%`
       : '';
   }
   function viewerFit() {
@@ -2547,7 +2548,7 @@
     });
     window.addEventListener('resize', () => { if (viewerOpen()) viewerApply(); });
   })();
-  function reviewPrev() { if (reviewIdx > 0) { reviewIdx--; loadReviewItem(); } }
+  function reviewPrev() { if (reviewIdx > 0) { reviewIdx--; loadReviewItem(); } else { toast('Início da fila.', 'ok'); } }
   function reviewNext() { if (reviewIdx < reviewItems.length - 1) { reviewIdx++; loadReviewItem(); } else { toast('Fim da fila.', 'ok'); } }
 
   function showReviewEmpty() {
@@ -2588,7 +2589,8 @@
     img.style.display = 'block';
     img.onload = () => { syncReviewCanvas(); drawReview(); if (viewerOpen()) viewerLoad(); };
     img.src = `/api/frames/${it.id}`;
-    document.getElementById('review-counter').textContent = `${reviewIdx+1} de ${reviewItems.length} pendente(s)`;
+    const pend = reviewItems.filter(x => x.is_correct == null).length;
+    document.getElementById('review-counter').textContent = `${reviewIdx+1} de ${reviewItems.length} · ${pend} pendente(s)`;
     document.getElementById('rv-id').textContent = it.id || '—';
     document.getElementById('rv-time').textContent = it.timestamp ? new Date(it.timestamp+'Z').toLocaleString('pt-BR') : '—';
     document.getElementById('rv-cam').textContent = it.camera_id || '—';
@@ -2598,7 +2600,8 @@
     document.getElementById('rv-correct-label').value = it.label || '';
     document.getElementById('rv-correct-cat').value = it.category || '';
     document.getElementById('rv-notes').value = '';
-    document.getElementById('rv-status').textContent = it.is_correct === true ? 'Status atual: correto.' : it.is_correct === false ? 'Status atual: incorreto.' : 'Status atual: pendente.';
+    document.getElementById('rv-status').textContent = it.is_correct === true ? 'Status atual: correto. Para mudar, marque de novo.'
+      : it.is_correct === false ? 'Status atual: incorreto. Para mudar, marque de novo.' : 'Status atual: pendente.';
     reviewBox = (Array.isArray(it.bbox) && it.bbox.length === 4) ? {x1:+it.bbox[0], y1:+it.bbox[1], x2:+it.bbox[2], y2:+it.bbox[3]} : null;
     syncReviewCanvas(); drawReview();
   }
@@ -2667,16 +2670,36 @@
     const corrected_label = document.getElementById('rv-correct-label').value || null;
     const corrected_category = document.getElementById('rv-correct-cat').value || null;
     const notes = document.getElementById('rv-notes').value || null;
+    const wasValidated = it.is_correct != null;
+    const sameBox = Array.isArray(it.bbox) && corrected_bbox && it.bbox.length === 4
+      && corrected_bbox.every((v, k) => Math.abs(v - it.bbox[k]) < 1e-4);
+    if (it.is_correct === isCorrect && (corrected_label || '') === (it.label || '') && (corrected_category || '') === (it.category || '')
+        && (sameBox || (!corrected_bbox && !(Array.isArray(it.bbox) && it.bbox.length === 4))) && !notes) {
+      toast(`Já está marcado como ${isCorrect ? 'correto' : 'incorreto'}.`, 'ok');   // tecla sem querer: não regrava
+      return;
+    }
     document.getElementById('rv-status').textContent = 'Salvando...';
     reviewSaving = true;
     try {
       const r = await fetch(`/api/detections/${it.id}/feedback`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({is_correct:isCorrect, corrected_label, corrected_category, corrected_bbox, notes})});
-      const d = await r.json();
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        document.getElementById('rv-status').textContent = 'Não salvo: ' + (typeof d.detail === 'string' ? d.detail : `erro ${r.status}`);
+        return;
+      }
       if (d.status === 'updated') {
         toast((isCorrect ? 'Correto' : 'Incorreto') + ' — ' + (it.label || 'detecção') + (d.exported ? ' (amostra exportada)' : ''), isCorrect ? 'ok' : 'warn');
-        // Validado sai da fila: o próximo ocupa a mesma posição.
-        reviewItems.splice(reviewIdx, 1);
-        if (reviewIdx >= reviewItems.length) reviewIdx = Math.max(0, reviewItems.length - 1);
+        // Fica na lista com o novo status (dá para voltar e corrigir); avança para a próxima pendente.
+        it.is_correct = d.is_correct; it.validated_by = d.validated_by;
+        if (corrected_label) it.label = corrected_label;
+        if (corrected_category) it.category = corrected_category;
+        if (corrected_bbox) it.bbox = corrected_bbox;
+        // Corrigindo uma já validada (voltou com "Anterior"): segue para a seguinte, sem pular longe
+        const order = [...reviewItems.keys()].slice(reviewIdx + 1).concat([...reviewItems.keys()].slice(0, reviewIdx));
+        const nxt = wasValidated ? (reviewIdx + 1 < reviewItems.length ? reviewIdx + 1 : undefined)
+          : order.find(i => reviewItems[i].is_correct == null);
+        if (nxt !== undefined) reviewIdx = nxt;
+        else toast(wasValidated ? 'Fim da fila.' : 'Tudo validado nesta fila. Use "Anterior" para revisar.', 'ok');
         loadReviewItem();
         fetchDetections(); fetchStats(); fetchModelMetrics();
       } else {
