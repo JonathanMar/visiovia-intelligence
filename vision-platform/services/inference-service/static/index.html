@@ -138,7 +138,7 @@
     .btn.stop:hover      { background: #fbf2f2; }
 
     /* ─── MAPA DO CAMPUS (Muzambinho) ─────────── */
-    body.mode-op #campus-card { order: 1; }
+    body.mode-op #campus-card { order: 2; }
     body[data-role="leitor"] .op-write { display: none !important; }
     .cam-loc-bar[hidden], .campus-dlg .btn[hidden], .campus-dlg .cp-row[hidden] { display: none !important; }
     .campus-head { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap; padding:1rem 1.25rem .75rem; border-bottom:1px solid #e6ebf1; }
@@ -610,11 +610,54 @@
     body.mode-op:not(.show-line-adjust) .preset-bar { display: none; }
     /* Operação: o que se usa primeiro vem primeiro */
     body.mode-op #live-card { order: 1; }
-    body.mode-op #stats-head { order: 2; }
-    body.mode-op #stats-grid { order: 3; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-    body.mode-op #records-card { order: 4; }
-    body.mode-op #analytics-grid { order: 5; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-    body.mode-op #upload-card { order: 6; }
+    body.mode-op #stats-head { order: 3; }
+    body.mode-op #stats-grid { order: 4; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+    body.mode-op #records-card { order: 5; }
+    body.mode-op #analytics-grid { order: 6; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    body.mode-op #upload-card { order: 7; }
+    /* Banca: só o trabalho (apresentação + resultados) e o teste com câmera, nessa ordem */
+    body.mode-banca #stats-head, body.mode-banca #stats-grid, body.mode-banca #analytics-grid,
+    body.mode-banca #benchmark-card, body.mode-banca #records-card, body.mode-banca #btn-reset-db,
+    body.mode-banca .badge-live, body.mode-banca #global-cam-filter, body.mode-banca .banca-hide,
+    body.mode-banca .preset-bar, body.mode-banca #lv-zones, body.mode-banca #lv-direction { display: none !important; }   /* configuração do local, não do teste */
+    /* na banca não há "order": a ordem na tela é a do HTML (leitor de tela e Tab seguem a mesma) */
+    body.mode-banca main > [id] { scroll-margin-top: 1rem; }
+    .banca-intro { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; overflow: hidden; }
+    .bi-work { padding: 1.75rem 2rem 1.6rem; border-right: 1px solid var(--border); }
+    .bi-work h2 { font-size: 1.6rem; line-height: 1.2; font-weight: 700; color: #1b2d44; max-width: 22ch; margin-bottom: .8rem; }
+    .bi-work p { font-size: .9rem; line-height: 1.6; color: #3d4f63; max-width: 62ch; margin-bottom: .7rem; }
+    .bi-detects { margin-top: 1rem; font-size: .8rem; line-height: 1.55; color: #3d4f63; }
+    .bi-detects b { color: #1b2d44; }
+    .bi-detects ul { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+    .bi-detects li { border: 1px solid #cfd9e6; border-radius: 4px; padding: .2rem .5rem; background: #f6f8fb; font-size: .76rem; }
+    .bi-detects li span { color: var(--muted); }
+    .bi-steps { padding: 1.25rem 1.5rem 1.4rem; background: #f6f8fb; }
+    .bi-steps h3 { font-size: .85rem; font-weight: 700; color: #24364a; margin-bottom: .7rem; }
+    .bi-steps ol { list-style: none; counter-reset: bi; display: grid; gap: .5rem; }
+    .bi-steps li { counter-increment: bi; }
+    .bi-step { width: 100%; display: grid; text-decoration: none; grid-template-columns: 2rem minmax(0, 1fr); gap: .1rem .7rem; align-items: start;
+      text-align: left; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: .7rem .85rem;
+      font: inherit; color: inherit; cursor: pointer; }
+    .bi-step::before { content: counter(bi); grid-row: span 2; width: 2rem; height: 2rem; border-radius: 50%;
+      display: grid; place-items: center; background: var(--primary); color: #fff; font-weight: 700; font-size: .9rem; }
+    .bi-step:hover { border-color: #9fb4cf; background: #fbfcfe; }
+    .bi-step:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+    .bi-step strong { font-size: .9rem; color: #1b2d44; }
+    .bi-step span { font-size: .78rem; color: #4b5d71; line-height: 1.45; }
+    .bi-step .bi-fig { font-variant-numeric: tabular-nums; color: #1f4f8a; font-weight: 600; }
+    .bi-foot { margin-top: .8rem; font-size: .76rem; color: var(--muted); }
+    .bi-foot a { color: var(--primary); font-weight: 600; }
+    .banca-cam-head { padding: 1rem 1.25rem; display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
+    .banca-cam-head h2 { font-size: 1.1rem; font-weight: 700; color: #1b2d44; }
+    .banca-cam-head p { font-size: .82rem; color: #4b5d71; max-width: 80ch; }
+    .leitor-only { display: none; }
+    body[data-role="leitor"] .leitor-only { display: block; }
+    @media (max-width: 900px) {
+      .banca-intro { grid-template-columns: minmax(0, 1fr); }
+      .bi-work { border-right: 0; border-bottom: 1px solid var(--border); padding: 1.25rem; }
+      .bi-work h2 { font-size: 1.3rem; }
+      .bi-steps { padding: 1rem 1.25rem; }
+    }
     @media (max-width: 760px) {
       .mode-switch { flex: 1 1 100%; }
       .mode-switch button { flex: 1; padding: .55rem .4rem; }
@@ -645,7 +688,7 @@
     <div class="badge-live"><div class="live-dot"></div>Monitoramento ativo</div>
     <div class="mode-switch" role="radiogroup" aria-label="Modo do painel">
       <button type="button" role="radio" id="mode-op" onclick="setMode('op')" title="Painel do dia a dia: câmeras, infrações e revisão">Operação</button>
-      <button type="button" role="radio" id="mode-banca" onclick="setMode('banca')" title="Tudo da avaliação do TCC: métricas, relatório científico, gabarito e parâmetros">Banca (validação)</button>
+      <button type="button" role="radio" id="mode-banca" onclick="setMode('banca')" title="Apresentação do TCC: o trabalho, os resultados e o teste com câmera">Banca (validação)</button>
     </div>
     <button class="btn danger" id="btn-reset-db" onclick="resetDatabase()">Limpar registros</button>
     <div class="user-chip" id="user-chip" hidden>
@@ -747,6 +790,47 @@
 </dialog>
 
 <main>
+
+  <!-- ── BANCA: o trabalho em uma tela, com o roteiro da apresentação ── -->
+  <section class="card banca-only banca-intro" id="banca-intro" aria-labelledby="bi-title">
+    <div class="bi-work">
+      <h2 id="bi-title">Detecção automática de infrações de trânsito com câmeras comuns</h2>
+      <p>O VisioVia analisa vídeos de câmeras comuns (inclusive celular) com redes neurais de detecção de objetos
+         e regras de trânsito. Cada infração encontrada vira uma <b>suspeita</b> com a imagem do momento, que uma
+         pessoa confere: o sistema não autua, ele aponta onde olhar.</p>
+      <p>A avaliação tem duas partes: o desempenho dos modelos em imagens de teste separadas do treino e a
+         conferência humana das detecções feitas em gravações reais no campus.</p>
+      <div class="bi-detects">
+        <b>Principais infrações</b>
+        <ul>
+          <li>Sem capacete <span>art. 244, I</span></li>
+          <li>Sem cinto <span>art. 167</span></li>
+          <li>Moto com 3 ou mais <span>art. 231, VII</span></li>
+          <li>Celular ao volante <span>art. 252, parágrafo único · experimental</span></li>
+          <li>Contramão <span>art. 186</span></li>
+          <li>Avanço do vermelho <span>art. 208</span></li>
+          <li>Excesso de velocidade <span>art. 218 · estimado</span></li>
+          <li>Paradas e estacionamento proibidos <span>arts. 181 e 182</span></li>
+        </ul>
+        <p style="margin-top:.45rem;font-size:.76rem;color:var(--muted);">Há também regras por zona (faixa e ponto de ônibus,
+          calçada, ciclofaixa, linha contínua, PARE, preferência ao pedestre), que valem nas câmeras já configuradas.</p>
+      </div>
+    </div>
+    <nav class="bi-steps" aria-labelledby="bi-steps-title">
+      <h3 id="bi-steps-title">Roteiro da apresentação</h3>
+      <ol>
+        <li><a class="bi-step" href="#campus-card" data-go="campus-card"><strong>Resultados no campus</strong>
+          <span><span class="bi-fig" id="bi-campus"></span> Mapa com os pontos gravados e as infrações de cada um.</span></a></li>
+        <li><a class="bi-step" href="#model-metrics-card" data-go="model-metrics-card"><strong>Desempenho dos modelos</strong>
+          <span><span class="bi-fig" id="bi-models"></span> Precisão em campo com intervalo de confiança e métricas no conjunto de teste.</span></a></li>
+        <li><a class="bi-step" href="#sci-report-card" data-go="sci-report-card"><strong>Relatório de validação</strong>
+          <span>Matrizes de confusão, erro de contagem e o efeito de cada etapa do pós-processamento.</span></a></li>
+        <li><a class="bi-step" href="#banca-cam-head" data-go="banca-cam-head"><strong>Testar com câmera</strong>
+          <span>Ligue uma câmera ao vivo ou envie um vídeo ou uma foto e veja o que o sistema marca.</span></a></li>
+      </ol>
+      <p class="bi-foot">Só quer testar uma foto? Use a <a href="/teste">página de teste com imagens</a>.</p>
+    </nav>
+  </section>
 
   <div class="section-head" id="stats-head">
     <div>
@@ -914,7 +998,7 @@
   </div>
 
   <!-- ── BENCHMARK NACIONAL & ENGENHARIA DE TRÁFEGO ── -->
-  <div class="card banca-only" style="padding: 1.5rem;">
+  <div class="card banca-only" id="benchmark-card" style="padding: 1.5rem;">
     <div class="card-title">Comparativo com Médias Nacionais (SENATRAN / DNIT / CETESB)</div>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-top: 1rem;">
       <div style="background: var(--surface2); padding: 1rem; border-radius: 8px;">
@@ -947,6 +1031,161 @@
     </div>
   </div>
 
+  <!-- Mapa 3D do Campus Muzambinho: local das gravações de celular e pontos quentes -->
+  <div class="card" id="campus-card">
+    <div class="campus-head">
+      <div>
+        <h2>Mapa do campus — IFSULDEMINAS Muzambinho</h2>
+        <p>Cada ponto é um local onde houve gravação com celular. A cor e o tamanho mostram quantas infrações foram detectadas ali (as marcadas como erro na validação não contam). Arraste com o botão direito ou dois dedos para girar e inclinar.</p>
+      </div>
+      <div class="campus-filters">
+        <select id="campus-cat" onchange="loadCampusHotspots()" aria-label="Tipo de infração"><option value="">Todas as infrações</option></select>
+        <select id="campus-hours" onchange="loadCampusHotspots()" aria-label="Período">
+          <option value="">Todo o período</option><option value="24">Últimas 24 h</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option>
+        </select>
+        <select id="campus-metric" onchange="loadCampusHotspots()" aria-label="Medida">
+          <option value="count">Total de infrações</option><option value="rate">Infrações por hora gravada</option>
+        </select>
+        <button class="btn" onclick="campusTour(true)" title="Repete a volta pelo campus e termina nos pontos quentes">Tour</button>
+        <button class="btn" onclick="campusView('3d')">3D</button>
+        <button class="btn" onclick="campusView('top')">Vista de cima</button>
+        <button class="btn op-write banca-hide" onclick="openCampusUpload()">Enviar vídeos</button>
+        <button class="btn primary op-write banca-hide" onclick="openCampusPicker({kind:'free'})">Marcar local</button>
+      </div>
+    </div>
+    <div class="campus-body">
+      <div id="campus-map" class="campus-map"><div class="campus-loading">Carregando mapa 3D do campus…</div>
+        <div class="campus-legend" id="campus-legend" hidden><div id="campus-legend-title">Infrações por local</div><div class="bar"></div><div class="ends"><span>menos</span><span>mais</span></div></div>
+        <div class="campus-tour" id="campus-tour" hidden role="status" aria-live="polite"><span id="campus-tour-txt"></span><button type="button" onclick="endCampusTour(true)">Pular</button></div>
+        <aside class="hot-panel" id="hot-panel" hidden aria-labelledby="hp-title"></aside>
+      </div>
+      <div class="campus-side">
+        <div class="campus-totals">
+          <div><b id="ct-locs">—</b><span>locais</span></div>
+          <div><b id="ct-viol">—</b><span>infrações</span></div>
+          <div><b id="ct-hours">—</b><span>horas gravadas</span></div>
+        </div>
+        <div class="campus-top" id="campus-top" hidden></div>
+        <ul class="campus-list" id="campus-list"><li class="campus-empty" style="display:block;cursor:default">Carregando…</li></ul>
+        <div class="campus-pending" id="campus-pending" hidden><h3>Vídeos sem local</h3><ul id="campus-pending-list" style="list-style:none"></ul></div>
+      </div>
+    </div>
+  </div>
+  <!-- ── DESEMPENHO DOS MODELOS (TCC) ── -->
+  <div class="card banca-only" style="padding:1.25rem 1.5rem;" id="model-metrics-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div class="card-title" style="margin:0;">Desempenho dos modelos (resultados do TCC)</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:860px;">
+          <b>Campo</b>: precisão segundo as suas validações (corretas ÷ validadas), com intervalo de confiança de 95% (Wilson).
+          <b>Teste offline</b>: métricas em imagens rotuladas que o modelo não viu no treino.
+          A validação em campo não mede o que o modelo deixou de detectar (recall): use o gabarito por vídeo (planilha).
+        </div>
+      </div>
+      <a class="btn" href="/api/validation/models?format=csv" style="text-decoration:none;font-size:.78rem;">Baixar tabela (CSV)</a>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(280px,1fr) minmax(420px,1.6fr);gap:1.25rem;margin-top:1rem;">
+      <div style="height:260px;"><canvas id="modelPrecisionChart"></canvas></div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:.78rem;" id="model-metrics-table">
+          <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
+            <th style="padding:.4rem;">Modelo / classe</th><th style="padding:.4rem;">Campo: precisão (IC 95%)</th>
+            <th style="padding:.4rem;">Validadas</th><th style="padding:.4rem;">Pendentes</th>
+            <th style="padding:.4rem;">Teste offline</th>
+          </tr></thead>
+          <tbody id="model-metrics-body"><tr><td colspan="5" style="padding:1rem;color:#8a99ab;">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── RELATÓRIO CIENTÍFICO / VALIDAÇÃO (TCC) ── -->
+  <div class="card banca-only" style="padding:1.25rem 1.5rem;" id="sci-report-card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div class="card-title" style="margin:0;">Relatório científico / validação (TCC)</div>
+        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:900px;">
+          Métricas do protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md). Precisão com IC 95% de Wilson sobre as
+          unidades validadas; revocação e F1 apenas onde há gabarito de ocorrências. Velocidade é <b>estimada (proxy)</b>,
+          pelo tamanho típico do veículo; os resultados dependem do cenário e não se generalizam sem novos testes.
+        </div>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:.74rem;color:#5f6f82;">Unidade:
+          <select id="sci-by" onchange="fetchSciReport()" style="font-size:.74rem;padding:.25rem .4rem;border:1px solid #cfd8e3;border-radius:4px;">
+            <option value="event">evento (objeto rastreado)</option>
+            <option value="detection">detecção (registro)</option>
+          </select>
+        </label>
+        <a class="btn" id="sci-export-json" href="/api/validation/export?format=json" style="text-decoration:none;font-size:.78rem;">Exportar relatório (JSON)</a>
+        <a class="btn" id="sci-export-csv" href="/api/validation/export?format=csv" style="text-decoration:none;font-size:.78rem;">Exportar relatório (CSV)</a>
+      </div>
+    </div>
+
+    <div id="sci-summary" style="font-size:.78rem;color:#2c3e52;margin-top:.8rem;">Carregando…</div>
+
+    <div style="overflow-x:auto;margin-top:.7rem;">
+      <table style="width:100%;border-collapse:collapse;font-size:.76rem;" id="sci-class-table">
+        <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
+          <th style="padding:.35rem;">Classe / infração</th><th style="padding:.35rem;">n</th><th style="padding:.35rem;">TP</th>
+          <th style="padding:.35rem;">FP</th><th style="padding:.35rem;">FN</th><th style="padding:.35rem;">Precisão (IC 95%)</th>
+          <th style="padding:.35rem;">Revocação (IC 95%)</th><th style="padding:.35rem;">F1</th><th style="padding:.35rem;">Por origem</th>
+          <th style="padding:.35rem;">Pendentes</th>
+        </tr></thead>
+        <tbody id="sci-class-body"></tbody>
+      </table>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Matriz de confusão (linhas = predito, colunas = real)</div>
+        <div id="sci-matrices" style="font-size:.74rem;"></div>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Configuração do experimento</div>
+        <div id="sci-config" style="font-size:.72rem;color:#2c3e52;"></div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Ground truth de contagem</div>
+        <form id="gt-form" onsubmit="saveGroundTruth(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem .6rem;font-size:.74rem;">
+          <label style="grid-column:1 / -1;">Câmera / vídeo
+            <input id="gt-camera" list="gt-camera-list" required placeholder="ex.: video:A001_..._C001.mov" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;">
+            <datalist id="gt-camera-list"></datalist>
+          </label>
+          <label>Veículos que cruzaram a linha (real)<input id="gt-vehicles" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Contagem do sistema (opcional)<input id="gt-system" type="number" min="0" placeholder="usa o resumo offline" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Motos sem capacete (real)<input id="gt-helmet" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Contramão (real)<input id="gt-wrongway" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Sem cinto (real)<input id="gt-seatbelt" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <label>Observações<input id="gt-notes" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
+          <div style="grid-column:1 / -1;"><button class="btn primary" type="submit" style="font-size:.76rem;">Salvar gabarito</button>
+            <span style="color:#6b7c8f;margin-left:.4rem;">Campos vazios não entram no cálculo.</span></div>
+        </form>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Erro de contagem (sistema × real)</div>
+        <div id="sci-counting" style="font-size:.74rem;"></div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Velocidade estimada (proxy)</div>
+        <div id="sci-speed" style="font-size:.74rem;"></div>
+        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Ablação do pós-processamento</div>
+        <div id="sci-ablation" style="font-size:.74rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="card banca-only banca-cam-head" id="banca-cam-head" aria-labelledby="bch-title">
+    <h2 id="bch-title">Testar com câmera</h2>
+    <p class="op-write">Escolha uma câmera na lista e clique em <b>Iniciar</b> para ver a detecção ao vivo, ou envie um vídeo ou uma
+       foto em <b>Análise de mídia</b>, logo abaixo. O resultado aparece na tela; para entrar nas métricas, cada detecção precisa ser conferida.</p>
+    <p class="leitor-only">Este perfil é só de consulta: iniciar uma câmera ou enviar mídia exige perfil de operador.
+       Para testar uma foto, use a <a href="/teste">página de teste com imagens</a>.</p>
+  </section>
+
+  <!-- ── LIVE CAMERA ── -->
   <!-- ── LIVE CAMERA ── -->
   <div class="card" id="live-card">
     <!-- Controls -->
@@ -955,14 +1194,14 @@
       <strong style="font-size:.875rem;">Monitoramento de câmera (tempo real)</strong>
       <div style="width:1px;height:20px;background:var(--border);"></div>
       <select id="cam-select"><option value="">Carregando câmeras...</option></select>
-      <button class="btn primary" id="btn-start" onclick="startLive()">▶ Iniciar</button>
+      <button class="btn primary op-write" id="btn-start" onclick="startLive()">▶ Iniciar</button>
       <button class="btn stop" id="btn-stop" style="display:none" onclick="stopLive()">⏹ Parar</button>
       <label title="Vídeo gravado: pula quadros quando o processamento não acompanha, para tocar na velocidade real. Desmarque para processar todos os quadros (resultado idêntico entre execuções; use nas rodadas de validação do TCC)." style="display:flex;align-items:center;gap:.3rem;white-space:nowrap;font-size:.78rem;">
         <input type="checkbox" id="chk-realtime" checked> Tempo real
       </label>
       <div style="width:1px;height:20px;background:var(--border);margin:0 .25rem"></div>
-      <label title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
-      <input type="number" id="inp-max-speed" value="60" min="1" max="300" style="width:65px" onchange="onSpeedConfigChange()">
+      <label class="banca-hide" title="Limite usado para marcar excesso de velocidade ESTIMADO">V-Máx (km/h):</label>
+      <input type="number" class="banca-hide" id="inp-max-speed" value="60" min="1" max="300" style="width:65px" onchange="onSpeedConfigChange()">
       <button class="btn btn-fs" onclick="toggleFullscreen()" style="position:static;background:var(--surface2);padding:.4rem .7rem;">⛶</button>
     </div>
     <div id="cam-loc-bar" class="cam-loc-bar" hidden></div>
@@ -1083,46 +1322,6 @@
   </div>
 
   <!-- ── UPLOAD DE MÍDIA ── -->
-  <!-- Mapa 3D do Campus Muzambinho: local das gravações de celular e pontos quentes -->
-  <div class="card" id="campus-card">
-    <div class="campus-head">
-      <div>
-        <h2>Mapa do campus — IFSULDEMINAS Muzambinho</h2>
-        <p>Cada ponto é um local onde houve gravação com celular. A cor e o tamanho mostram quantas infrações foram detectadas ali (as marcadas como erro na validação não contam). Arraste com o botão direito ou dois dedos para girar e inclinar.</p>
-      </div>
-      <div class="campus-filters">
-        <select id="campus-cat" onchange="loadCampusHotspots()" aria-label="Tipo de infração"><option value="">Todas as infrações</option></select>
-        <select id="campus-hours" onchange="loadCampusHotspots()" aria-label="Período">
-          <option value="">Todo o período</option><option value="24">Últimas 24 h</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option>
-        </select>
-        <select id="campus-metric" onchange="loadCampusHotspots()" aria-label="Medida">
-          <option value="count">Total de infrações</option><option value="rate">Infrações por hora gravada</option>
-        </select>
-        <button class="btn" onclick="campusTour(true)" title="Repete a volta pelo campus e termina nos pontos quentes">Tour</button>
-        <button class="btn" onclick="campusView('3d')">3D</button>
-        <button class="btn" onclick="campusView('top')">Vista de cima</button>
-        <button class="btn op-write" onclick="openCampusUpload()">Enviar vídeos</button>
-        <button class="btn primary op-write" onclick="openCampusPicker({kind:'free'})">Marcar local</button>
-      </div>
-    </div>
-    <div class="campus-body">
-      <div id="campus-map" class="campus-map"><div class="campus-loading">Carregando mapa 3D do campus…</div>
-        <div class="campus-legend" id="campus-legend" hidden><div id="campus-legend-title">Infrações por local</div><div class="bar"></div><div class="ends"><span>menos</span><span>mais</span></div></div>
-        <div class="campus-tour" id="campus-tour" hidden role="status" aria-live="polite"><span id="campus-tour-txt"></span><button type="button" onclick="endCampusTour(true)">Pular</button></div>
-        <aside class="hot-panel" id="hot-panel" hidden aria-labelledby="hp-title"></aside>
-      </div>
-      <div class="campus-side">
-        <div class="campus-totals">
-          <div><b id="ct-locs">—</b><span>locais</span></div>
-          <div><b id="ct-viol">—</b><span>infrações</span></div>
-          <div><b id="ct-hours">—</b><span>horas gravadas</span></div>
-        </div>
-        <div class="campus-top" id="campus-top" hidden></div>
-        <ul class="campus-list" id="campus-list"><li class="campus-empty" style="display:block;cursor:default">Carregando…</li></ul>
-        <div class="campus-pending" id="campus-pending" hidden><h3>Vídeos sem local</h3><ul id="campus-pending-list" style="list-style:none"></ul></div>
-      </div>
-    </div>
-  </div>
   <div class="card" id="upload-card">
     <div class="controls-bar" style="justify-content:space-between;">
       <div style="display:flex;align-items:center;gap:.75rem;">
@@ -1132,7 +1331,7 @@
       <div style="display:flex;gap:.5rem;">
         <button class="btn academic" id="btn-upload-tab-image" onclick="switchUploadTab('image')">Imagem</button>
         <button class="btn academic" id="btn-upload-tab-video" onclick="switchUploadTab('video')">Vídeo</button>
-        <button class="btn academic banca-only" id="btn-upload-tab-batch" onclick="switchUploadTab('batch')">Lote (pasta / datasets)</button>
+        <button class="btn academic banca-hide" id="btn-upload-tab-batch" onclick="switchUploadTab('batch')">Lote (pasta / datasets)</button>
       </div>
     </div>
     
@@ -1165,12 +1364,12 @@
             <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-save-frames" checked> Salvar no banco</label>
             <label style="display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--muted);"><input type="checkbox" id="image-full-pipeline" checked> Pipeline completo (capacete + cinto)</label>
           </div>
-          <div class="banca-only" style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
+          <div class="banca-hide" style="display:flex;gap:.75rem;margin-top:.75rem;flex-wrap:wrap;align-items:center;">
             <label style="font-size:.75rem;color:var(--muted);">Pasta para salvar:</label>
             <input type="text" id="image-save-dir" placeholder="/home/user/Imagens/VisioVia" value="" style="flex:1;min-width:200px;padding:.5rem;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:.8rem;">
             <button class="btn academic" onclick="pickSaveDir('image')" style="padding:.5rem .75rem;font-size:.75rem;">Escolher pasta</button>
           </div>
-          <button class="btn primary" id="btn-process-image" onclick="processImage()" style="width:100%;margin-top:1rem;padding:.75rem;font-size:.9rem;" disabled>
+          <button class="btn primary op-write" id="btn-process-image" onclick="processImage()" style="width:100%;margin-top:1rem;padding:.75rem;font-size:.9rem;" disabled>
             <span id="btn-process-image-text">Processar Imagem</span>
             <span id="btn-process-image-loading" style="display:none;">Processando...</span>
           </button>
@@ -1219,7 +1418,7 @@
           </div>
           <div class="cam-loc-bar" id="video-loc" style="margin-top:1rem;"></div>
           <div style="display:flex;gap:.75rem;margin-top:1rem;">
-            <button class="btn primary" id="btn-process-video" onclick="processVideo()" style="flex:1;padding:.75rem;font-size:.9rem;" disabled>
+            <button class="btn primary op-write" id="btn-process-video" onclick="processVideo()" style="flex:1;padding:.75rem;font-size:.9rem;" disabled>
               <span id="btn-process-video-text">Iniciar Processamento</span>
               <span id="btn-process-video-loading" style="display:none;">Iniciando...</span>
             </button>
@@ -1286,112 +1485,6 @@
           <div id="batch-status" style="font-size:.76rem;color:#2c3e52;"></div>
           <button class="btn" id="btn-batch-cancel" onclick="cancelBatch()">Cancelar</button>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── DESEMPENHO DOS MODELOS (TCC) ── -->
-  <div class="card banca-only" style="padding:1.25rem 1.5rem;" id="model-metrics-card">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
-      <div>
-        <div class="card-title" style="margin:0;">Desempenho dos modelos (resultados do TCC)</div>
-        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:860px;">
-          <b>Campo</b>: precisão segundo as suas validações (corretas ÷ validadas), com intervalo de confiança de 95% (Wilson).
-          <b>Teste offline</b>: métricas em imagens rotuladas que o modelo não viu no treino.
-          A validação em campo não mede o que o modelo deixou de detectar (recall): use o gabarito por vídeo (planilha).
-        </div>
-      </div>
-      <a class="btn" href="/api/validation/models?format=csv" style="text-decoration:none;font-size:.78rem;">Baixar tabela (CSV)</a>
-    </div>
-    <div style="display:grid;grid-template-columns:minmax(280px,1fr) minmax(420px,1.6fr);gap:1.25rem;margin-top:1rem;">
-      <div style="height:260px;"><canvas id="modelPrecisionChart"></canvas></div>
-      <div style="overflow-x:auto;">
-        <table style="width:100%;border-collapse:collapse;font-size:.78rem;" id="model-metrics-table">
-          <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
-            <th style="padding:.4rem;">Modelo / classe</th><th style="padding:.4rem;">Campo: precisão (IC 95%)</th>
-            <th style="padding:.4rem;">Validadas</th><th style="padding:.4rem;">Pendentes</th>
-            <th style="padding:.4rem;">Teste offline</th>
-          </tr></thead>
-          <tbody id="model-metrics-body"><tr><td colspan="5" style="padding:1rem;color:#8a99ab;">Carregando…</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-
-  <!-- ── RELATÓRIO CIENTÍFICO / VALIDAÇÃO (TCC) ── -->
-  <div class="card banca-only" style="padding:1.25rem 1.5rem;" id="sci-report-card">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
-      <div>
-        <div class="card-title" style="margin:0;">Relatório científico / validação (TCC)</div>
-        <div style="font-size:.72rem;color:#6b7c8f;margin-top:.25rem;max-width:900px;">
-          Métricas do protocolo de avaliação (docs/PROTOCOLO_AVALIACAO_TCC.md). Precisão com IC 95% de Wilson sobre as
-          unidades validadas; revocação e F1 apenas onde há gabarito de ocorrências. Velocidade é <b>estimada (proxy)</b>,
-          pelo tamanho típico do veículo; os resultados dependem do cenário e não se generalizam sem novos testes.
-        </div>
-      </div>
-      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
-        <label style="font-size:.74rem;color:#5f6f82;">Unidade:
-          <select id="sci-by" onchange="fetchSciReport()" style="font-size:.74rem;padding:.25rem .4rem;border:1px solid #cfd8e3;border-radius:4px;">
-            <option value="event">evento (objeto rastreado)</option>
-            <option value="detection">detecção (registro)</option>
-          </select>
-        </label>
-        <a class="btn" id="sci-export-json" href="/api/validation/export?format=json" style="text-decoration:none;font-size:.78rem;">Exportar relatório (JSON)</a>
-        <a class="btn" id="sci-export-csv" href="/api/validation/export?format=csv" style="text-decoration:none;font-size:.78rem;">Exportar relatório (CSV)</a>
-      </div>
-    </div>
-
-    <div id="sci-summary" style="font-size:.78rem;color:#2c3e52;margin-top:.8rem;">Carregando…</div>
-
-    <div style="overflow-x:auto;margin-top:.7rem;">
-      <table style="width:100%;border-collapse:collapse;font-size:.76rem;" id="sci-class-table">
-        <thead><tr style="text-align:left;color:#5f6f82;border-bottom:1px solid #e3e8ee;">
-          <th style="padding:.35rem;">Classe / infração</th><th style="padding:.35rem;">n</th><th style="padding:.35rem;">TP</th>
-          <th style="padding:.35rem;">FP</th><th style="padding:.35rem;">FN</th><th style="padding:.35rem;">Precisão (IC 95%)</th>
-          <th style="padding:.35rem;">Revocação (IC 95%)</th><th style="padding:.35rem;">F1</th><th style="padding:.35rem;">Por origem</th>
-          <th style="padding:.35rem;">Pendentes</th>
-        </tr></thead>
-        <tbody id="sci-class-body"></tbody>
-      </table>
-    </div>
-
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
-      <div>
-        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Matriz de confusão (linhas = predito, colunas = real)</div>
-        <div id="sci-matrices" style="font-size:.74rem;"></div>
-      </div>
-      <div>
-        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Configuração do experimento</div>
-        <div id="sci-config" style="font-size:.72rem;color:#2c3e52;"></div>
-      </div>
-    </div>
-
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1.25rem;margin-top:1rem;">
-      <div>
-        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Ground truth de contagem</div>
-        <form id="gt-form" onsubmit="saveGroundTruth(event)" style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem .6rem;font-size:.74rem;">
-          <label style="grid-column:1 / -1;">Câmera / vídeo
-            <input id="gt-camera" list="gt-camera-list" required placeholder="ex.: video:A001_..._C001.mov" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;">
-            <datalist id="gt-camera-list"></datalist>
-          </label>
-          <label>Veículos que cruzaram a linha (real)<input id="gt-vehicles" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
-          <label>Contagem do sistema (opcional)<input id="gt-system" type="number" min="0" placeholder="usa o resumo offline" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
-          <label>Motos sem capacete (real)<input id="gt-helmet" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
-          <label>Contramão (real)<input id="gt-wrongway" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
-          <label>Sem cinto (real)<input id="gt-seatbelt" type="number" min="0" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
-          <label>Observações<input id="gt-notes" style="width:100%;padding:.3rem;border:1px solid #cfd8e3;border-radius:4px;"></label>
-          <div style="grid-column:1 / -1;"><button class="btn primary" type="submit" style="font-size:.76rem;">Salvar gabarito</button>
-            <span style="color:#6b7c8f;margin-left:.4rem;">Campos vazios não entram no cálculo.</span></div>
-        </form>
-      </div>
-      <div>
-        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin-bottom:.35rem;">Erro de contagem (sistema × real)</div>
-        <div id="sci-counting" style="font-size:.74rem;"></div>
-        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Velocidade estimada (proxy)</div>
-        <div id="sci-speed" style="font-size:.74rem;"></div>
-        <div style="font-weight:600;font-size:.8rem;color:#24364a;margin:.8rem 0 .35rem;">Ablação do pós-processamento</div>
-        <div id="sci-ablation" style="font-size:.74rem;"></div>
       </div>
     </div>
   </div>
@@ -1880,6 +1973,7 @@
   let academicMode = false;
   // Dois modos: "Operação" (padrão, voltado a quem usa no dia a dia) e "Banca (validação)",
   // com todas as métricas e ferramentas da avaliação do TCC. A escolha fica salva no navegador.
+  let bancaSavedCam = '';
   function setMode(mode) {
     mode = mode === 'banca' ? 'banca' : 'op';
     academicMode = mode === 'banca';
@@ -1891,12 +1985,55 @@
       b.classList.toggle('active', m === mode); b.setAttribute('aria-checked', String(m === mode));
     }
     const batchTab = document.getElementById('upload-tab-batch');
-    if (!academicMode && batchTab && batchTab.style.display === 'block') switchUploadTab('image');
+    if (academicMode && batchTab && batchTab.style.display === 'block') switchUploadTab('image');
     try { localStorage.setItem('visiovia.mode', mode); } catch (e) {}
+    const gf = document.getElementById('global-cam-filter');
+    if (academicMode) {
+      // a banca vê o trabalho inteiro: um filtro de câmera esquecido mudaria os números sem aviso.
+      // Guarda a escolha para devolver ao voltar para a Operação.
+      if (gf && gf.value) { bancaSavedCam = gf.value; gf.value = ''; if (typeof onGlobalCameraChange === 'function') onGlobalCameraChange(); }
+      try { if (zoneDrawing) cancelZoneDraw(); } catch (e) { /* na carga inicial o editor ainda não existe (let ainda não declarado) */ }
+      document.body.classList.remove('show-line-adjust');
+      loadBancaIntro();
+    } else if (bancaSavedCam && gf && !gf.value && [...gf.options].some(o => o.value === bancaSavedCam)) {
+      gf.value = bancaSavedCam; bancaSavedCam = '';
+      if (typeof onGlobalCameraChange === 'function') onGlobalCameraChange();
+    }
     // gráficos recalculam a largura depois que cartões aparecem/somem
     setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
   }
   function toggleAcademic() { setMode(academicMode ? 'op' : 'banca'); }
+
+  /* ── Banca: números do roteiro (mesmas APIs do mapa e da tabela de modelos) ── */
+  const fmtInt = n => Number(n || 0).toLocaleString('pt-BR');
+  async function loadBancaIntro() {
+    try {
+      const h = await fetch('/api/campus/hotspots').then(r => r.ok ? r.json() : null);
+      const t = h && h.totals;
+      document.getElementById('bi-campus').textContent = t
+        ? `${fmtInt(t.violations)} ${t.violations === 1 ? 'suspeita' : 'suspeitas'} de infração em ${fmtInt(t.locations)} ${t.locations === 1 ? 'ponto' : 'pontos'} (sem as descartadas na conferência).`
+        : 'Sem dados agora.';
+    } catch (e) { document.getElementById('bi-campus').textContent = 'Sem dados agora.'; }
+    try {
+      const d = await fetch('/api/validation/models').then(r => r.ok ? r.json() : null);
+      const hm = d && (d.models || []).find(m => m.model === 'helmet');
+      const total = d ? (d.models || []).reduce((a, m) => a + (m.validated || 0), 0) : 0;
+      const pct = v => String(v).replace('.', ',');
+      document.getElementById('bi-models').textContent = hm && hm.validated
+        ? `Capacete: ${pct(hm.precision_pct)}% de precisão (IC 95%: ${pct(hm.ci95_low)}–${pct(hm.ci95_high)}%) em ${fmtInt(hm.validated)} conferências`
+          + (hm.reliable === false ? ', amostra pequena' : '') + `; ${fmtInt(total)} detecções conferidas no total.`
+        : 'Sem conferências ainda.';
+    } catch (e) { document.getElementById('bi-models').textContent = 'Sem dados agora.'; }
+  }
+  document.querySelectorAll('.bi-step').forEach(b => b.addEventListener('click', ev => {
+    const el = document.getElementById(b.dataset.go); if (!el) return;
+    ev.preventDefault();
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    // foco no próprio cartão (leitor de tela continua dali); o tabindex sai quando o foco sai
+    el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true });
+    el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+  }));
   { let saved = 'op'; try { saved = localStorage.getItem('visiovia.mode') || 'op'; } catch (e) {}
     const q = new URLSearchParams(location.search).get('modo'); setMode(q || saved); }   // ?modo=banca abre direto na banca
 
@@ -3802,7 +3939,7 @@
   }
 
   /* ── Polling ────────────────────────────────────────────── */
-  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); fetchSciReport(); }
+  function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); fetchSciReport(); if (academicMode) loadBancaIntro(); }
   refresh();
   setInterval(refresh, 3000);
   window.addEventListener('beforeunload', () => stopLive());

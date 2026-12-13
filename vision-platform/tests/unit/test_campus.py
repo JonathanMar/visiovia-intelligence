@@ -562,3 +562,27 @@ def test_remarcar_apaga_a_amostra_anterior_da_validacao(admin, campus, monkeypat
     jsons = sorted(str(p.relative_to(base)) for p in base.rglob(f"{did}.json"))
     imgs = list(base.rglob(f"images/{did}.*"))
     assert jsons == [f"motorcycle/incorreto/{did}.json"] and len(imgs) == 1
+
+
+def test_banca_mostra_so_o_trabalho_e_a_camera():
+    html = open(os.path.join(os.path.dirname(__file__), "..", "..", "services", "inference-service",
+                             "static", "index.html"), encoding="utf-8").read()
+    # apresentação com roteiro: cada passo leva a um cartão que existe
+    assert 'id="banca-intro"' in html and 'id="banca-cam-head"' in html
+    import re
+    for alvo in re.findall(r'class="bi-step" data-go="([a-z-]+)"', html):
+        assert f'id="{alvo}"' in html
+    # o resto (operação, registros, limpar dados, configuração do local) fica fora da banca
+    regra = html[html.index("Banca: só o trabalho"):html.index("na banca não há")]
+    for sel in ("#stats-grid", "#analytics-grid", "#benchmark-card", "#records-card", "#btn-reset-db",
+                "#global-cam-filter", ".preset-bar", "#lv-zones"):
+        assert sel in regra
+    assert "#live-card" in html and "#upload-card" in html   # câmera ao vivo e envio de mídia continuam
+    # ordem do HTML = ordem da banca (Tab e leitor de tela seguem a tela)
+    pos = [html.index(f'id="{i}"') for i in ("banca-intro", "campus-card", "model-metrics-card", "sci-report-card",
+                                              "banca-cam-head", "live-card", "upload-card")]
+    assert pos == sorted(pos)
+    # leitor não vê botões que dariam 403
+    for b in ('id="btn-start"', 'id="btn-process-image"', 'id="btn-process-video"'):
+        tag = html[html.rindex("<button", 0, html.index(b)):html.index(b)]
+        assert "op-write" in tag
