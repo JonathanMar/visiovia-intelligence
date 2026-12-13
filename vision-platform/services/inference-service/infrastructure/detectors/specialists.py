@@ -55,6 +55,18 @@ def rider_box(bbox) -> list[float]:
     return expand_box(bbox, 0.25, 1.2, 0.25, 0.05)
 
 
+SMALL_MOTO_PX = 96   # moto mais baixa que isso (pixels): o recorte justo fica pequeno demais para o capacete
+SMALL_MOTO_CONF = 0.45   # no recorte largo, pedestre atrás de moto estacionada saía com 0,43–0,44
+MAX_WIDE_CROPS = 6       # teto por imagem: uma foto com dezenas de motos pequenas não multiplica as inferências
+
+
+def context_box(bbox) -> list[float]:
+    """Moto pequena (longe da câmera): recorte largo em volta, parecido com as cenas do treino.
+    No recorte justo de ~40 px o modelo não acha nada; com o contexto, o garupa sem capacete
+    do vídeo auditorio_10 aparece com confiança 0,47–0,66 (medido)."""
+    return expand_box(bbox, 4.0, 4.6, 4.0, 2.0)
+
+
 def vehicle_box(bbox) -> list[float]:
     return expand_box(bbox, 0.05, 0.05, 0.05, 0.05)
 
@@ -163,11 +175,22 @@ def analyze_image(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[Spe
     def big(b, min_px):
         return (b[2] - b[0]) * W >= min_px and (b[3] - b[1]) * H >= min_px
 
-    motos = [rider_box(d["bbox"]) for d in coco_dets if d.get("label") == "motorcycle" and big(d["bbox"], 24)]
+    moto_boxes = [d["bbox"] for d in coco_dets if d.get("label") == "motorcycle" and big(d["bbox"], 24)]
+    motos = [rider_box(b) for b in moto_boxes]
     vehicles = [vehicle_box(d["bbox"]) for d in coco_dets if d.get("label") in VEHICLE_LABELS and big(d["bbox"], 64)]
     models = {"helmet": helmet.enabled, "seatbelt": seatbelt.enabled}
 
-    h_dets = [d for d in helmet.detect(frame, motos) if not (_center_in(d, vehicles) and not _center_in(d, motos))]
+    h_dets = helmet.detect(frame, motos)
+    small = sorted((d for d in coco_dets if d.get("label") == "motorcycle" and big(d["bbox"], 24)
+                    and (d["bbox"][3] - d["bbox"][1]) * H < SMALL_MOTO_PX),
+                   key=lambda d: -(d.get("confidence") or 0))[:MAX_WIDE_CROPS]
+    for b in (d["bbox"] for d in small):   # moto pequena: só vale o que cair em cima dela (o recorte largo pega a rua toda)
+        near = [[b[0], rider_box(b)[1], b[2], b[3]]]    # em cima da moto: entre as rodas, na altura do piloto
+        extra = [d for d in helmet.detect_region(frame, context_box(b))
+                 if d["confidence"] >= SMALL_MOTO_CONF and _center_in(d, near)]
+        # só preenche lacuna: não troca a classe de uma cabeça que o recorte justo já viu
+        h_dets += [d for d in agnostic_nms(extra) if all(_iou(d["bbox"], o["bbox"]) < 0.3 for o in h_dets)]
+    h_dets = [d for d in h_dets if not (_center_in(d, vehicles) and not _center_in(d, motos))]
     s_dets = [d for d in seatbelt.detect(frame, vehicles) if not (_center_in(d, motos) and not _center_in(d, vehicles))]
     any_vehicle = any(d.get("label") in VEHICLE_LABELS | {"motorcycle"} for d in coco_dets)   # de qualquer tamanho
     if single_model_without_vehicle and not any_vehicle and h_dets and s_dets:

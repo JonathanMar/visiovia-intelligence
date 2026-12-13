@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../services/infer
 os.environ.setdefault("RTSP_URL", "rtsp://test:test@localhost/stream")
 
 from infrastructure.detectors.specialists import (  # noqa: E402
-    HELMET_CLASSES, SEATBELT_CLASSES, SpecialistModel, agnostic_nms, analyze_image, rider_box,
+    HELMET_CLASSES, SEATBELT_CLASSES, SpecialistModel, agnostic_nms, analyze_image, context_box, rider_box,
 )
 
 
@@ -86,3 +86,68 @@ class TestAnalyzeImage:
 
     def test_recorte_do_piloto(self):
         assert rider_box([0.4, 0.5, 0.6, 0.9])[1] == pytest.approx(0.02)
+
+
+class ByCallONNX:
+    """Resposta por chamada: {índice: (classe, conf, [cx, cy] na imagem inteira)}. Chamadas: imagem
+    inteira, recortes justos das motos e, por último, o recorte largo de cada moto pequena."""
+
+    def __init__(self, answers, regions):
+        self.answers, self.regions, self.n = answers, regions, 0
+
+    def predict_with_metadata(self, crop):
+        h, w = crop.shape[:2]
+        out = np.zeros((1, 6, 20), np.float32)
+        if self.n in self.answers:
+            cls, conf, (gx, gy) = self.answers[self.n]
+            r = self.regions[self.n]                     # região (normalizada) do recorte desta chamada
+            cx = (gx - r[0]) / (r[2] - r[0]) * 640; cy = (gy - r[1]) / (r[3] - r[1]) * 640
+            bw = 0.02 / (r[2] - r[0]) * 640; bh = 0.04 / (r[3] - r[1]) * 640   # mesma cabeça nos dois recortes
+            out[0, :4, 0] = [cx, cy, bw, bh]
+            out[0, 4 + cls, 0] = conf
+        self.n += 1
+        meta = {"pad_x": 0, "pad_y": 0, "scale_x": 640 / w, "scale_y": 640 / h, "orig_w": w, "orig_h": h}
+        return [out], meta
+
+
+class TestMotoPequena:
+    """Moto longe da câmera (< 96 px): o recorte justo é pequeno demais; o largo acha o garupa."""
+
+    MOTO = [0.45, 0.5, 0.5, 0.7]                          # 40 x 80 px no quadro de 800 x 400
+
+    def run(self, answers, moto=None):
+        moto = moto or self.MOTO
+        regions = [[0, 0, 1, 1], rider_box(moto), context_box(moto)]
+        hf = ByCallONNX(answers, regions)
+        dets, _ = analyze_image(FRAME, [{"label": "motorcycle", "bbox": moto}],
+                                model("helmet", HELMET_CLASSES, hf), model("seatbelt", SEATBELT_CLASSES, FakeONNX(0, 0.0)))
+        return [d for d in dets if d["source_model"] == "helmet"], hf.n
+
+    def test_recorte_largo_acha_garupa_sem_capacete(self):
+        dets, calls = self.run({2: (1, 0.6, [0.475, 0.5])})
+        assert calls == 3 and [d["label"] for d in dets] == ["BikesNoHelmets"]
+
+    def test_moto_grande_nao_usa_recorte_largo(self):
+        _, calls = self.run({}, moto=[0.3, 0.3, 0.5, 0.9])          # 240 px de altura
+        assert calls == 2
+
+    def test_pedestre_fora_da_moto_nao_conta(self):
+        dets, _ = self.run({2: (1, 0.9, [0.56, 0.5])})              # ao lado, não em cima da moto
+        assert dets == []
+
+    def test_confianca_baixa_no_recorte_largo_nao_conta(self):
+        dets, _ = self.run({2: (1, 0.44, [0.475, 0.5])})
+        assert dets == []
+
+    def test_nao_troca_o_que_o_recorte_justo_ja_viu(self):
+        dets, _ = self.run({1: (1, 0.5, [0.475, 0.5]), 2: (0, 0.9, [0.475, 0.5])})
+        assert [(d["label"], d["confidence"]) for d in dets] == [("BikesNoHelmets", pytest.approx(0.5))]
+
+    def test_teto_de_recortes_largos_por_imagem(self):
+        # foto com 10 motos pequenas: imagem inteira + 10 recortes justos + no máximo MAX_WIDE_CROPS largos
+        from infrastructure.detectors.specialists import MAX_WIDE_CROPS
+        motos = [{"label": "motorcycle", "confidence": 0.5 + i / 100, "bbox": [0.05 + i * 0.09, 0.5, 0.1 + i * 0.09, 0.7]}
+                 for i in range(10)]
+        hf = FakeONNX(0, 0.0)
+        analyze_image(FRAME, motos, model("helmet", HELMET_CLASSES, hf), model("seatbelt", SEATBELT_CLASSES, FakeONNX(0, 0.0)))
+        assert len(hf.crops) == 1 + 10 + MAX_WIDE_CROPS

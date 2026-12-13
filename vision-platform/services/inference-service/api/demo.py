@@ -44,7 +44,7 @@ SAMPLES = [
     ("campus-auditorio-sem-capacete-2", "Auditório: os dois sem capacete", "capacete"),
     ("campus-auditorio-garupa-sem-capacete", "Auditório: garupa sem capacete (reta)", "capacete"),
     ("campus-eng-agronomica-sem-capacete-2", "Eng. Agronômica: piloto sem capacete", "capacete"),
-    ("campus-eng-agronomica-garupa", "Eng. Agronômica: piloto sem, garupa com", "capacete"),
+    ("campus-eng-agronomica-garupa", "Eng. Agronômica: piloto sem capacete, garupa com", "capacete"),
     ("campus-eng-agronomica-de-costas", "Eng. Agronômica: capacete na mão", "capacete"),
     ("campus-auditorio-garupa-de-costas", "Auditório: garupa sem capacete (curva)", "capacete"),
     ("campus-predio-info-sem-cinto", "Prédio de Informática: sem cinto", "cinto"),
