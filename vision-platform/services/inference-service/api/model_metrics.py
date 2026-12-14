@@ -26,6 +26,15 @@ from infrastructure.database.database import SessionLocal
 from infrastructure.database.models import DetectionModel
 
 from domain.zone_rules import ZONE_CATEGORIES
+from infrastructure.detectors.plugins import PLUGIN_PREFIX, get_plugins
+
+
+def _plugin_display(category: str) -> str:
+    for p in get_plugins():
+        for c in p.spec.classes:
+            if c.category == category:
+                return c.display or c.label
+    return category
 
 router = APIRouter(prefix="/api")
 
@@ -98,6 +107,8 @@ def model_of(source_model: Optional[str], category: Optional[str], label: Option
         return "seatbelt"
     if src.startswith("phone") or cat == "phone_violation":
         return "phone"
+    if src.startswith(PLUGIN_PREFIX):
+        return src                     # modelo extra: "plugin:<nome>"
     return "coco"
 
 
@@ -133,10 +144,16 @@ def summarize_validations(rows: Iterable[tuple]) -> list[dict]:
             slot = acc.setdefault(key, [0, 0, 0])
             slot[0 if is_correct is True else 1 if is_correct is False else 2] += cnt
     out = []
-    for m, name in MODELS.items():
+    names = dict(MODELS)
+    for p in get_plugins():          # modelos extras (models_local/plugins.json)
+        names.setdefault(p.source, f"{p.spec.title} (modelo extra)")
+    for m in sorted({mm for mm, _ in acc} - set(names)):   # extra que gravou e depois saiu do JSON
+        if m.startswith(PLUGIN_PREFIX):
+            names[m] = f"{m[len(PLUGIN_PREFIX):]} (modelo extra, fora do plugins.json)"
+    for m, name in names.items():
         total = acc.get((m, None), [0, 0, 0])
         classes = [
-            {"category": c, "name": CATEGORY_NAMES.get(c, c), **_cell(*v)}
+            {"category": c, "name": CATEGORY_NAMES.get(c) or _plugin_display(c), **_cell(*v)}
             for (mm, c), v in sorted(acc.items(), key=lambda kv: str(kv[0][1])) if mm == m and c is not None
         ]
         out.append({"model": m, "name": name, **_cell(*total), "by_category": classes,
@@ -193,4 +210,35 @@ def validation_by_model(camera_id: Optional[str] = Query(default=None), format: 
         "note": ("Precisão = corretas / validadas (das detecções que o modelo apontou, quantas estavam certas), "
                  "com intervalo de confiança de Wilson 95%. Não mede objetos que o modelo deixou de detectar "
                  "(recall); para isso use o gabarito por vídeo."),
+    }
+
+
+BUILTIN_FILES = {
+    "coco": ("COCO_MODEL_PATH", True),
+    "helmet": ("MODEL_PATH", True),
+    "seatbelt": ("SEATBELT_MODEL_PATH", True),
+    "phone": ("VIDEO_PHONE_MODEL_PATH", False),   # opcional: sem ele, o celular em vídeo fica desligado
+}
+
+
+@router.get("/models")
+def list_models():
+    """Modelos do sistema e modelos extras (plugins), com o motivo quando um extra não carregou.
+
+    Só nomes de arquivo saem daqui, nunca o caminho no servidor.
+    """
+    from pathlib import Path
+
+    from core.settings import settings
+
+    builtin = []
+    for key, (attr, required) in BUILTIN_FILES.items():
+        path = Path(getattr(settings, attr, "") or "")
+        builtin.append({"name": key, "title": MODELS.get(key, key), "file": path.name,
+                        "present": path.is_file(), "required": required})
+    return {
+        "builtin": builtin,
+        "plugins": [p.describe() for p in get_plugins()],
+        "plugins_file": Path(settings.PLUGINS_PATH).name,
+        "docs": "docs/NOVOS_MODELOS.md",
     }

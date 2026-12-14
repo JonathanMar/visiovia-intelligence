@@ -11,6 +11,7 @@ Execute com:
 
 import sys
 import os
+import tempfile
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,7 +23,7 @@ sys.path.insert(
 )
 
 os.environ["RTSP_URL"] = "rtsp://test:test@localhost/stream"
-os.environ["SQLITE_PATH"] = "/tmp/visiovia_test_api.db"
+os.environ["SQLITE_PATH"] = os.path.join(tempfile.gettempdir(), "visiovia_test_api.db")
 
 # Importa o app sem o lifespan completo (workers não são iniciados pelo TestClient)
 from main import app  # noqa: E402
@@ -225,3 +226,13 @@ class TestHeatmapEndpoint:
         assert "data" in data
         assert isinstance(data["data"], list)
 
+
+
+def test_api_models_lista_os_modelos_sem_caminhos():
+    """GET /api/models: modelos do sistema + extras (docs/NOVOS_MODELOS.md), só com nomes de arquivo."""
+    r = client.get("/api/models")
+    assert r.status_code == 200
+    body = r.json()
+    assert {m["name"] for m in body["builtin"]} == {"coco", "helmet", "seatbelt", "phone"}
+    assert all("/" not in m["file"] and "\\" not in m["file"] for m in body["builtin"])
+    assert isinstance(body["plugins"], list)

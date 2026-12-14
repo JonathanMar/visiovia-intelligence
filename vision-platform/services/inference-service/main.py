@@ -54,6 +54,11 @@ async def lifespan(application: FastAPI):
     stream_ticket._tailnet_host()
     logger.info(f"Frames serão salvos em: {settings.FRAMES_DIR}")
 
+    # ── Modelos extras (models_local/plugins.json): carrega em thread para os erros saírem no log já no início ──
+    import threading
+    from infrastructure.detectors.plugins import get_plugins
+    threading.Thread(target=get_plugins, name="plugins-load", daemon=True).start()
+
     processes: list[mp.Process] = []
 
     if not settings.ENABLE_BACKGROUND_PIPELINE:

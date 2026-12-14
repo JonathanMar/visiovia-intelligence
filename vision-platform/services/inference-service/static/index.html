@@ -1499,7 +1499,7 @@
         <div style="font-size:.72rem;color:#6b7c8f;margin-top:.2rem;"><span class="banca-only">Conferência manual para apuração de acurácia (TCC).</span><span class="op-only">Confira cada ocorrência: marque se o sistema acertou ou errou.</span></div>
       </div>
       <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;">
-        <div class="pills">
+        <div class="pills" id="det-filters">
           <div class="pill active" onclick="setFilter(this,null)">Todas</div>
           <div class="pill" onclick="setFilter(this,'vehicle')">Veículos</div>
           <div class="pill" onclick="setFilter(this,'person')">Pessoas</div>
@@ -1728,6 +1728,42 @@
     'moto_overload_violation','forbidden_crossing_violation','stop_sign_violation',
     'animal_abandoned_violation','animal_transport_violation','phone_violation',
     'bike_lane_violation','bus_lane_violation','bus_stop_violation','intersection_block_violation','solid_line_violation','red_light_violation'];
+
+  // Modelos extras (models_local/plugins.json, docs/NOVOS_MODELOS.md): categoria → {display, violation}.
+  // Preenchido por loadPluginModels(); os rótulos, cores e filtros abaixo consultam este mapa.
+  const PLUGIN_CATS = {};
+  const pluginLabel = c => PLUGIN_CATS[c] ? PLUGIN_CATS[c].display : null;
+  async function loadPluginModels() {
+    let data;
+    try {
+      const r = await fetch('/api/models', { credentials: 'same-origin' });
+      if (!r.ok) return;
+      data = await r.json();
+    } catch (e) { return; }
+    for (const p of (data.plugins || [])) {
+      if (!p.enabled) continue;
+      for (const c of (p.classes || [])) {
+        if (PLUGIN_CATS[c.category]) continue;
+        PLUGIN_CATS[c.category] = { display: String(c.display || c.category), violation: !!c.violation, model: p.title };
+        if (c.violation && !VIOLATION_CATS.includes(c.category)) VIOLATION_CATS.push(c.category);
+        const mk = (onclick, withData) => {
+          const el = document.createElement('div');
+          el.className = 'pill';
+          el.textContent = PLUGIN_CATS[c.category].display;
+          el.title = 'Modelo extra: ' + p.title;
+          if (withData) el.dataset.cat = c.category;
+          el.addEventListener('click', onclick);
+          return el;
+        };
+        const det = document.getElementById('det-filters');
+        if (det) det.appendChild(mk(function () { setFilter(this, c.category); }, false));
+        const rev = document.getElementById('review-filters');
+        if (rev && c.violation) rev.appendChild(mk(() => setReviewFilter(c.category), true));
+        const sel = document.getElementById('rv-correct-cat');
+        if (sel) { const o = document.createElement('option'); o.value = c.category; o.textContent = `${c.category} (${PLUGIN_CATS[c.category].display})`; sel.appendChild(o); }
+      }
+    }
+  }
 
 
   // ── Login: sessão, perfil e administração de usuários ─────────────────────
@@ -1964,7 +2000,7 @@
                  seatbelt_violation:['S/ Cinto','tag-d'], seatbelt_ok:['Cinto OK','tag-v'], wrong_way_violation:['Contramão','tag-d'],
                  illegal_parking_violation:['Estac. proibido','tag-d'], sidewalk_violation:['Na calçada','tag-d'], pedestrian_priority_violation:['Pref. pedestre','tag-d'], crosswalk_stop_violation:['Parado na faixa','tag-d'], moto_overload_violation:['Moto +1 passag.','tag-d'], forbidden_crossing_violation:['Movimento proibido','tag-d'], stop_sign_violation:['Não parou no PARE','tag-d'], bike_lane_violation:['Na ciclofaixa','tag-d'], bus_lane_violation:['Faixa de ônibus','tag-d'], bus_stop_violation:['Parado no ponto','tag-d'], intersection_block_violation:['Parado no cruzamento','tag-d'], solid_line_violation:['Linha contínua','tag-d'], red_light_violation:['Avançou o vermelho','tag-d'],
                  animal_abandoned_violation:['Abandono de animal','tag-d'], animal_transport_violation:['Animal solto no veículo','tag-d'], phone_violation:['Celular ao volante','tag-d'] };
-    const [lbl, cls] = m[cat] || [escA(cat||'Outro'),'tag-o'];
+    const [lbl, cls] = m[cat] || (PLUGIN_CATS[cat] ? [escA(pluginLabel(cat)), PLUGIN_CATS[cat].violation ? 'tag-d' : 'tag-o'] : [escA(cat||'Outro'),'tag-o']);
     return `<span class="tag ${cls}">${lbl}</span>`;
   }
 
@@ -2404,7 +2440,7 @@
 
       // Charts
       const cats = Object.entries(d.by_category || {}).filter(([k]) => k && k !== 'null');
-      donutChart.data.labels = cats.map(([k]) => LABELS[k]||k);
+      donutChart.data.labels = cats.map(([k]) => LABELS[k]||pluginLabel(k)||k);
       donutChart.data.datasets[0].data = cats.map(([,v]) => v);
       donutChart.data.datasets[0].backgroundColor = cats.map(([k]) => COLORS[k]||'#4b5563');
       donutChart.update('none');
@@ -3929,18 +3965,19 @@
 
   function getCategoryColor(cat) {
     const colors = { vehicle:'#4f6ef7', motorcycle:'#f59e0b', person:'#8b5cf6', speed_violation:'#f43f5e', helmet_violation:'#ef4444', seatbelt_violation:'#dc2626', seatbelt_ok:'#10b981', wrong_way_violation:'#be185d', illegal_parking_violation:'#d97706', sidewalk_violation:'#9333ea', pedestrian_priority_violation:'#e11d48', crosswalk_stop_violation:'#a16207', moto_overload_violation:'#db2777', forbidden_crossing_violation:'#ea580c', stop_sign_violation:'#b91c1c', bike_lane_violation:'#0891b2', bus_lane_violation:'#2563eb', bus_stop_violation:'#475569', intersection_block_violation:'#6d28d9', solid_line_violation:'#65a30d', red_light_violation:'#ff1744', other:'#4b5563', phone_violation:'#9f1239' };
-    return colors[cat] || '#4b5563';
+    return colors[cat] || (PLUGIN_CATS[cat] && PLUGIN_CATS[cat].violation ? '#b91c1c' : '#4b5563');
   }
   function getCategoryTagClass(cat) {
     const classes = { vehicle:'tag-v', motorcycle:'tag-m', person:'tag-p', speed_violation:'tag-d', helmet_violation:'tag-d', seatbelt_violation:'tag-d', seatbelt_ok:'tag-v', wrong_way_violation:'tag-d', illegal_parking_violation:'tag-d', sidewalk_violation:'tag-d', pedestrian_priority_violation:'tag-d', crosswalk_stop_violation:'tag-d', moto_overload_violation:'tag-d', forbidden_crossing_violation:'tag-d', stop_sign_violation:'tag-d', bike_lane_violation:'tag-d', bus_lane_violation:'tag-d', bus_stop_violation:'tag-d', intersection_block_violation:'tag-d', solid_line_violation:'tag-d', red_light_violation:'tag-d', other:'tag-o', phone_violation:'tag-d' };
-    return classes[cat] || 'tag-o';
+    return classes[cat] || (PLUGIN_CATS[cat] && PLUGIN_CATS[cat].violation ? 'tag-d' : 'tag-o');
   }
   function getCategoryLabel(cat) {
     const labels = { vehicle:'Veículo', motorcycle:'Moto', person:'Pessoa', speed_violation:'Excesso Vel.', helmet_violation:'Sem Capacete', seatbelt_violation:'Sem Cinto', seatbelt_ok:'Cinto OK', wrong_way_violation:'Contramão', illegal_parking_violation:'Estacionamento proibido', sidewalk_violation:'Veículo na calçada', pedestrian_priority_violation:'Sem preferência ao pedestre', crosswalk_stop_violation:'Parado na faixa', moto_overload_violation:'Moto com +1 passageiro', animal_abandoned_violation:'Animal abandonado ao sair do veículo', animal_transport_violation:'Animal solto em veículo em movimento', forbidden_crossing_violation:'Movimento proibido', stop_sign_violation:'Não parou no PARE', bike_lane_violation:'Veículo na ciclofaixa', bus_lane_violation:'Veículo na faixa de ônibus', bus_stop_violation:'Parado no ponto de ônibus', intersection_block_violation:'Parado no cruzamento', solid_line_violation:'Cruzou linha contínua', red_light_violation:'Avançou o sinal vermelho', other:'Outro', phone_violation:'Celular ao volante' };
-    return labels[cat] || escA(cat);
+    return labels[cat] || escA(pluginLabel(cat) || cat);
   }
 
   /* ── Polling ────────────────────────────────────────────── */
+  loadPluginModels();
   function refresh() { fetchStats(); fetchTimeline(); fetchSpeedTimeline(); fetchDetections(); fetchHeatmap(); fetchCameraComparison(); fetchModelMetrics(); fetchSciReport(); if (academicMode) loadBancaIntro(); }
   refresh();
   setInterval(refresh, 3000);
@@ -4074,7 +4111,7 @@
               stop_sign_violation: 'Não parou no PARE', forbidden_crossing_violation: 'Movimento proibido',
               moto_overload_violation: 'Moto com 3+ ocupantes', animal_abandoned_violation: 'Animal abandonado ao sair do veículo',
               animal_transport_violation: 'Animal solto em veículo em movimento', phone_violation: 'Celular ao volante',
-              bike_lane_violation: 'Veículo na ciclofaixa', bus_lane_violation: 'Veículo na faixa de ônibus', bus_stop_violation: 'Parado no ponto de ônibus', intersection_block_violation: 'Parado no cruzamento', solid_line_violation: 'Cruzou linha contínua', red_light_violation: 'Avançou o sinal vermelho' })[c] || c.replace(/_violation$/, '').replace(/_/g, ' ');
+              bike_lane_violation: 'Veículo na ciclofaixa', bus_lane_violation: 'Veículo na faixa de ônibus', bus_stop_violation: 'Parado no ponto de ônibus', intersection_block_violation: 'Parado no cruzamento', solid_line_violation: 'Cruzou linha contínua', red_light_violation: 'Avançou o sinal vermelho' })[c] || pluginLabel(c) || c.replace(/_violation$/, '').replace(/_/g, ' ');
   }
 
   let hotReq = 0;

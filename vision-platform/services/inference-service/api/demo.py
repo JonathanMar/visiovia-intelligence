@@ -263,7 +263,8 @@ def _summary(detections: list[dict]) -> dict[str, int]:
             continue   # o modelo de cinto às vezes acerta "com cinto" em quem está de moto
         # O modelo de capacete marca "com capacete" com a categoria "motorcycle" (mesma do banco e do
         # painel); no resumo isso contava cada piloto com capacete como mais uma moto.
-        name = "com capacete" if d.get("label") == "BikesHelmets" else SUMMARY.get(d.get("category") or "")
+        name = ("com capacete" if d.get("label") == "BikesHelmets"
+                else SUMMARY.get(d.get("category") or "") or d.get("display"))   # display: modelo extra
         if name:
             out[name] = out.get(name, 0) + 1
     return out

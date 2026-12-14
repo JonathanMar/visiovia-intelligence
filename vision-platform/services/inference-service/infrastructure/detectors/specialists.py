@@ -95,14 +95,18 @@ def vehicle_box(bbox) -> list[float]:
 class SpecialistModel:
     """Um modelo YOLO de 2 classes em ONNX, aplicado à imagem e a recortes dela."""
 
-    def __init__(self, name: str, model_path: str, classes: dict, conf: float, detector=None):
+    def __init__(self, name: str, model_path: str, classes: dict, conf: float, detector=None,
+                 input_size: int = 640, source: Optional[str] = None):
         self.name = name
+        self.source = source or name          # vai para source_model no banco
         self.model_path = model_path
         self.classes = classes
         self.conf = conf
+        self.input_size = input_size
         if detector is None:
             try:
-                detector = ONNXDetector(model_path=model_path, input_width=640, input_height=640, allow_mock=False)
+                detector = ONNXDetector(model_path=model_path, input_width=input_size, input_height=input_size,
+                                        allow_mock=False)
             except Exception as e:
                 logger.warning("[%s] modelo indisponível (%s): %s", name, model_path, e)
                 detector = None
@@ -129,7 +133,8 @@ class SpecialistModel:
         if crop.shape[0] < 16 or crop.shape[1] < 16:
             return []
         outputs, meta = self.detector.predict_with_metadata(np.ascontiguousarray(crop))
-        dets = postprocess_seatbelt(outputs, self.conf, 640, 640, meta)
+        dets = postprocess_seatbelt(outputs, self.conf, self.input_size, self.input_size, meta,
+                                    class_names={k: v[0] for k, v in self.classes.items()})
         cw, ch = x1 - x0, y1 - y0
         out = []
         for d in dets:
@@ -141,7 +146,7 @@ class SpecialistModel:
                 "category": category,
                 "confidence": d["confidence"],
                 "bbox": [(x0 + bx1 * cw) / W, (y0 + by1 * ch) / H, (x0 + bx2 * cw) / W, (y0 + by2 * ch) / H],
-                "source_model": self.name,
+                "source_model": self.source,
             })
         return out
 
@@ -170,7 +175,8 @@ def _center_in(d: dict, regions: list[list[float]]) -> bool:
 
 def analyze_image(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[SpecialistModel] = None,
                   seatbelt: Optional[SpecialistModel] = None,
-                  single_model_without_vehicle: bool = True) -> tuple[list[dict], dict]:
+                  single_model_without_vehicle: bool = True, plugins: Optional[list] = None,
+                  video: bool = False) -> tuple[list[dict], dict]:
     """
     Capacete e cinto numa imagem, coerentes com o veículo (como no vídeo ao vivo):
 
@@ -187,8 +193,20 @@ def analyze_image(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[Spe
       cinto em fotos de moto 3 → 2, capacete em fotos de carro 14 → 5. Exigir a moto (ou o carro)
       para aceitar o especialista foi testado e descartado: a revocação do capacete caía para 0,65–0,70.
 
-    Devolve (detecções, {"helmet": bool, "seatbelt": bool}).
+    - Depois rodam os modelos extras de models_local/plugins.json (plugins.py), cada um nas
+      regiões que o JSON pede; ``video=True`` pula os extras marcados com "video": false.
+
+    Devolve (detecções, {"helmet": bool, "seatbelt": bool, <extra>: bool, ...}).
     """
+    dets, models = _analyze_builtin(frame, coco_dets, helmet, seatbelt, single_model_without_vehicle)
+    from infrastructure.detectors.plugins import run_plugins   # import tardio: plugins importa este módulo
+    extra, extra_models = run_plugins(frame, coco_dets, plugins, video=video)
+    return dets + extra, {**models, **extra_models}
+
+
+def _analyze_builtin(frame: np.ndarray, coco_dets: list[dict], helmet: Optional[SpecialistModel],
+                     seatbelt: Optional[SpecialistModel], single_model_without_vehicle: bool) -> tuple[list[dict], dict]:
+    """Capacete e cinto (a lógica descrita em analyze_image)."""
     helmet = helmet or helmet_model()
     seatbelt = seatbelt or seatbelt_model()
     H, W = frame.shape[:2]

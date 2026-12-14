@@ -382,7 +382,7 @@ def test_video_enviado_roda_capacete_e_cinto(campus, monkeypatch, tmp_path):
         def detect(self, frame):
             return [{"label": "motorcycle", "category": "motorcycle", "confidence": 0.9, "bbox": [0.1, 0.1, 0.5, 0.9]}]
     monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
-    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets: (
+    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets, **kw: (
         [{"label": "BikesNoHelmets", "category": "helmet_violation", "confidence": 0.8, "bbox": [0.2, 0.1, 0.3, 0.2],
           "source_model": "helmet"},
          {"label": "person_with_seatbelt", "category": "seatbelt_ok", "confidence": 0.8, "bbox": [0.6, 0.1, 0.7, 0.2],
@@ -417,7 +417,7 @@ def test_video_celular_ao_volante_vira_uma_suspeita_e_olha_quadros_pulados(campu
         calls.append(crop.shape)
         return [([2, 2, 6, 8], 0.5)] if len(calls) == 3 else []
     monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
-    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets: ([], {}))
+    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets, **kw: ([], {}))
     monkeypatch.setattr(upload_api, "_video_phone_checker",
                         lambda keep_s=0.6: VideoPhoneChecker(infer, VideoPhoneParams(check_dt=0, min_zone_px=0, keep_s=keep_s)))
     monkeypatch.setattr(upload_api, "SessionLocal", campus)
@@ -454,7 +454,7 @@ def test_video_segue_so_com_objetos_se_especialista_falha(campus, monkeypatch, t
         def detect(self, frame):
             return [{"label": "motorcycle", "category": "motorcycle", "confidence": 0.9, "bbox": [0.1, 0.1, 0.5, 0.9]}]
 
-    def quebra(frame, dets):
+    def quebra(frame, dets, **kw):
         raise RuntimeError("modelo corrompido")
     monkeypatch.setattr(upload_api, "_get_coco_detector", lambda: Coco())
     monkeypatch.setattr(upload_api, "analyze_image", quebra)

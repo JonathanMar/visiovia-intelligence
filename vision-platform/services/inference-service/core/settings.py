@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     ROAD_INPUT_WIDTH: int = 1024
     ROAD_INPUT_HEIGHT: int = 1024
 
+    # --- Modelos extras (plugáveis): ver docs/NOVOS_MODELOS.md ---
+    # JSON com a lista de modelos YOLO/ONNX adicionais (ex.: placas de trânsito). Sem o arquivo, nenhum.
+    PLUGINS_PATH: str = str(Path(_MODELS_DIR) / "plugins.json")
+
     # --- Modelo Geral (YOLOv8n COCO) ---
     COCO_MODEL_PATH: str = str(Path(_MODELS_DIR) / "yolov8n.onnx")
     COCO_INPUT_WIDTH: int = 640
