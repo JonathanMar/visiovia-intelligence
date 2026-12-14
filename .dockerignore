@@ -1,0 +1,19 @@
+# Só o necessário vai para a imagem (ver Dockerfile)
+**
+!vision-platform/services/inference-service/
+!validacao/
+!models_local/manifest.json
+!models_local/plugins.example.json
+!models_local/README.md
+!scripts/download_models.py
+!scripts/gerenciar_usuarios.py
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+!**/.env.example
+validacao/capacete_videos/
+validacao/fotos/frames/
+validacao/fotos/capacete_recortes/
+validacao/zonas.json
+validacao/locais_campus.json

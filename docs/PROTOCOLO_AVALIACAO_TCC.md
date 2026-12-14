@@ -96,7 +96,7 @@ Regras:
    o resultado só na partição de **teste** (C007–C012), declarada antes de olhar os números.
 3. O relatório separa as métricas **por origem**: lote de dataset, vídeo gravado, upload e câmera ao vivo.
    A conclusão sobre o campus usa só a origem de campo.
-4. `tcc_validation_results/` contém um **teste de fumaça antigo, com imagens sintéticas** e um detector que pode
+4. `tcc_validation_results/` (removido na versão 1.0.0; continua no histórico do Git) continha um **teste de fumaça antigo, com imagens sintéticas** e um detector que pode
    rodar em modo de demonstração (277 FPS, 3,6 ms por imagem). **Não é evidência experimental** e não deve ser
    citado como resultado.
 

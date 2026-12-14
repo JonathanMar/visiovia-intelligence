@@ -24,8 +24,10 @@ REPO = Path(__file__).resolve().parent.parent
 SERVICE = REPO / "vision-platform" / "services" / "inference-service"
 sys.path.insert(0, str(SERVICE))
 os.environ.setdefault("RTSP_URL", "disabled://cli")
-os.environ.setdefault("SQLITE_PATH", str(Path(os.environ.get("VISIOVIA_DATA_DIR",
-                                                             Path.home() / ".local/share/visiovia-dev")) / "visiovia.db"))
+# Mesma pasta padrão do start.sh (Linux/macOS) e do start.ps1 (Windows)
+_DEFAULT_DATA = (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VisioVia" if os.name == "nt"
+                 else Path.home() / ".local/share/visiovia-dev")
+os.environ.setdefault("SQLITE_PATH", str(Path(os.environ.get("VISIOVIA_DATA_DIR", _DEFAULT_DATA)) / "visiovia.db"))
 
 from infrastructure.database.database import Base, SessionLocal, engine, migrate_database  # noqa: E402
 from infrastructure.database.models import UserModel  # noqa: E402

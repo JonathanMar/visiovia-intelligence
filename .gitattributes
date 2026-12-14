@@ -1,0 +1,24 @@
+# Finais de linha: scripts de shell sempre LF (no Windows, um .sh com CRLF quebra no Git Bash/WSL);
+# scripts do Windows sempre CRLF. O resto segue o padrão do sistema.
+* text=auto
+*.sh      text eol=lf
+*.py      text eol=lf
+Dockerfile text eol=lf
+*.ps1     text eol=crlf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+
+# Binários
+*.jpg  binary
+*.jpeg binary
+*.png  binary
+*.mp4  binary
+*.onnx binary
+*.pt   binary
+*.xlsx binary
+*.pdf  binary
+
+# Estatísticas de linguagem do GitHub: dados e páginas geradas não contam
+*.geojson linguist-generated
+validacao/** linguist-documentation
+docs/** linguist-documentation

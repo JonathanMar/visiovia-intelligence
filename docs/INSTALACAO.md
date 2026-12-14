@@ -1,0 +1,200 @@
+# Instalação e configuração
+
+Três caminhos, do mais simples ao mais flexível. Todos sobem o painel em <http://127.0.0.1:8000>.
+
+| Caminho | Para quem | Precisa de |
+|---|---|---|
+| [Script de instalação](#1-script-de-instalação-recomendado) | quem vai usar ou desenvolver | Python 3.10+ (recomendado 3.12) e Git |
+| [Docker](#2-docker) | quem só quer rodar, sem instalar Python | Docker Desktop (Windows/macOS) ou Docker Engine (Linux) |
+| [Manual](#3-instalação-manual) | quem quer controlar cada passo | Python 3.10+ |
+
+Requisitos de máquina: processador x86-64 ou ARM64 com 4 núcleos e 8 GB de RAM é o confortável. **Não precisa de
+placa de vídeo**: tudo roda em CPU com ONNX Runtime. Espaço: ~1 GB (dependências) + ~100 MB (modelos).
+
+---
+
+## 1. Script de instalação (recomendado)
+
+O script cria o ambiente virtual `.venv`, instala as dependências, cria o `.env` a partir do `.env.example` e baixa
+os modelos (com conferência do SHA-256).
+
+### Windows 10/11
+
+1. Instale o **Python 3.12** em <https://www.python.org/downloads/> e marque **"Add python.exe to PATH"**
+   (ou, no terminal: `winget install Python.Python.3.12`).
+2. Instale o **Git**: <https://git-scm.com/download/win> (ou `winget install Git.Git`).
+3. No **PowerShell**:
+
+   ```powershell
+   git clone https://github.com/JonathanMar/visiovia-intelligence.git
+   cd visiovia-intelligence
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # libera scripts só nesta janela
+   .\scripts\setup.ps1
+   .\start.ps1
+   ```
+
+4. Abra <http://127.0.0.1:8000>. No primeiro acesso, o painel pede para criar o administrador.
+
+Opções: `.\scripts\setup.ps1 -Dev` (ferramentas de teste e qualidade), `-NoModels` (não baixa os modelos);
+`.\start.ps1 -Port 8080`, `-BindHost 0.0.0.0` (aceita outras máquinas da rede), `-Reload` (desenvolvimento).
+Os dados ficam em `%LOCALAPPDATA%\VisioVia\` (troque com `$env:VISIOVIA_DATA_DIR`).
+
+> **WSL**: também funciona. Dentro do Ubuntu do WSL, siga as instruções do Linux.
+
+### Linux (Ubuntu, Debian, Fedora, Arch…)
+
+```bash
+# Ubuntu/Debian: sudo apt install -y git python3 python3-venv
+# Fedora:        sudo dnf install -y git python3
+git clone https://github.com/JonathanMar/visiovia-intelligence.git
+cd visiovia-intelligence
+./scripts/setup.sh
+./start.sh
+```
+
+Opções: `./scripts/setup.sh --dev`, `--no-models`; `./start.sh --port 8080`, `--host 0.0.0.0`, `--reload`.
+Para parar: `Ctrl+C` ou `./stop.sh`. Os dados ficam em `~/.local/share/visiovia-dev/` (troque com
+`VISIOVIA_DATA_DIR=/outro/lugar ./start.sh`).
+
+### macOS (Intel ou Apple Silicon)
+
+```bash
+brew install python@3.12 git        # ou o instalador de python.org
+git clone https://github.com/JonathanMar/visiovia-intelligence.git
+cd visiovia-intelligence
+./scripts/setup.sh
+./start.sh
+```
+
+---
+
+## 2. Docker
+
+Funciona igual no Windows, no macOS e no Linux.
+
+```bash
+git clone https://github.com/JonathanMar/visiovia-intelligence.git
+cd visiovia-intelligence
+python scripts/download_models.py        # baixa os modelos para ./models_local (uma vez)
+docker compose up --build -d
+docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
+```
+
+Abra <http://127.0.0.1:8000> e entre com o usuário criado. O primeiro administrador **precisa** ser criado pelo
+comando acima: por segurança, o painel só cria o primeiro administrador para acessos da própria máquina, e dentro do
+contêiner o navegador não conta como local.
+
+- Banco e imagens ficam no volume `visiovia-data` (sobrevive a `docker compose down`; apague com `down -v`).
+- Configuração: o `vision-platform/services/inference-service/.env` é lido se existir (copie do `.env.example`).
+- Vídeos gravados para o modo ao vivo: descomente a linha `videos_local` em `docker-compose.yml`.
+- Para aceitar acessos de outras máquinas, troque `127.0.0.1:8000:8000` por `8000:8000` (e use HTTPS na frente).
+
+---
+
+## 3. Instalação manual
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate                       # Windows: .venv\Scripts\Activate.ps1
+pip install -r vision-platform/services/inference-service/requirements.txt
+cp vision-platform/services/inference-service/.env.example vision-platform/services/inference-service/.env
+python scripts/download_models.py
+cd vision-platform/services/inference-service
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Iniciado assim (sem `start.sh`), o serviço usa os valores do `.env`; defina `SQLITE_PATH` e `FRAMES_DIR` lá com
+caminhos absolutos que existam.
+
+---
+
+## 4. Modelos
+
+`scripts/download_models.py` baixa os modelos listados em [`models_local/manifest.json`](../models_local/manifest.json)
+da página de *releases* do projeto e confere o SHA-256 de cada um:
+
+```bash
+python scripts/download_models.py             # todos
+python scripts/download_models.py --required  # só os obrigatórios
+python scripts/download_models.py --check     # só confere o que já está na pasta
+```
+
+Sem os obrigatórios (`yolov8n.onnx`, `helmet.onnx`, `seatbelt.onnx`) o painel abre, mas `/health/ready` responde 503
+e as detecções ficam desligadas. O `phone_yolo11s_1280.onnx` é opcional (celular ao volante em vídeos, experimental).
+Para usar outro arquivo, aponte as variáveis `COCO_MODEL_PATH`, `MODEL_PATH`, `SEATBELT_MODEL_PATH` e
+`VIDEO_PHONE_MODEL_PATH` no `.env`. Para acoplar um modelo **novo**, veja [NOVOS_MODELOS.md](NOVOS_MODELOS.md).
+
+### GPU (opcional)
+
+O padrão é CPU. Com placa NVIDIA e CUDA instalados, troque o pacote do ONNX Runtime no ambiente virtual:
+
+```bash
+pip uninstall -y onnxruntime && pip install onnxruntime-gpu==1.18.0
+```
+
+e deixe `INFERENCE_DEVICE=auto` (ou `cuda`) no `.env`.
+
+---
+
+## 5. Configuração (`.env`)
+
+Todas as opções estão comentadas em
+[`vision-platform/services/inference-service/.env.example`](../vision-platform/services/inference-service/.env.example);
+a lista completa com os valores padrão fica em
+[`core/settings.py`](../vision-platform/services/inference-service/core/settings.py). As mais usadas:
+
+| Variável | Padrão | Para que serve |
+|---|---|---|
+| `RTSP_URL` | `disabled://no-camera` | Câmera IP para o pipeline em segundo plano (`./start.sh --mode full --rtsp rtsp://...`) |
+| `ENABLE_BACKGROUND_PIPELINE` | `false` | Liga os processos de captura RTSP (precisa de FFmpeg) |
+| `SQLITE_PATH` / `FRAMES_DIR` | pasta de dados do sistema | Banco e imagens das detecções |
+| `VIDEOS_DIR` | `videos_local/` | Vídeos que aparecem como câmeras no modo ao vivo |
+| `PLUGINS_PATH` | `models_local/plugins.json` | Modelos extras ([NOVOS_MODELOS.md](NOVOS_MODELOS.md)) |
+| `INFERENCE_DEVICE` | `auto` | `cpu`, `cuda` ou automático |
+| `AUTH_SIGNUP_ENABLED` / `DEMO_ENABLED` | `true` | Cadastro aberto e link `/demo` (papel visitante) |
+| `SURVEY_URL` | vazio | Link de questionário mostrado na página `/teste` |
+
+Login, papéis e recuperação de acesso: [AUTENTICACAO.md](AUTENTICACAO.md). Usuários pelo terminal:
+
+```bash
+python scripts/gerenciar_usuarios.py listar
+python scripts/gerenciar_usuarios.py criar maria --papel operador
+python scripts/gerenciar_usuarios.py redefinir-senha maria
+```
+
+---
+
+## 6. Testes
+
+```bash
+./scripts/setup.sh --dev            # Windows: .\scripts\setup.ps1 -Dev
+.venv/bin/python -m pytest          # Windows: .venv\Scripts\python.exe -m pytest
+```
+
+A configuração do pytest está no `pyproject.toml`: o comando roda da raiz do repositório, sem variáveis de ambiente.
+A CI roda os mesmos testes no Linux e no Windows, testa a instalação no Linux, no Windows e no macOS e constrói a
+imagem Docker ([.github/workflows/testes.yml](../.github/workflows/testes.yml)).
+
+---
+
+## 7. Produção
+
+- **Servidor Linux com systemd** (implantação contínua a cada push na `main`): [deploy/local-cd/README.md](../deploy/local-cd/README.md).
+- **Domínio público com HTTPS** pela Vercel, como proxy até o servidor: [deploy/vercel/README.md](../deploy/vercel/README.md).
+- Em rede, ponha HTTPS na frente (proxy reverso) e defina `AUTH_ALLOWED_ORIGINS` com o domínio do proxy.
+
+---
+
+## 8. Problemas comuns
+
+| Sintoma | Causa provável | Solução |
+|---|---|---|
+| `setup.ps1 não pode ser carregado porque a execução de scripts foi desabilitada` | política de execução do Windows | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` na mesma janela |
+| `python` abre a Microsoft Store | atalho do Windows sem Python instalado | instale o Python de python.org e marque "Add to PATH"; o script usa o `py` launcher |
+| `ensurepip is not available` / `No module named venv` | Debian/Ubuntu sem o pacote venv | `sudo apt install python3-venv` |
+| `/health/ready` responde 503 | faltam modelos obrigatórios | `python scripts/download_models.py --check` |
+| `ImportError: libGL.so.1` | Linux mínimo sem bibliotecas gráficas | `sudo apt install libgl1 libglib2.0-0` |
+| `$'\r': command not found` ao rodar `.sh` | arquivo com finais de linha do Windows | `git config core.autocrlf input` e clone de novo (o `.gitattributes` já força LF) |
+| porta 8000 ocupada | outro serviço na porta | `./start.sh --port 8080` ou `.\start.ps1 -Port 8080` |
+| "O primeiro administrador só pode ser criado na própria máquina" | acesso remoto ou Docker | `python scripts/gerenciar_usuarios.py criar admin --papel admin` (no Docker, com `docker compose exec`) |
+| câmera RTSP não abre | FFmpeg ausente ou URL errada | instale o FFmpeg (`apt`/`brew`/`winget install Gyan.FFmpeg`) e teste a URL no VLC |

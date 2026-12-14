@@ -1,0 +1,42 @@
+# Metadados e configuração das ferramentas. As dependências de execução ficam em
+# vision-platform/services/inference-service/requirements*.txt (instaladas por scripts/setup.*).
+[project]
+name = "visiovia-intelligence"
+version = "1.0.0"
+description = "Detecção de condutas de risco no trânsito (capacete, cinto, contramão, celular) com câmeras comuns e conferência humana: YOLO + ONNX Runtime + FastAPI, em CPU."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Jonathan de Oliveira Marcon" }]
+keywords = [
+  "computer-vision", "visao-computacional", "yolo", "onnx", "fastapi", "traffic-safety",
+  "seguranca-viaria", "helmet-detection", "seatbelt-detection", "tcc", "ifsuldeminas",
+]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Framework :: FastAPI",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Scientific/Engineering :: Image Recognition",
+  "Natural Language :: Portuguese (Brazilian)",
+]
+
+[project.urls]
+Homepage = "https://visiovia-intelligence.vercel.app"
+Repository = "https://github.com/JonathanMar/visiovia-intelligence"
+Issues = "https://github.com/JonathanMar/visiovia-intelligence/issues"
+Documentation = "https://github.com/JonathanMar/visiovia-intelligence/tree/main/docs"
+
+[tool.pytest.ini_options]
+testpaths = ["vision-platform/tests"]
+pythonpath = ["vision-platform/services/inference-service"]
+addopts = "-q -p no:cacheprovider"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+extend-exclude = ["videos_local", "models_local", "runs_train"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E501", "E731"]

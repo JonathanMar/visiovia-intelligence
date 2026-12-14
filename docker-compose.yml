@@ -1,0 +1,34 @@
+# VisioVia Intelligence com Docker (Linux, macOS ou Windows com Docker Desktop).
+#
+#   python scripts/download_models.py     # 1. modelos em ./models_local (uma vez)
+#   docker compose up --build             # 2. sobe em http://127.0.0.1:8000
+#   docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
+#                                         # 3. primeiro administrador (no Docker, o navegador não cria)
+#
+# Configuração: vision-platform/services/inference-service/.env (opcional; veja o .env.example).
+services:
+  visiovia:
+    build: .
+    image: visiovia-intelligence:local
+    container_name: visiovia
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"     # troque por "8000:8000" para aceitar acessos de outras máquinas
+    env_file:
+      - path: vision-platform/services/inference-service/.env
+        required: false
+    environment:
+      SQLITE_PATH: /data/visiovia.db
+      FRAMES_DIR: /data/frames
+    volumes:
+      - ./models_local:/opt/visiovia/models_local
+      - visiovia-data:/data
+      # - ./videos_local:/opt/visiovia/videos_local:ro     # vídeos gravados para o modo ao vivo
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+
+volumes:
+  visiovia-data:

@@ -81,8 +81,8 @@ resolve_python() {
   local candidates=()
   [[ -n "${VENV_PY:-}" ]] && candidates+=("$VENV_PY")
   candidates+=(
-    "$HOME/.venvs/visiovia-dev/bin/python"
     "$REPO_ROOT/.venv/bin/python"
+    "$HOME/.venvs/visiovia-dev/bin/python"
     "$(command -v python3 || true)"
   )
   for py in "${candidates[@]}"; do
@@ -97,7 +97,7 @@ resolve_python() {
 PYTHON_BIN="$(resolve_python || true)"
 if [[ -z "$PYTHON_BIN" ]]; then
   echo "Erro: nenhum ambiente Python com uvicorn/fastapi encontrado." >&2
-  echo "Defina VENV_PY=/caminho/para/python ou crie o ambiente ~/.venvs/visiovia-dev." >&2
+  echo "Rode antes ./scripts/setup.sh (cria o .venv) ou defina VENV_PY=/caminho/para/python." >&2
   exit 1
 fi
 

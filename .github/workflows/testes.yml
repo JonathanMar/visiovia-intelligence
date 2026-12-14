@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   unit:
+    # O nome deste job é conferido pelo deploy contínuo (deploy/local-cd/visiovia-deploy.sh): não renomeie.
     name: Testes unitários (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -36,10 +37,113 @@ jobs:
           pip install -r vision-platform/services/inference-service/requirements.txt
           pip install "pytest>=7.4" "pytest-mock>=3.14" "httpx>=0.26,<0.28"
 
-      - name: Rodar testes
-        run: python -m pytest vision-platform/tests/unit -q -p no:cacheprovider
+      - name: Rodar testes (unitários e integração)
+        run: python -m pytest
+
+  unit-windows:
+    name: Testes no Windows (pytest)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      RTSP_URL: disabled://ci
+      ENABLE_BACKGROUND_PIPELINE: "false"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: vision-platform/services/inference-service/requirements*.txt
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r vision-platform/services/inference-service/requirements.txt
+          pip install "pytest>=7.4" "pytest-mock>=3.14" "httpx>=0.26,<0.28"
+
+      - name: Rodar testes (unitários e integração)
+        run: python -m pytest
+
+  instalacao:
+    name: Instalação (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: scripts/setup.sh (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: ./scripts/setup.sh --no-models
+
+      - name: scripts/setup.ps1 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\scripts\setup.ps1 -NoModels
+
+      - name: Manifest dos modelos é legível
+        shell: bash
+        run: python scripts/download_models.py --check || test $? -eq 1
+
+      - name: start.sh sobe e responde (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          ./start.sh --port 8765 > server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8765/health/live && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/health/live
+          curl -sf -o /dev/null http://127.0.0.1:8765/login
+        env:
+          VISIOVIA_DATA_DIR: ${{ runner.temp }}/visiovia
+
+      - name: start.ps1 sobe e responde (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:VISIOVIA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'visiovia'
+          $p = Start-Process pwsh -ArgumentList '-NoProfile', '-File', '.\start.ps1', '-Port', '8765' -PassThru -RedirectStandardOutput server.log -RedirectStandardError server.err
+          $ok = $false
+          foreach ($i in 1..90) {
+            try { if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/health/live).StatusCode -eq 200) { $ok = $true; break } } catch {}
+            Start-Sleep -Seconds 1
+          }
+          if (-not $ok) { Get-Content server.log, server.err -ErrorAction SilentlyContinue; throw 'o serviço não respondeu' }
+          (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/login).StatusCode
+          Stop-Process -Id $p.Id -Force
+
+      - name: Log do serviço (se falhar)
+        if: failure()
+        shell: bash
+        run: cat server.log server.err 2>/dev/null || true
+
+  docker:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build
+        run: docker build -t visiovia-intelligence:ci .
+      - name: Contêiner sobe e responde
+        run: |
+          docker run -d --name vv -p 127.0.0.1:8765:8000 visiovia-intelligence:ci
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8765/health/live && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/health/ready
+          docker exec vv python /opt/visiovia/scripts/gerenciar_usuarios.py listar
+      - name: Log do contêiner (se falhar)
+        if: failure()
+        run: docker logs vv || true
 
   frontend:
+    # Nome conferido pelo deploy contínuo: não renomeie.
     name: Sintaxe do JavaScript das páginas
     runs-on: ubuntu-latest
     timeout-minutes: 5

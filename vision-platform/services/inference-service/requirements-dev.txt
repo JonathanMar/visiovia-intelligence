@@ -6,7 +6,7 @@ pytest>=7.4
 pytest-cov>=4.1
 pytest-asyncio>=0.23
 pytest-mock>=3.14      # para mockar dependências externas (ONNX session, etc.)
-httpx>=0.26            # para testar endpoints FastAPI
+httpx>=0.26,<0.28     # TestClient do Starlette 0.37 (FastAPI 0.111) não roda com httpx 0.28+
 
 # Qualidade de código
 ruff>=0.3           # linter + formatter (substitui flake8 + black)

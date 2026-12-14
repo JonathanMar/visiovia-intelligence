@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Instalação do VisioVia Intelligence no Linux e no macOS.
+#
+#   ./scripts/setup.sh            # ambiente + dependências + .env + modelos obrigatórios e opcionais
+#   ./scripts/setup.sh --dev      # também as ferramentas de desenvolvimento (pytest, ruff, pre-commit)
+#   ./scripts/setup.sh --no-models
+#
+# Depois: ./start.sh   e abra http://127.0.0.1:8000
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVICE_DIR="$REPO_ROOT/vision-platform/services/inference-service"
+VENV_DIR="${VENV_DIR:-$REPO_ROOT/.venv}"
+DEV=false
+MODELS=true
+
+for arg in "$@"; do
+  case "$arg" in
+    --dev) DEV=true ;;
+    --no-models) MODELS=false ;;
+    -h|--help) sed -n 2,9p "$0"; exit 0 ;;
+    *) echo "Opção desconhecida: $arg" >&2; exit 2 ;;
+  esac
+done
+
+step() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'AVISO: %s\n' "$*" >&2; }
+
+step "Python"
+PY="${PYTHON:-}"
+if [[ -z "$PY" ]]; then
+  for c in python3.12 python3.11 python3.10 python3; do
+    if command -v "$c" >/dev/null 2>&1; then PY="$(command -v "$c")"; break; fi
+  done
+fi
+[[ -n "$PY" ]] || { echo "Python 3.10+ não encontrado. Instale (ex.: sudo apt install python3 python3-venv)." >&2; exit 1; }
+"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
+  || { echo "Python 3.10 ou mais novo é necessário ($("$PY" -V))." >&2; exit 1; }
+echo "$("$PY" -V) em $PY"
+
+step "Ambiente virtual ($VENV_DIR)"
+if [[ ! -x "$VENV_DIR/bin/python" ]]; then
+  "$PY" -m venv "$VENV_DIR" || { echo "Falhou. No Debian/Ubuntu: sudo apt install python3-venv" >&2; exit 1; }
+fi
+VPY="$VENV_DIR/bin/python"
+"$VPY" -m pip install --upgrade pip --quiet
+
+step "Dependências"
+"$VPY" -m pip install -r "$SERVICE_DIR/requirements.txt"
+if $DEV; then
+  "$VPY" -m pip install -r "$SERVICE_DIR/requirements-dev.txt"
+  if [[ -d "$REPO_ROOT/.git" ]]; then "$VENV_DIR/bin/pre-commit" install || warn "pre-commit não instalou os hooks"; fi
+fi
+
+step "Configuração (.env)"
+if [[ -f "$SERVICE_DIR/.env" ]]; then
+  echo "Mantido: $SERVICE_DIR/.env já existe."
+else
+  cp "$SERVICE_DIR/.env.example" "$SERVICE_DIR/.env"
+  chmod 600 "$SERVICE_DIR/.env"
+  echo "Criado: $SERVICE_DIR/.env (a partir do .env.example)"
+fi
+
+if $MODELS; then
+  step "Modelos ONNX (models_local/)"
+  "$VPY" "$REPO_ROOT/scripts/download_models.py" || warn "faltou algum modelo obrigatório (veja acima)"
+fi
+
+step "FFmpeg (só para câmera RTSP em segundo plano)"
+if command -v ffmpeg >/dev/null 2>&1; then
+  echo "ok: $(ffmpeg -version | head -n1)"
+else
+  warn "ffmpeg não encontrado. Painel, fotos e vídeos funcionam sem ele; para RTSP: sudo apt install ffmpeg (ou brew install ffmpeg)."
+fi
+
+step "Pronto"
+cat <<EOF
+Para iniciar:   ./start.sh
+Depois abra:    http://127.0.0.1:8000   (o primeiro acesso cria o administrador)
+Testes:         ./scripts/setup.sh --dev && $VENV_DIR/bin/python -m pytest
+Configuração:   $SERVICE_DIR/.env
+EOF

@@ -78,7 +78,7 @@ Por classe (57 inéditas): mAP@50 de 77,2% para "sem cinto" e 69,2% para "com ci
   fotos inéditas.
 - Retreino do cinto de 2026-12-06 (`seatbelt.opencode-retrain-2026-12-06.onnx`): 50,1% de mAP@50 nas mesmas
   57 imagens. **Descartado**, mantido só como arquivo.
-- `tcc_validation_results/`: teste de fumaça com imagens sintéticas. **Não é evidência.**
+- `tcc_validation_results/` (removido na versão 1.0.0; continua no histórico do Git): teste de fumaça com imagens sintéticas. **Não é evidência.**
 
 ## 4.1 Validação complementar (2026-12-09)
 
