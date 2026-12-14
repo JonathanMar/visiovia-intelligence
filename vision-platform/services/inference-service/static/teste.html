@@ -240,6 +240,81 @@
       .sim { grid-template-columns: 1fr; }
       select { font-size: 16px; }
     }
+    /* Mapa 3D do campus: mapa | lista de locais (a lista é também a alternativa acessível ao mapa) */
+    .campus { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: stretch; }
+    .staged { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 14px; border-radius: 8px;
+              background: #fff8e6; border: 1px solid #ecd9a6; color: #5c4400; font-size: .86rem; }
+    .staged svg { flex: none; margin-top: 1px; }
+    .cmap { position: relative; min-height: 440px; height: min(62vh, 560px); border-radius: 10px; overflow: hidden;
+            background: #1b2733 radial-gradient(circle at 50% 45%, #2c3f52, #15202b 70%); }
+    .cmap .maplibregl-canvas:focus-visible { outline: 3px solid #9cb8dc; outline-offset: -3px; }
+    .cmap-msg { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; padding: 24px; text-align: center;
+                color: #c8d3df; font-size: .9rem; }
+    .cmap-chip { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 3; background: rgba(15, 23, 32, .82);
+                 color: #fff; padding: 7px 14px; border-radius: 999px; font-size: .84rem; white-space: nowrap; pointer-events: none;
+                 transition: opacity .6s; }
+    .cmap-chip.off { opacity: 0; }
+    .cmap-reset { position: absolute; left: 10px; top: 10px; z-index: 3; }
+    .cmap.open .cmap-reset { display: none; }
+    .pin { display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 4px; min-height: 44px; min-width: 44px; border-radius: 999px; background: #fff; color: var(--text);
+           border: 0; font: 600 .78rem/1 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif; cursor: pointer; white-space: nowrap;
+           box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+    .pin b { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; color: #fff;
+             background: var(--danger); font-size: .78rem; }
+    .pin.zero b { background: var(--muted); }
+    /* longe: só a bolha com o número (os pinos de locais vizinhos não se cobrem); nome ao passar, focar ou escolher */
+    .cmap.far .pin { padding: 6px; background: transparent; box-shadow: none; }
+    .cmap.far .pin b { min-width: 32px; height: 32px; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); border: 2px solid #fff; }
+    .cmap.far .pin .pn { display: none; }
+    .cmap.far .pin:hover, .cmap.far .pin:focus-visible, .cmap.far .pin[aria-pressed="true"] { background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); padding: 4px 9px 4px 4px; z-index: 2; }
+    .cmap.far .pin:hover .pn, .cmap.far .pin:focus-visible .pn, .cmap.far .pin[aria-pressed="true"] .pn { display: inline; }
+    .pin[aria-pressed="true"] { outline: 3px solid #fde68a; }
+    .pin:focus-visible { outline: 3px solid #9cb8dc; outline-offset: 2px; }
+    .places { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+    .places-tot { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--border); border-radius: 8px; }
+    .places-tot div { padding: 8px 4px; text-align: center; }
+    .places-tot div + div { border-left: 1px solid var(--border); }
+    .places-tot b { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+    .places-tot span { font-size: .72rem; color: var(--muted); }
+    .places ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; overflow-y: auto; }
+    .place { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 10px 12px; min-height: 48px;
+             border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; color: var(--text); cursor: pointer; }
+    .place:hover { border-color: #9cb8dc; }
+    .place:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .place[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); background: var(--primary-soft); }
+    .place strong { font-size: .88rem; }
+    .place .n { grid-row: span 2; align-self: center; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .place small { font-size: .74rem; color: var(--muted); }
+    .cpanel { position: absolute; left: 10px; top: 10px; bottom: 10px; width: min(310px, calc(100% - 20px)); z-index: 4; background: var(--surface);
+              border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); display: flex; flex-direction: column; overflow: hidden; }
+    .cpanel-head { display: flex; align-items: flex-start; gap: 8px; padding: 12px 12px 10px 14px; border-bottom: 1px solid var(--border); }
+    .cpanel-head h3 { margin: 0; font-size: .98rem; line-height: 1.25; }
+    .cpanel-head p { font-size: .76rem; color: var(--muted); margin-top: 2px; }
+    .cpanel-x { margin-left: auto; flex: none; width: 44px; height: 44px; border: 0; border-radius: 8px; background: var(--surface2);
+                color: var(--text); font-size: 1.2rem; cursor: pointer; }
+    .cpanel-x:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .cpanel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 14px; display: grid; gap: 12px; align-content: start; }
+    .ctypes { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: .84rem; }
+    .ctypes li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 2em; gap: 8px; align-items: center; }
+    .ctypes i { height: 6px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
+    .ctypes i::after { content: ""; display: block; height: 100%; width: var(--w); background: var(--danger); }
+    .ctypes b { text-align: right; font-variant-numeric: tabular-nums; }
+    .cshots p { font-size: .8rem; font-weight: 600; margin-bottom: 6px; }
+    .cshots div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .cshot { position: relative; padding: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; cursor: pointer;
+             background: var(--surface2); font: inherit; text-align: left; }
+    .cshot img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+    .cshot span { display: block; padding: 4px 6px; font-size: .72rem; line-height: 1.25; color: var(--text); }
+    .cshot:hover { border-color: var(--primary); }
+    .cshot:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    @media (max-width: 860px) {
+      .campus { grid-template-columns: 1fr; }
+      .cmap { height: 58vh; min-height: 360px; }
+    }
+    @media (max-width: 640px) {
+      .cpanel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 72%; border-radius: 14px 14px 0 0; }
+      .cmap-chip { bottom: auto; top: 62px; max-width: calc(100% - 24px); white-space: normal; text-align: center; }
+    }
   </style>
 </head>
 <body>
@@ -263,6 +338,7 @@
       <p class="muted">Aqui você experimenta a detecção automática usada no TCC:</p>
       <ul>
         <li><strong>Imagens:</strong> escolha um exemplo de moto sem capacete, de motorista sem cinto, de motorista ao celular ou de moto com 3 ou mais pessoas (os primeiros foram gravados no próprio campus), ou envie uma foto sua (do celular ou do computador).</li>
+        <li><strong>Mapa 3D do campus:</strong> veja onde gravamos no IFSULDEMINAS Campus Muzambinho e o que a detecção encontrou em cada lugar.</li>
         <li><strong>Animais (câmera de segurança):</strong> veja como o sistema decide se um animal foi abandonado ao descer de um carro ou se está sendo levado solto num veículo.</li>
         <li><strong>Câmeras ao vivo:</strong> veja a contagem de veículos em câmeras públicas de trânsito.</li>
       </ul>
@@ -396,6 +472,33 @@
           </figure>
         </div>
       </div>
+    </section>
+
+    <section class="card" id="campus-sec" aria-labelledby="t-campus">
+      <div class="head">
+        <div>
+          <h2 id="t-campus">Onde gravamos no campus</h2>
+          <p class="muted">IFSULDEMINAS, Campus Muzambinho, em 3D. Toque ou clique num local para ver o que a detecção encontrou nos vídeos de lá e testar as fotos gravadas ali.</p>
+        </div>
+      </div>
+      <p class="staged"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>
+        <span>As infrações destes vídeos foram encenadas por voluntários para testar a detecção. O mapa mostra onde gravamos, não onde acontecem mais infrações no campus.</span></p>
+      <div class="campus">
+        <div class="cmap" id="cmap" role="region" aria-label="Mapa 3D do campus" aria-describedby="cmap-help">
+          <div class="cmap-msg" id="cmap-msg"><span>O mapa carrega quando você chegar até aqui.</span></div>
+          <p class="sr" id="cmap-help">Mapa interativo. A lista de locais ao lado tem as mesmas informações e funciona pelo teclado.</p>
+        </div>
+        <div class="places">
+          <div class="places-tot" aria-label="Resumo das gravações">
+            <div><b id="cp-locs">—</b><span>locais</span></div>
+            <div><b id="cp-vids">—</b><span>vídeos</span></div>
+            <div><b id="cp-viol">—</b><span>infrações</span></div>
+          </div>
+          <ol id="cp-list" aria-label="Locais gravados"><li class="muted">Carregando…</li></ol>
+          <p class="note">Contagem automática: uma pessoa ainda confere cada caso. Rostos e placas das fotos foram borrados.</p>
+        </div>
+      </div>
+      <p class="sr" id="cp-live" role="status" aria-live="polite"></p>
     </section>
 
     <section class="card" aria-labelledby="t-sim">
@@ -1112,6 +1215,237 @@
     screenText('Você saiu. A câmera continua aberta para quem ainda estiver assistindo.'); refreshCams();
   });
 
+  // ── Mapa 3D do campus ─────────────────────────────────────────────────────
+  // Carrega só quando a seção chega perto da tela (biblioteca + satélite pesam). Abre de cima e faz um
+  // movimento só até a vista 3D (nada de girar sem parar). Os dados vêm de /api/demo/campus, que não
+  // tem nomes de arquivo nem ids: o visitante nunca vê as gravações.
+  const MAPLIBRE = {
+    js:  ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js', 'sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL'],
+    css: ['https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css', 'sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK'],
+  };
+  let CAMPUS_CENTER = [-46.5274, -21.3509];       // trocado pelo centro do GeoJSON quando ele chega
+  const CAT_PT = { helmet_violation: 'Sem capacete', seatbelt_violation: 'Sem cinto', phone_violation: 'Celular ao volante',
+                   moto_overload_violation: 'Moto com 3 ou mais pessoas' };
+  const cmp = { data: null, map: null, pins: [], sel: -1, intro: false, ret: null, started: false };
+  const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+  const fmtDur = s => (s = Number(s) || 0) < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`;
+  const durTxt = (s, pre = '', post = '') => Number(s) > 0 ? `${pre}${fmtDur(s)}${post}` : '';
+  const plural = (n, a, b) => `${fmt(n)} ${Number(n) === 1 ? a : b}`;
+
+  let _ml = null;
+  function loadML() {
+    if (window.maplibregl) return Promise.resolve();
+    return _ml ||= new Promise((ok, fail) => {
+      const l = document.createElement('link');
+      Object.assign(l, { rel: 'stylesheet', href: MAPLIBRE.css[0], integrity: MAPLIBRE.css[1], crossOrigin: 'anonymous' });
+      document.head.appendChild(l);
+      const sc = document.createElement('script');
+      Object.assign(sc, { src: MAPLIBRE.js[0], integrity: MAPLIBRE.js[1], crossOrigin: 'anonymous' });
+      sc.onload = () => ok(); sc.onerror = () => { _ml = null; fail(new Error('Não deu para carregar o mapa.')); };
+      document.head.appendChild(sc);
+    });
+  }
+  function campusStyle(geo) {
+    const kind = k => ['==', ['get', 'kind'], k];
+    return {
+      version: 8,
+      sources: {
+        sat: { type: 'raster', tileSize: 256, maxzoom: 18,
+               tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+               attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' },
+        dem: { type: 'raster-dem', tileSize: 256, maxzoom: 15, encoding: 'terrarium',
+               tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], attribution: 'Relevo: AWS Terrain Tiles' },
+        campus: { type: 'geojson', data: geo, attribution: '© colaboradores do OpenStreetMap' },
+      },
+      terrain: { source: 'dem', exaggeration: 1.4 },
+      sky: { 'sky-color': '#7fb1e3', 'horizon-color': '#e4eef8', 'fog-color': '#eef3f8',
+             'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.85 },
+      layers: [
+        { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.1, 'raster-contrast': 0.06 } },
+        { id: 'areas', type: 'fill', source: 'campus', filter: kind('area'),
+          paint: { 'fill-color': '#4caf7a', 'fill-opacity': 0.18, 'fill-outline-color': '#e8fff0' } },
+        { id: 'roads', type: 'line', source: 'campus', filter: kind('road'), layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint: { 'line-color': '#fff7e0', 'line-opacity': 0.7, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1, 17, 3, 19, 9] } },
+        { id: 'bld', type: 'fill-extrusion', source: 'campus', filter: kind('building'),
+          paint: { 'fill-extrusion-color': ['case', ['==', ['get', 'campus'], true], '#eef2f7', '#c3cad3'],
+                   'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-base': 0,
+                   'fill-extrusion-opacity': 0.92, 'fill-extrusion-vertical-gradient': true } },
+      ],
+    };
+  }
+
+  let _cpLoad = null;
+  function campusLoadData() { return _cpLoad ||= campusFetch(); }     // uma busca só (início e mapa pedem juntos)
+  async function campusFetch() {
+    try { cmp.data = await api('/api/demo/campus'); }
+    catch (e) {
+      _cpLoad = null;
+      $('cp-list').innerHTML = `<li class="msg err">${esc(e.message)}</li><li><button type="button" class="btn ghost small" id="cp-retry">Tentar de novo</button></li>`;
+      return false;
+    }
+    if (cmp.map) campusPins();                  // o mapa abriu antes dos dados: põe os pinos agora
+    const d = cmp.data, t = d.totals || {};
+    $('cp-locs').textContent = fmt(t.locations); $('cp-vids').textContent = fmt(t.videos); $('cp-viol').textContent = fmt(t.violations);
+    $('cp-list').innerHTML = d.locations.length ? d.locations.map((l, i) => `<li><button type="button" class="place" data-i="${i}" aria-pressed="false">
+        <strong>${esc(l.place)}</strong><span class="n" aria-hidden="true">${fmt(l.violations)}</span>
+        <small>${plural(l.violations, 'infração encenada', 'infrações encenadas')} · ${plural(l.videos, 'vídeo', 'vídeos')}${durTxt(l.seconds, ' (', ')')}</small></button></li>`).join('')
+      : '<li class="muted">Nenhum local gravado ainda.</li>';
+    return true;
+  }
+
+  function campusChip(text) {
+    let c = $('cmap-chip');
+    if (!c) { c = document.createElement('div'); c.id = 'cmap-chip'; c.className = 'cmap-chip'; c.setAttribute('aria-hidden', 'true'); $('cmap').append(c); }
+    if (text) { c.textContent = text; c.classList.remove('off'); } else c.classList.add('off');
+  }
+  function campusFinal(ms) {
+    const m = cmp.map; if (!m) return;
+    const pts = (cmp.data?.locations || []).filter(l => l.lat != null);
+    const base = { pitch: 52, bearing: -18, duration: ms, essential: !reduceMotion };
+    if (pts.length > 1) {
+      const b = new maplibregl.LngLatBounds(); pts.forEach(l => b.extend([l.lon, l.lat]));
+      m.fitBounds(b, { ...base, padding: { top: 70, bottom: 60, left: 60, right: 60 }, maxZoom: 17.2 });
+    } else m.easeTo({ ...base, center: pts.length ? [pts[0].lon, pts[0].lat] : CAMPUS_CENTER, zoom: 16.4 });
+  }
+  function campusStopIntro() { if (!cmp.intro) return; cmp.intro = false; cmp.map?.stop(); campusChip(''); }
+
+  async function campusInitMap() {
+    if (cmp.started) return; cmp.started = true;
+    const msg = $('cmap-msg');
+    msg.innerHTML = '<div class="spin" aria-hidden="true" style="margin:0 auto"></div><span>Carregando o mapa 3D…</span>';
+    try {
+      const [geo] = await Promise.all([api('/api/campus/map'), loadML(), campusLoadData()]);
+      if (Array.isArray(geo?.metadata?.center)) CAMPUS_CENTER = geo.metadata.center;
+      const intro = !reduceMotion && cmp.sel < 0 && !!cmp.data;   // já escolheu um local, ou sem dados: sem abertura
+      const m = cmp.map = new maplibregl.Map({
+        container: 'cmap', style: campusStyle(geo), center: CAMPUS_CENTER,
+        zoom: intro ? 15.4 : 16.4, pitch: intro ? 0 : 52, bearing: intro ? 0 : -18, maxPitch: 75, minZoom: 14,
+        maxBounds: [[CAMPUS_CENTER[0] - 0.03, CAMPUS_CENTER[1] - 0.03], [CAMPUS_CENTER[0] + 0.03, CAMPUS_CENTER[1] + 0.03]],
+        attributionControl: false, cooperativeGestures: true,   // a página rola normalmente; o mapa pede Ctrl ou dois dedos
+        locale: { 'CooperativeGesturesHandler.WindowsHelpText': 'Use Ctrl + rolagem para aproximar o mapa',
+                  'CooperativeGesturesHandler.MacHelpText': 'Use ⌘ + rolagem para aproximar o mapa',
+                  'CooperativeGesturesHandler.MobileHelpText': 'Use dois dedos para mexer no mapa',
+                  'NavigationControl.ZoomIn': 'Aproximar', 'NavigationControl.ZoomOut': 'Afastar',
+                  'NavigationControl.ResetBearing': 'Voltar ao norte', 'Map.Title': 'Mapa 3D do campus' },
+      });
+      m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+      m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+      msg.remove();
+      const reset = document.createElement('button');
+      reset.type = 'button'; reset.className = 'btn ghost small cmap-reset'; reset.textContent = 'Ver todos os locais';
+      reset.addEventListener('click', () => { campusClose(); campusFinal(reduceMotion ? 0 : 900); });
+      $('cmap').append(reset);
+      campusPins();
+      const far = () => $('cmap').classList.toggle('far', m.getZoom() < 17);
+      m.on('zoom', far); far();
+      m.on('click', () => campusClose());
+      if (cmp.sel >= 0) { campusSelect(cmp.sel, cmp.ret); return; }   // escolheu na lista enquanto carregava
+      ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'].forEach(ev => m.on(ev, e => { if (e.originalEvent) campusStopIntro(); }));
+      if (!intro) return;
+      // uma abertura só: espera o satélite (até 2,5 s) e desce da vista de cima até a 3D
+      cmp.intro = true; campusChip('IFSULDEMINAS, Campus Muzambinho');
+      await new Promise(res => { if (m.loaded()) res(); else { m.once('load', res); setTimeout(res, 2500); } });
+      if (!cmp.intro) return;
+      await new Promise(res => { m.once('moveend', res); campusFinal(2600); setTimeout(res, 3400); });
+      if (!cmp.intro) return;
+      const t = cmp.data?.totals || {};
+      campusChip(`${plural(t.locations, 'local', 'locais')} · ${plural(t.violations, 'infração encenada', 'infrações encenadas')}`);
+      setTimeout(() => { if (cmp.intro) { cmp.intro = false; campusChip(''); } }, 3000);
+    } catch (e) {
+      // sem WebGL ou sem rede: a lista ao lado continua funcionando
+      cmp.map = null;
+      msg.innerHTML = `<span>Não deu para abrir o mapa 3D neste aparelho.</span><span>A lista de locais ao lado tem as mesmas informações.</span>`;
+    }
+  }
+
+  function campusPins() {
+    const m = cmp.map; if (!m) return;
+    cmp.pins.forEach(mk => mk.remove());
+    cmp.pins = (cmp.data?.locations || []).map((l, i) => {
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'pin' + (l.violations ? '' : ' zero');
+      el.setAttribute('aria-pressed', String(i === cmp.sel));
+      el.setAttribute('aria-label', `${l.place}: ${plural(l.violations, 'infração encenada', 'infrações encenadas')}`);
+      el.innerHTML = `<b>${fmt(l.violations)}</b><span class="pn">${esc(l.place.length > 26 ? l.place.slice(0, 24) + '…' : l.place)}</span>`;
+      el.addEventListener('click', ev => { ev.stopPropagation(); campusSelect(i, el); });
+      return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([l.lon, l.lat]).addTo(m);
+    });
+  }
+  function campusPanel() {
+    let p = $('cpanel');
+    if (!p) { p = document.createElement('div'); p.id = 'cpanel'; p.className = 'cpanel'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-labelledby', 'cpanel-t'); $('cmap').append(p); }
+    return p;
+  }
+  // origem = elemento que abriu (pino ou item da lista): o foco volta para ele ao fechar
+  function campusSelect(i, origem = null) {
+    const l = cmp.data?.locations?.[i]; if (!l) return;
+    campusStopIntro();
+    const fromList = !!origem?.classList?.contains('place');
+    const wasOpen = $('cpanel') && cmp.sel >= 0; cmp.sel = i;
+    if (!wasOpen || origem) cmp.ret = origem || document.activeElement;
+    document.querySelectorAll('#cp-list .place').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
+    cmp.pins.forEach((mk, j) => mk.getElement().setAttribute('aria-pressed', String(j === i)));
+    const types = Object.entries(l.by_type || {}).sort((a, b) => b[1] - a[1]);
+    const tmax = Math.max(1, ...types.map(t => t[1]));
+    const shots = (l.samples || []).map(id => samples.find(s => s.id === id)).filter(Boolean);
+    const p = campusPanel();
+    p.innerHTML = `
+      <div class="cpanel-head"><div><h3 id="cpanel-t">${esc(l.place)}</h3>
+        <p>${plural(l.videos, 'vídeo gravado', 'vídeos gravados')} aqui${durTxt(l.seconds, ', ', ' no total')}</p></div>
+        <button type="button" class="cpanel-x" aria-label="Fechar" data-cact="close">×</button></div>
+      <div class="cpanel-body">
+        ${types.length ? `<div><p class="muted" style="margin-bottom:6px">${plural(l.violations, 'infração encenada detectada', 'infrações encenadas detectadas')}</p>
+          <ul class="ctypes">${types.map(([c, n]) => `<li><span>${esc(CAT_PT[c] || c.replace(/_violation$/, '').replace(/_/g, ' '))}</span><i style="--w:${Math.round(100 * n / tmax)}%" aria-hidden="true"></i><b>${fmt(n)}</b></li>`).join('')}</ul></div>`
+          : '<p class="muted">A detecção não encontrou infrações nos vídeos daqui.</p>'}
+        ${shots.length ? `<div class="cshots"><p>Fotos gravadas aqui: toque para analisar</p><div>${shots.map(s => {
+            const what = s.label.includes(': ') ? s.label.split(': ')[1] : s.label;
+            return `<button type="button" class="cshot" data-cact="run" data-id="${esc(s.id)}" aria-label="Analisar a foto: ${esc(s.label)}">
+              <img src="${esc(s.url)}" alt="" loading="lazy" decoding="async"><span>${esc(what.charAt(0).toUpperCase() + what.slice(1))}</span></button>`; }).join('')}</div></div>` : ''}
+      </div>`;
+    $('cmap').classList.add('open');
+    $('cp-live').textContent = `${l.place}: ${plural(l.violations, 'infração detectada', 'infrações detectadas')}.`;
+    const box = $('cmap'), r = box.getBoundingClientRect();
+    if (fromList && (r.top < 0 || r.bottom > innerHeight)) box.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+    p.querySelector('.cpanel-x').focus({ preventScroll: true });
+    if (cmp.map) {
+      const sheet = matchMedia('(max-width: 640px)').matches;
+      const offset = sheet ? [0, -Math.round(p.offsetHeight / 2)] : [Math.round((p.offsetWidth + 10) / 2), 0];
+      cmp.map.flyTo({ center: [l.lon, l.lat], zoom: 17.3, pitch: 58, offset, duration: reduceMotion ? 0 : 1000 });
+    }
+  }
+  function campusClose() {
+    const p = $('cpanel'); if (!p || cmp.sel < 0) return;
+    const had = p.contains(document.activeElement);
+    p.remove(); cmp.sel = -1; $('cmap').classList.remove('open');
+    document.querySelectorAll('#cp-list .place').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    cmp.pins.forEach(mk => mk.getElement().setAttribute('aria-pressed', 'false'));
+    if (had && cmp.ret && document.contains(cmp.ret)) cmp.ret.focus({ preventScroll: true });
+    cmp.ret = null;
+  }
+  $('cp-list').addEventListener('click', e => {
+    if (e.target.closest('#cp-retry')) { campusLoadData(); return; }
+    const b = e.target.closest('.place'); if (b) campusSelect(+b.dataset.i, b);
+  });
+  $('cmap').addEventListener('keydown', e => { if (e.key === 'Escape' && cmp.sel >= 0) { e.stopPropagation(); campusClose(); } });
+  $('cmap').addEventListener('click', e => {
+    const a = e.target.closest('[data-cact]'); if (!a) return;
+    e.stopPropagation();
+    if (a.dataset.cact === 'close') campusClose();
+    else if (a.dataset.cact === 'run') {
+      // leva a foto para "Testar com imagens", na aba certa, e analisa (o visor rola até a tela)
+      const s = samples.find(x => x.id === a.dataset.id); if (!s) return;
+      if (busy) { $('cp-live').textContent = 'Aguarde: a análise anterior ainda está rodando.'; return; }
+      kind = s.kind;
+      document.querySelectorAll('#img-tabs button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.kind === kind)));
+      renderSamples();
+      focusVerdict = runSample(s.id);
+    }
+  });
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { io.disconnect(); campusInitMap(); } }, { rootMargin: '300px 0px' });
+    io.observe($('campus-sec'));
+  } else campusInitMap();
+
   // ── Início ────────────────────────────────────────────────────────────────
   $('logout').addEventListener('click', async () => {
     try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
@@ -1122,6 +1456,7 @@
     try {
       const info = await api('/api/demo/info');
       samples = info.samples || []; renderTabs(); renderSamples();
+      campusLoadData();         // a lista de locais aparece já; o mapa só quando chegar perto
       if (!samples.length) $('start-first').hidden = true;
       const u = info.user || {};
       $('who').textContent = u.shared ? 'Acesso de demonstração' : (u.full_name || u.username || '');

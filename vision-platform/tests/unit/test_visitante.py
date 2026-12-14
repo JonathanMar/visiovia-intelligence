@@ -910,3 +910,73 @@ def test_teste_de_imagens_tem_visor_envio_e_resultado_escapado():
     assert "esc(s.label)" in js and "esc(title)" in js and "esc(msg)" in js
     # certeza mostrada em % e nunca acima de 100, venha a API em 0–1 ou 0–100
     assert "Math.min(100" in js
+
+
+# ── Mapa 3D do campus no /teste ────────────────────────────────────────────
+
+@pytest.fixture
+def campus_com_dados(db_factory, monkeypatch, tmp_path):
+    import json
+    import api.campus as campus_api
+    monkeypatch.setattr(campus_api, "SessionLocal", db_factory)
+    monkeypatch.setattr(settings, "CAMPUS_LOCATIONS_PATH", str(tmp_path / "locais_campus.json"))
+    monkeypatch.setitem(demo_api._campus_cache, "data", None)
+    (tmp_path / "locais_campus.json").write_text(json.dumps({
+        "celular:auditorio": {"lat": -21.3513, "lon": -46.5288, "place": "Auditório", "note": "anotação interna",
+                              "updated_by": "jonathan", "recordings": [{"file": "IMG_1234_auditorio.MOV", "seconds": 24.0}]},
+        "video:camera_fixa.mp4": {"lat": -21.3509, "lon": -46.5272, "place": "Portaria"},   # não encenado: fora
+        "celular:img-9999": {"lat": None, "lon": None, "pending": True,                   # sem local: id vem do arquivo
+                             "recordings": [{"file": "IMG_9999.MOV", "seconds": 5.0}]},
+    }))
+    db = db_factory()
+    for cat in ("helmet_violation", "helmet_violation", "seatbelt_violation", "vehicle"):
+        db.add(DetectionModel(id=os.urandom(8).hex(), label="x", category=cat, confidence=0.9, bbox=[0, 0, 1, 1],
+                              camera_id="celular:auditorio", source_model="t"))
+    db.commit(); db.close()
+
+
+@pytest.mark.parametrize("entrar", [visitante, demo], ids=["cadastro", "link"])
+def test_visitante_ve_mapa_do_campus_sem_nada_dos_videos(admin, campus_com_dados, entrar):
+    c = entrar()
+    assert c.get("/api/campus/map").status_code == 200              # contorno dos prédios (OpenStreetMap)
+    r = c.get("/api/demo/campus")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    (loc,) = d["locations"]                                          # o vídeo sem local não aparece
+    assert loc["place"] == "Auditório" and loc["violations"] == 3 and loc["videos"] == 1 and loc["seconds"] > 0
+    assert loc["by_type"] == {"helmet_violation": 2, "seatbelt_violation": 1}
+    assert loc["samples"] and all(s.startswith("campus-auditorio-") for s in loc["samples"])
+    assert d["staged"] is True and d["totals"]["violations"] == 3
+    texto = r.text
+    for segredo in ("IMG_1234", "IMG_9999", "celular:", "anotação interna", "jonathan", "recordings", "pending"):
+        assert segredo not in texto, segredo
+    # o resto do mapa da equipe continua fechado
+    for url in ("/api/campus/hotspots", "/api/campus/locations", "/api/campus/places"):
+        assert c.get(url).status_code == 403, url
+
+
+def test_fotos_do_mapa_existem_nos_exemplos():
+    ids = {s[0] for s in demo_api.SAMPLES}
+    for prefixo in demo_api.CAMPUS_SAMPLES.values():
+        assert any(i.startswith(prefixo) for i in ids), prefixo
+
+
+def test_pagina_de_teste_tem_mapa_acessivel_e_aviso_de_encenacao():
+    html = open(os.path.join(os.path.dirname(__file__), "../../services/inference-service/static/teste.html"), encoding="utf-8").read()
+    assert "foram encenadas por voluntários" in html                # não é diagnóstico do campus
+    assert 'id="cp-list" aria-label="Locais gravados"' in html      # lista = alternativa ao mapa (teclado/leitor)
+    assert "cooperativeGestures: true" in html                      # não prende a rolagem da página
+    assert "new IntersectionObserver" in html                       # carrega só quando chega perto
+    assert "/api/campus/hotspots" not in html and "/api/campus/locations" not in html
+
+
+def test_mapa_do_campus_com_banco_fora_responde_503_sem_repetir_consulta(admin, campus_com_dados, monkeypatch):
+    c = visitante()
+    chamadas = []
+    def quebra(req):
+        chamadas.append(1); raise RuntimeError("banco fora")
+    monkeypatch.setattr(demo_api, "_campus_summary", quebra)
+    monkeypatch.setitem(demo_api._campus_cache, "fail", -1e9)
+    assert c.get("/api/demo/campus").status_code == 503
+    assert c.get("/api/demo/campus").status_code == 503
+    assert len(chamadas) == 1                                        # cache negativo de 15 s
