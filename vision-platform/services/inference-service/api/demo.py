@@ -154,6 +154,69 @@ def demo_animal_sim(cena: str = "abandono"):
     return Response(simulate(cena), media_type="application/json")
 
 
+# Local do mapa -> prefixo das fotos de exemplo gravadas ali (as mesmas de "Testar com imagens")
+CAMPUS_SAMPLES = {
+    "celular:auditorio": "campus-auditorio-",
+    "celular:predio-pedagogico-da-engenharia-agronomi": "campus-eng-agronomica-",
+    "celular:predio-ped-informatica": "campus-predio-info-",
+}
+_campus_cache: dict = {"t": 0.0, "data": None}
+_campus_lock = threading.Lock()
+
+
+def _campus_summary(request: Request) -> dict:
+    from api import campus
+    db = campus.SessionLocal()
+    try:
+        hot = campus.hotspots(request, hours=None, category=None, db=db)
+    finally:
+        db.close()
+    locs = campus.load_locations()
+    out = []
+    for h in hot["hotspots"]:
+        if not h["camera_id"].startswith("celular:"):      # só a coleta encenada (celular na mão)
+            continue
+        prefix = CAMPUS_SAMPLES.get(h["camera_id"])
+        out.append({
+            "place": h.get("place") or "Ponto sem nome",
+            "lat": h["lat"], "lon": h["lon"],
+            "violations": int(h["violations"]),
+            "by_type": {c: int(n) for c, n in (h.get("violations_by_type") or {}).items()},
+            "seconds": round((h.get("recorded_hours") or 0) * 3600),
+            "videos": len((locs.get(h["camera_id"]) or {}).get("recordings") or []),
+            "samples": [i for i, _, _ in SAMPLES if prefix and i.startswith(prefix)],
+        })
+    return {"locations": out, "staged": True,
+            "totals": {"locations": len(out), "violations": sum(x["violations"] for x in out),
+                       "seconds": sum(x["seconds"] for x in out), "videos": sum(x["videos"] for x in out)}}
+
+
+@router.get("/api/demo/campus")
+def demo_campus(request: Request):
+    """Mapa do campus para quem testa: só onde se gravou e quantas infrações a detecção achou.
+
+    Nada que identifique os vídeos: sem nomes de arquivo, ids de câmera, observações nem vídeos
+    ainda sem local (o visitante nunca vê as gravações). Cache de 60 s: é a mesma resposta para todos.
+    """
+    with _campus_lock:
+        now = time.monotonic()
+        if _campus_cache["data"] is not None and now - _campus_cache["t"] <= 60:
+            return _campus_cache["data"]
+        if now - _campus_cache.get("fail", -1e9) < 15:       # banco com problema: não refaz a consulta em fila
+            if _campus_cache["data"] is not None:
+                return _campus_cache["data"]
+            raise HTTPException(status_code=503, detail="Mapa do campus indisponível agora. Tente daqui a pouco.")
+        try:
+            _campus_cache["data"], _campus_cache["t"] = _campus_summary(request), now
+        except Exception as e:
+            logger.warning(f"[DEMO] resumo do campus falhou: {e}")
+            _campus_cache["fail"] = now
+            if _campus_cache["data"] is not None:
+                return _campus_cache["data"]           # dados antigos são melhores que nada
+            raise HTTPException(status_code=503, detail="Mapa do campus indisponível agora. Tente daqui a pouco.")
+        return _campus_cache["data"]
+
+
 @router.get("/api/demo/info")
 def demo_info(request: Request):
     u = current_user(request) or {}
