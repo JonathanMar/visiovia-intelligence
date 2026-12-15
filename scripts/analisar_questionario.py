@@ -283,7 +283,7 @@ def main() -> None:
     for q in ABERTOS:
         if q in col:
             k = sum(1 for r in validas if r[col[q]].strip())
-            md.append(f"- {cab[col[q]]}: {k} respostas (análise temática manual; ver `abertas.csv`).")
+            md.append(f"- {cab[col[q]]}: {k} respostas (análise temática manual; o texto das respostas não é publicado, pois o termo de consentimento prevê divulgação só agregada).")
     md.append("")
     with (args.saida / "abertas.csv").open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)

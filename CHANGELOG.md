@@ -4,6 +4,20 @@ Mudanças relevantes por versão, no formato [Keep a Changelog](https://keepacha
 [versionamento semântico](https://semver.org/lang/pt-BR/). O histórico completo está nos
 [pull requests](https://github.com/JonathanMar/visiovia-intelligence/pulls?q=is%3Apr+is%3Amerged).
 
+## [Não lançado]
+
+### Adicionado
+
+- `docs/tcc/`: monografia (PDF e DOCX), slides e roteiro da defesa, com o índice dos dados da pesquisa e dos
+  repositórios de treino dos modelos.
+- `validacao/campo/` e `scripts/exportar_validacao_campo.py`: conferência humana das cenas de campo, reconstruída
+  do log de auditoria sem dados de quem validou.
+
+### Alterado
+
+- `validacao/questionario/`: resultados agregados finais (n = 29; antes n = 15). O texto das questões abertas não
+  é publicado, como prevê o termo de consentimento.
+
 ## [1.0.0] - 2026-12-14
 
 Versão de fechamento do TCC (defesa em 14/12/2026).
@@ -54,4 +68,5 @@ Desenvolvido de abril a dezembro de 2026 em 50+ pull requests. Marcos principais
 - Implantação contínua com systemd e proxy na Vercel (#13, #21); CI no GitHub Actions (#17).
 - Modos Operação e Banca no painel (#15, #53, #56).
 
+[Não lançado]: https://github.com/JonathanMar/visiovia-intelligence/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/JonathanMar/visiovia-intelligence/releases/tag/v1.0.0
