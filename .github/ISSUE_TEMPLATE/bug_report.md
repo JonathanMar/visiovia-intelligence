@@ -1,6 +1,6 @@
 ---
-name: 🐛 Bug Report
-about: Reportar um erro ou comportamento inesperado
+name: 🐛 Relatar erro
+about: Algo não funciona como deveria
 title: 'fix: '
 labels: bug
 assignees: ''
@@ -21,9 +21,13 @@ O que deveria acontecer.
 O que está acontecendo.
 
 ## Ambiente
-- OS: (ex: Ubuntu 22.04)
+- Sistema: (ex.: Windows 11, Ubuntu 24.04, macOS 15)
+- Como instalou: (setup.sh, setup.ps1, Docker, manual)
 - Python: (ex: 3.10.12)
-- Docker: (ex: 24.0.5)
+- Docker (se usou): (ex.: 27.3)
+
+## Modelos
+Saída de `python scripts/download_models.py --check` (com o Python do `.venv`).
 
 ## Logs relevantes
 ```

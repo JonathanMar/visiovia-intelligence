@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "Se este software ajudou a sua pesquisa, cite-o como abaixo."
+title: "VisioVia Intelligence: detecção automática de condutas de risco no trânsito interno do campus com câmeras comuns"
+abstract: >-
+  Plataforma de código aberto que detecta condutas de risco no trânsito (motociclista sem capacete, ocupante sem
+  cinto, contramão, celular ao volante e infrações de zona) a partir de câmeras comuns, em CPU, com detectores YOLO
+  exportados para ONNX Runtime, rastreamento, votação por objeto e conferência humana de cada suspeita. Trabalho de
+  Conclusão de Curso em Ciência da Computação no IFSULDEMINAS, Campus Muzambinho.
+type: software
+authors:
+  - family-names: "Marcon"
+    given-names: "Jonathan de Oliveira"
+    affiliation: "Instituto Federal de Educação, Ciência e Tecnologia do Sul de Minas Gerais (IFSULDEMINAS), Campus Muzambinho"
+repository-code: "https://github.com/JonathanMar/visiovia-intelligence"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-14"
+keywords:
+  - visão computacional
+  - computer vision
+  - segurança viária
+  - road safety
+  - YOLO
+  - ONNX Runtime
+  - detecção de capacete
+  - helmet detection
+  - seatbelt detection
+  - FastAPI
+preferred-citation:
+  type: thesis
+  thesis-type: "Trabalho de Conclusão de Curso (Bacharelado em Ciência da Computação)"
+  title: "VisioVia Intelligence: detecção automática de condutas de risco no trânsito interno do campus com câmeras comuns"
+  authors:
+    - family-names: "Marcon"
+      given-names: "Jonathan de Oliveira"
+  institution:
+    name: "Instituto Federal de Educação, Ciência e Tecnologia do Sul de Minas Gerais, Campus Muzambinho"
+    city: "Muzambinho"
+    region: "MG"
+    country: "BR"
+  year: 2026
+  url: "https://github.com/JonathanMar/visiovia-intelligence"

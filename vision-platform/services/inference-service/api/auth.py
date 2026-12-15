@@ -145,7 +145,7 @@ def setup_first_admin(req: SetupRequest, request: Request, db: Session = Depends
     if _via_proxy(request) or _ip(request) not in ("127.0.0.1", "::1", "localhost", "testclient"):
         return JSONResponse(status_code=403, content={
             "detail": "O primeiro administrador só pode ser criado na própria máquina do servidor "
-                      "(ou com scripts/gerenciar_usuarios.py).", "code": "setup_remote"})
+                      "(ou no terminal: scripts/configurar.sh primeira-vez).", "code": "setup_remote"})
     try:
         user = svc.create_user(db, req.username, req.password, "admin", req.full_name)
     except svc.AuthError as e:

@@ -1,0 +1,21 @@
+{
+  "models": [
+    {
+      "name": "placas",
+      "title": "Placas de trânsito (exemplo)",
+      "file": "placas_transito.onnx",
+      "input_size": 640,
+      "conf": 0.45,
+      "regions": ["full"],
+      "video": true,
+      "enabled": true,
+      "classes": [
+        { "label": "R-1",  "category": "traffic_sign_stop",        "display": "Placa PARE (R-1)" },
+        { "label": "R-2",  "category": "traffic_sign_yield",       "display": "Dê a preferência (R-2)" },
+        { "label": "R-3",  "category": "traffic_sign_no_entry",    "display": "Sentido proibido (R-3)" },
+        { "label": "R-6a", "category": "traffic_sign_no_parking",  "display": "Proibido estacionar (R-6a)" },
+        { "label": "R-19", "category": "traffic_sign_speed_limit", "display": "Velocidade máxima (R-19)" }
+      ]
+    }
+  ]
+}

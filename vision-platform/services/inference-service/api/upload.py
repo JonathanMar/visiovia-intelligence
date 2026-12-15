@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 import uuid
 import logging
 import threading
@@ -33,6 +34,7 @@ from infrastructure.database.models import DetectionModel
 from infrastructure.storage.frame_storage import save_frame, generate_frame_id, save_original, save_gt_label
 from infrastructure.detectors.coco_detector import COCODetector
 from infrastructure.detectors.specialists import analyze_image
+from infrastructure.detectors.plugins import is_plugin_source
 from core.settings import settings
 from core.input_safety import clean_text
 from core.auth_middleware import current_user
@@ -43,7 +45,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/upload")
 
 # Diretório para uploads
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "uploads")
+UPLOAD_DIR = os.environ.get("UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 # Estado global para processamento de vídeo
@@ -91,6 +93,13 @@ _LABEL_COLORS = {"BikesHelmets": (0, 190, 0), "person_with_seatbelt": (0, 190, 0
                  "moto_overload": (0, 0, 255), "phone_in_hand": (0, 0, 255)}
 
 
+def _ascii(text) -> str:
+    """O cv2.putText só desenha ASCII: "Placa de contramão" vira "Placa de contramao"."""
+    if not text:
+        return ""
+    return unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+
+
 def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_map: dict) -> np.ndarray:
     """Desenha bounding boxes no frame."""
     h, w = frame.shape[:2]
@@ -98,7 +107,7 @@ def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_m
     
     for det in detections:
         raw_label = det.get("label", "?")
-        label = _DISPLAY_LABELS.get(raw_label, raw_label)
+        label = _DISPLAY_LABELS.get(raw_label) or _ascii(det.get("display")) or raw_label
         category = det.get("category", "other")
         conf = det.get("confidence", 0.0)
         bbox = det.get("bbox", [0, 0, 1, 1])
@@ -108,7 +117,8 @@ def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_m
         x2 = int(bbox[2] * w)
         y2 = int(bbox[3] * h)
         
-        color = _LABEL_COLORS.get(raw_label) or color_map.get(category, (0, 255, 0))
+        color = (_LABEL_COLORS.get(raw_label) or color_map.get(category)
+                 or ((0, 0, 255) if category.endswith("_violation") else (0, 255, 0)))
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 3 if raw_label in _LABEL_COLORS else 2)
         cv2.putText(annotated, f"{label} {conf:.2f}", (x1, y1 - 5),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
@@ -121,6 +131,12 @@ def _draw_detections_on_frame(frame: np.ndarray, detections: list[dict], color_m
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tiff"}
 SPECIALIST_SOURCES = {"helmet", "seatbelt", "phone_still"}
+
+
+def _is_specialist(source_model) -> bool:
+    """Capacete, cinto, celular ou um modelo extra (plugin:<nome>)."""
+    return source_model in SPECIALIST_SOURCES or is_plugin_source(source_model)
+
 COLOR_MAP = {
     "vehicle": (255, 140, 0),
     "motorcycle": (0, 165, 255),
@@ -187,7 +203,7 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
         detections = detections + still_image_rules(detections)
 
     # Animais detectados só servem às regras de animal: não entram no banco como objetos
-    to_store = ([d for d in detections if d.get("source_model") in SPECIALIST_SOURCES] if only_specialists
+    to_store = ([d for d in detections if _is_specialist(d.get("source_model"))] if only_specialists
                 else [d for d in detections if d.get("category") != "animal"])
     if not persist:
         save_frames, to_store = False, []
@@ -232,7 +248,8 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
         "models": models,
         "detections": [
             {"label": d.get("label"), "category": d.get("category"),
-             "confidence": round(d.get("confidence", 0) * 100, 1), "bbox": d.get("bbox")}
+             "confidence": round(d.get("confidence", 0) * 100, 1), "bbox": d.get("bbox"),
+             **({"display": d["display"]} if d.get("display") else {})}   # rótulo de modelo extra
             for d in detections
         ],
     }
@@ -464,7 +481,7 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
             found = found + phone_dets
         if not skipped and any(d.get("category") in ("vehicle", "motorcycle", "person") for d in found):   # quadro vazio: pula
             try:
-                spec, models = analyze_image(frame, found)
+                spec, models = analyze_image(frame, found, video=True)
                 found = found + spec
                 from domain.zone_rules import still_image_rules
                 found = found + still_image_rules(found)
@@ -487,7 +504,7 @@ def _process_video(filepath: str, camera_id: str, frame_skip: int = 1):
         detections = []
         for d in found:
             cat = d.get("category") or ""
-            if cat == "animal" or (d.get("source_model") in SPECIALIST_SOURCES and not cat.endswith("_violation")):
+            if cat == "animal" or (_is_specialist(d.get("source_model")) and not cat.endswith("_violation")):
                 continue
             if cat.endswith("_violation"):
                 box = d.get("bbox") or []

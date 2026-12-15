@@ -1,0 +1,39 @@
+{
+  "release": "v1.0.0",
+  "base_url": "https://github.com/JonathanMar/visiovia-intelligence/releases/download/v1.0.0/",
+  "models": [
+    {
+      "file": "yolov8n.onnx",
+      "required": true,
+      "size": 12851106,
+      "sha256": "da1a32bc9b602dfd60d69a85775d4a9ddae56bb2a86142a1dcedee9b43c05554",
+      "description": "Detector geral COCO (veículos, motos, pessoas): pesos oficiais YOLOv8n exportados para ONNX 640",
+      "license": "AGPL-3.0 (Ultralytics)"
+    },
+    {
+      "file": "helmet.onnx",
+      "required": true,
+      "size": 37929906,
+      "sha256": "6b801febf88df842e8adfd507da762e99472e127671c3ef4558d76daed92982e",
+      "description": "Capacete (YOLO11s, 2 classes), treinado em github.com/JonathanMar/helmet-detect v1.0.0",
+      "license": "AGPL-3.0 (treinado com Ultralytics)",
+      "mirror": "https://github.com/JonathanMar/helmet-detect/releases/download/v1.0.0/helmet.onnx"
+    },
+    {
+      "file": "seatbelt.onnx",
+      "required": true,
+      "size": 12266117,
+      "sha256": "0b5b8fdfdbcb1b1489f1c9f6c105c1c4e30cd32c27c0679330d113742f3aff81",
+      "description": "Cinto de segurança (YOLOv8n, 2 classes), treinado em github.com/JonathanMar/seatbelt-training v1.0.0",
+      "license": "AGPL-3.0 (treinado com Ultralytics)"
+    },
+    {
+      "file": "phone_yolo11s_1280.onnx",
+      "required": false,
+      "size": 38515904,
+      "sha256": "2805450c13ccae7e1a4ff4e0d702a6c48725c0ac1fc4afa35a659c5d5ef6ada5",
+      "description": "Celular ao volante em vídeos enviados (experimental): pesos oficiais YOLO11s COCO exportados para ONNX 1280",
+      "license": "AGPL-3.0 (Ultralytics)"
+    }
+  ]
+}

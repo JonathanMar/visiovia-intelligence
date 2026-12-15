@@ -12,13 +12,16 @@ O painel e toda a API exigem login (`AUTH_ENABLED=true`, padrão). Só ficam abe
 3. Para criar outras contas, use o menu do usuário (canto superior direito) → **Usuários e acessos**. O sistema
    gera uma **senha provisória** curta (8 letras minúsculas e números, fácil de digitar no celular), mostrada uma única vez com o botão "Copiar mensagem de acesso". Ela vale por 72 h (`AUTH_TEMP_PASSWORD_HOURS`) e para um único acesso: no primeiro login a pessoa define a própria senha, sem precisar digitar a provisória de novo. A senha curta é segura nesse uso porque é aleatória, de uso único, com prazo e protegida pelo bloqueio de tentativas; a senha definitiva continua exigindo a política completa (abaixo).
 
-Pelo terminal, para recuperar o acesso ou criar o administrador num servidor remoto:
+Se você criou o administrador no fim da instalação (`setup`), o primeiro acesso já está feito: entre com ele.
+
+Pelo terminal, para recuperar o acesso ou criar o administrador num servidor remoto, use o assistente
+(`./scripts/configurar.sh usuarios`; Windows: `.\scripts\configurar.ps1 usuarios`) ou os comandos avulsos:
 
 ```bash
-python scripts/gerenciar_usuarios.py listar
-python scripts/gerenciar_usuarios.py criar <usuário> --papel admin --nome "<Nome completo>"
-python scripts/gerenciar_usuarios.py redefinir-senha <usuário>    # senha provisória + troca obrigatória
-python scripts/gerenciar_usuarios.py desbloquear <usuário>   # o bloqueio por endereço também some ao reiniciar o serviço
+.venv/bin/python scripts/gerenciar_usuarios.py listar
+.venv/bin/python scripts/gerenciar_usuarios.py criar <usuário> --papel admin --nome "<Nome completo>"
+.venv/bin/python scripts/gerenciar_usuarios.py redefinir-senha <usuário>    # senha provisória + troca obrigatória
+.venv/bin/python scripts/gerenciar_usuarios.py desbloquear <usuário>   # o bloqueio por endereço também some ao reiniciar o serviço
 ```
 
 O script usa o mesmo banco do `./start.sh` (`~/.local/share/visiovia-dev/visiovia.db`); outro banco se passa por

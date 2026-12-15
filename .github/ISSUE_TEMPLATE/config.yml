@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnerabilidade de segurança
+    url: https://github.com/JonathanMar/visiovia-intelligence/security/advisories/new
+    about: Relate em privado (não abra issue pública). Veja o SECURITY.md.
+  - name: Problemas na instalação
+    url: https://github.com/JonathanMar/visiovia-intelligence/blob/main/docs/INSTALACAO.md#8-problemas-comuns
+    about: Veja antes a tabela de problemas comuns do guia de instalação.

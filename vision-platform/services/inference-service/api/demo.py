@@ -263,7 +263,8 @@ def _summary(detections: list[dict]) -> dict[str, int]:
             continue   # o modelo de cinto às vezes acerta "com cinto" em quem está de moto
         # O modelo de capacete marca "com capacete" com a categoria "motorcycle" (mesma do banco e do
         # painel); no resumo isso contava cada piloto com capacete como mais uma moto.
-        name = "com capacete" if d.get("label") == "BikesHelmets" else SUMMARY.get(d.get("category") or "")
+        name = ("com capacete" if d.get("label") == "BikesHelmets"
+                else SUMMARY.get(d.get("category") or "") or d.get("display"))   # display: modelo extra
         if name:
             out[name] = out.get(name, 0) + 1
     return out
@@ -321,6 +322,11 @@ async def demo_detect(request: Request, file: Optional[UploadFile] = File(defaul
         return JSONResponse(status_code=400, content={"detail": "Não foi possível ler a imagem."})
     return {"preview": result.get("preview"), "resolution": result.get("resolution"),
             "summary": _summary(result.get("detections", [])),
+            # nomes do resumo que são infração de modelo extra (a página marca em vermelho)
+            "violations": sorted({d["display"] for d in result.get("detections", [])
+                                  if d.get("display") and str(d.get("category", "")).endswith("_violation")}),
             "detections": [{"category": d.get("category"), "label": d.get("label"),
-                            "confidence": d.get("confidence")} for d in result.get("detections", [])],
+                            "confidence": d.get("confidence"),
+                            **({"display": d["display"]} if d.get("display") else {})}
+                           for d in result.get("detections", [])],
             "models": result.get("models", {})}

@@ -614,7 +614,7 @@
   const NAME = { helmet_violation: 'sem capacete', seatbelt_violation: 'sem cinto', seatbelt_ok: 'com cinto',
                  motorcycle: 'moto', vehicle: 'veículo', person: 'pessoa', moto_overload_violation: 'moto com 3 ou mais pessoas',
                  animal: 'animal', phone_violation: 'celular ao volante' };
-  const nameOf = d => d.label === 'BikesHelmets' ? 'com capacete' : NAME[d.category];
+  const nameOf = d => d.label === 'BikesHelmets' ? 'com capacete' : (NAME[d.category] || d.display);
   const qty = (n, k) => `${n} ${n > 1 ? (PLURAL[k] || k) : k}`;
   const listPt = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1];
 
@@ -745,6 +745,7 @@
 
   function renderResult(announce = true) {
     const d = last.data;
+    for (const v of d.violations || []) BAD.add(v);   // infrações de modelos extras
     const entries = Object.entries(d.summary || {}).sort((a, b) => (BAD.has(b[0]) - BAD.has(a[0])) || b[1] - a[1]);
     const best = {};
     for (const x of d.detections || []) { const k = nameOf(x); if (k) best[k] = Math.max(best[k] || 0, x.confidence || 0); }

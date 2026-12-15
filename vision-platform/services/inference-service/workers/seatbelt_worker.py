@@ -35,10 +35,15 @@ def postprocess_seatbelt(
     input_height: int = 640,
     preprocess_meta: dict[str, Any] | None = None,
     iou_threshold: float = SEATBELT_NMS_IOU_THRESHOLD,
+    class_names: dict[int, str] | None = None,
 ) -> list[dict]:
     """
     Converte saída ONNX `[1, 6, 8400]` do modelo de cinto de segurança em
     detecções normalizadas [0, 1] relativas ao recorte de entrada, aplicando NMS.
+
+    Serve a qualquer YOLO de detecção no formato Ultralytics (`[1, 4 + nc, N]`): passe
+    `class_names` com as `nc` classes do modelo (é assim que os modelos extras de
+    `infrastructure/detectors/plugins.py` são decodificados).
 
     As coordenadas `cx, cy, w, h` do modelo ONNX estão em pixels do tensor de
     entrada (`input_width × input_height`, padrão 640×640). Quando `preprocess_meta`
@@ -48,24 +53,25 @@ def postprocess_seatbelt(
         return []
 
     raw = np.asarray(outputs[0])
-    expected_channels = 4 + len(SEATBELT_CLASS_NAMES)
+    names = class_names if class_names is not None else SEATBELT_CLASS_NAMES
+    expected_channels = 4 + len(names)
 
     if raw.ndim == 3:
         if raw.shape[0] != 1 or raw.shape[1] != expected_channels or raw.shape[2] <= 0:
             raise ValueError(
-                f"Layout de saída inválido para cinto: esperado [1, {expected_channels}, N], "
+                f"Layout de saída inválido para o modelo: esperado [1, {expected_channels}, N], "
                 f"recebido {raw.shape}"
             )
         raw = raw[0]
     elif raw.ndim == 2:
         if raw.shape[0] != expected_channels or raw.shape[1] <= 0:
             raise ValueError(
-                f"Layout de saída inválido para cinto: esperado [{expected_channels}, N], "
+                f"Layout de saída inválido para o modelo: esperado [{expected_channels}, N], "
                 f"recebido {raw.shape}"
             )
     else:
         raise ValueError(
-            f"Layout de saída inválido para cinto: esperado [1, {expected_channels}, N] "
+            f"Layout de saída inválido para o modelo: esperado [1, {expected_channels}, N] "
             f"ou [{expected_channels}, N], recebido {raw.shape}"
         )
 
@@ -115,7 +121,7 @@ def postprocess_seatbelt(
 
         class_id = int(class_ids[idx])
         confidence = float(confidences[idx])
-        label = SEATBELT_CLASS_NAMES[class_id]
+        label = names.get(class_id, str(class_id))
         category = SEATBELT_CATEGORY_MAP.get(label, "other")
 
         detections.append({

@@ -23,7 +23,7 @@ from infrastructure.auth_service import audit
 router = APIRouter(prefix="/api")
 
 # Diretório para uploads de teste
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "uploads")
+UPLOAD_DIR = os.environ.get("UPLOAD_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 

@@ -84,7 +84,7 @@ Sem validações, o painel mostra "Sem dados suficientes".
 7. **Velocidade = proxy.** Só os rótulos visíveis mudaram ("estimada", "estim."); a categoria interna
    `speed_violation` continua a mesma. O relatório traz o aviso de calibração.
 8. **Valores não verificáveis descartados**: o cinto "0,938" não está em nenhum artefato, e
-   `tcc_validation_results/` é sintético. Ver `MODEL_CARD.md`, seção 4.
+   `tcc_validation_results/` (removido na versão 1.0.0) era sintético. Ver `MODEL_CARD.md`, seção 4.
 9. **Infrações novas**: cinco regras sem modelo novo foram acrescentadas depois (estacionamento proibido, calçada,
    preferência ao pedestre, parado na faixa e moto com mais de um passageiro). Celular, sinal vermelho, PARE e ANPR,
    além de homografia e borramento, continuam como trabalho futuro. Ver `docs/NOVAS_INFRACOES_TCC.md`.

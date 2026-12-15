@@ -79,3 +79,6 @@ models_local/validation/
 models_local/test_sets/
 .vercel
 .env.local
+
+# Configuração local dos modelos extras (cada instalação tem a sua; o modelo está em plugins.example.json)
+models_local/plugins.json
