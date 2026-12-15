@@ -10,7 +10,7 @@ Métricas sem fonte verificável não entram aqui. A seção 4 lista o que foi d
 | SHA-256 | `da1a32bc9b60…c05554` | `6b801febf88d…92982e` | `0b5b8fdfdbcb…3aff81` |
 | Tamanho | 12.851.106 B | 37.929.906 B | 12.266.117 B |
 | Arquitetura | YOLOv8n (Ultralytics), pré-treinado | YOLO11s, treinado pelo autor | YOLOv8n, treinado pelo autor |
-| Origem | pesos oficiais COCO, exportados para ONNX | [helmet-detect v1.0.0](https://github.com/JonathanMar/helmet-detect/releases/tag/v1.0.0); SHA-256 confere com `SHA256SUMS.txt` da release | [seatbelt-training v1.0.0](https://github.com/JonathanMar/seatbelt-training/releases/tag/v1.0.0); idêntico ao backup local `seatbelt.v1.0.0-backup-2026-12-02.onnx` (a release não publica checksum do ONNX) |
+| Origem | pesos oficiais COCO, exportados para ONNX | [helmet-detect v1.0.0](https://github.com/JonathanMar/helmet-detect/releases/tag/v1.0.0); SHA-256 confere com `SHA256SUMS.txt` da release | [seatbelt-training v1.0.0](https://github.com/JonathanMar/seatbelt-training/releases/tag/v1.0.0); o `seatbelt.onnx` e o `SHA256SUMS.txt` foram anexados à release em 2026-12-15 (o ONNX é o `best.pt` dela exportado; saídas iguais) |
 | Entrada | `[1, 3, 640, 640]`, RGB, letterbox, 0–1 | idem | idem |
 | Saída | `[1, 84, 8400]` (4 caixa + 80 classes) | `[1, 6, 8400]` (4 + 2) | `[1, 6, 8400]` (4 + 2) |
 | Classes usadas | person (0), bicycle (1), car (2), motorcycle (3), bus (5), truck (7) | 0 `BikesHelmets`, 1 `BikesNoHelmets` | 0 `person_without_seatbelt`, 1 `person_with_seatbelt` |
@@ -60,7 +60,7 @@ Por classe (teste limpo, ONNX): mAP@50 de 84,2% para "sem capacete" e 48,3% para
 
 | Conjunto | P | R | mAP@50 | mAP@50-95 |
 |---|---|---|---|---|
-| Validação do v1.0.0 (com vazamento: fotos repetidas do treino) | — | — | 82,3% (inflado) | — |
+| Validação do v1.0.0 (com vazamento: fotos repetidas do treino) | 83,1% | 80,5% | 82,3% (inflado) | 45,0% |
 | 57 fotos (com as 10 cópias) | 76,5% | 65,0% | 73,2% | 37,8% |
 | **47 fotos inéditas** | **78,2%** | **66,7%** | **73,5%** (IC 95% 60,0–85,8) | **40,4%** |
 
@@ -91,7 +91,7 @@ Detalhes, método e referências em `docs/JUSTIFICATIVA_TREINO_E_VALIDACAO.md`; 
 - **IC 95% por bootstrap** (2.000 reamostragens de imagens): capacete mAP@50 66,2% (60,1–72,5); cinto
   70,6% (58,4–82,9) com a reimplementação da métrica (o `val` do Ultralytics dá 73,2%).
 - **Quase-duplicatas (dHash)**: 10 das "57 fotos inéditas" do cinto são a mesma foto do treino com outro nome.
-  Sem elas: **47 fotos, mAP@50 73,5% (59,2–85,8)**. Esse é o número a citar. Em câmeras pouco vistas no treino,
+  Sem elas: **47 fotos, mAP@50 73,5% (60,0–85,8)**. Esse é o número a citar. Em câmeras pouco vistas no treino,
   o cinto cai para ~53% (35–74). No capacete, os vizinhos no treino não inflaram a métrica.
 - **Por fonte**: capacete > 90% de mAP@50 em motos próximas e 19,8% em câmera de rua distante.
 - **Robustez**: os dois modelos perdem 20 a 30 pontos com 1/4 da resolução ou com desfoque; o cinto perde 20 a 34
