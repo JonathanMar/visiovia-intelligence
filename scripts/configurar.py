@@ -9,6 +9,7 @@ Assistente de configuração do VisioVia pelo terminal (Linux, macOS, Windows e 
     ./scripts/configurar.sh opcoes          # perguntas sobre as opções principais do .env
     ./scripts/configurar.sh set CHAVE=valor [CHAVE=valor ...]   # altera o .env sem perguntas
     ./scripts/configurar.sh set PROXY_SECRET                    # sem "=": o valor é pedido sem aparecer
+    ./scripts/configurar.sh set AUTH_COOKIE_SECURE=-            # "-" volta a opção para o padrão
     ./scripts/configurar.sh modelos         # confere (e baixa) os modelos
 
 Os wrappers usam o Python do .venv; direto: .venv/bin/python scripts/configurar.py ...
@@ -144,8 +145,7 @@ def gravar_env(alteracoes: dict[str, str | None], path: Path = ENV_FILE, exemplo
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
-    if novo_arquivo:
-        _restringir_no_windows(path)
+    _restringir_no_windows(path)          # os.replace troca o arquivo: a ACL restrita vale de novo
 
 
 def campos() -> dict:
@@ -154,18 +154,25 @@ def campos() -> dict:
 
 def validar(k: str, v: str) -> str:
     """Normaliza e valida um valor contra o tipo da opção no serviço (evita um .env que impede o início)."""
+    import json
+    import typing
     from pydantic import TypeAdapter, ValidationError
     tipo = campos()[k].annotation
-    if tipo is bool:
+    args = [a for a in typing.get_args(tipo) if a is not type(None)]
+    if tipo is bool or args == [bool]:
         lv = v.strip().lower()
         if lv in TRUE:
             return "true"
         if lv in FALSE:
             return "false"
         raise ValueError(f"{k} aceita sim/não (true/false), não {v!r}")
+    origem = typing.get_origin(args[0] if len(args) == 1 else tipo)
     try:
-        TypeAdapter(tipo).validate_python(v)
-    except ValidationError:
+        if origem in (list, tuple, set, dict):       # o pydantic-settings lê esses tipos do .env como JSON
+            TypeAdapter(tipo).validate_python(json.loads(v))
+        else:
+            TypeAdapter(tipo).validate_python(v)
+    except (ValidationError, ValueError):
         raise ValueError(f"valor inválido para {k}: {v!r}") from None
     return v
 
@@ -355,12 +362,15 @@ def _pergunta_texto(pergunta: str, valor: str, tipo: str) -> str | None:
         r = perguntar(pergunta, valor)
         if r == APAGAR:
             return None
+        if "${" in r:
+            print("  O valor não pode conter ${...}.")
+            continue
         if tipo in ("url", "origem") and r and not re.match(r"^https?://[^\s/]+", r):
             print("  Use um endereço que comece com http:// ou https://.")
             continue
         if tipo == "origem" and r:
-            partes = [p.strip().rstrip("/") for p in r.split(",")]
-            if any(re.match(r"^https?://[^/]+/.+", p) for p in partes):
+            partes = [p.strip().rstrip("/") for p in r.split(",") if p.strip()]
+            if not all(re.match(r"^https?://[^\s/]+$", p) for p in partes):
                 print("  Só o endereço, sem caminho (ex.: https://painel.exemplo.br, não https://painel.exemplo.br/painel).")
                 continue
             r = ",".join(partes)
@@ -396,8 +406,11 @@ def opcoes_interativo() -> None:
             r = perguntar(pergunta, valor or str(gu.settings.__class__.model_fields[chave].default))
             if r == APAGAR or (not valor and r == str(campos()[chave].default)):
                 novo = None
+            elif valor and r == valor:
+                novo = efetivo                  # Enter: mantém exatamente o que estava
             else:
-                p = Path(r.strip('"').strip("'")).expanduser().resolve()
+                p = Path(r.strip('"').strip("'")).expanduser()
+                p = (p if p.is_absolute() else gu.SERVICE / p).resolve()   # o serviço lê a partir da pasta dele
                 if not p.is_dir():
                     print(f"  Aviso: a pasta {p} não existe (ainda).")
                 novo = str(p)
@@ -410,7 +423,11 @@ def opcoes_interativo() -> None:
         print("Nada mudou.")
         return
     # apagar um texto = valor vazio (o padrão desses campos já é vazio); apagar a pasta = volta ao padrão
-    gravar_env({k: ("" if v is None and k != "VIDEOS_DIR" else v) for k, v in novas.items()})
+    try:
+        gravar_env({k: ("" if v is None and k != "VIDEOS_DIR" else v) for k, v in novas.items()})
+    except ValueError as e:
+        print(f"Nada foi gravado: {e}.")
+        return
     print(f"Gravado em {ENV_FILE}: " + ", ".join(novas) + f". {REINICIAR}")
 
 
@@ -444,6 +461,9 @@ def set_cli(pares: list[str]) -> int:
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 130
+        if v == APAGAR:                     # CHAVE=- : comenta a chave e volta ao padrão do serviço
+            alter[k] = None
+            continue
         try:
             alter[k] = validar(k, v)
         except ValueError as e:

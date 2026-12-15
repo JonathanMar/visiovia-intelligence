@@ -48,9 +48,10 @@ lote, mapa 3D do campus com os pontos de ocorrência, relatório científico com
 
 ## Como é
 
-Capturas do sistema rodando localmente, com as imagens de exemplo que vêm no repositório. A demonstração online
-usada na defesa é temporária; para ver funcionando, [instale](#começar): leva poucos minutos e não precisa de placa de
-vídeo.
+Capturas do sistema rodando localmente, com as imagens de exemplo que vêm no repositório
+([créditos das fotos](vision-platform/services/inference-service/static/demo/CREDITOS.md)). A demonstração online
+usada na defesa era temporária; para ver funcionando, [instale](#começar): leva poucos minutos e não precisa de placa
+de vídeo.
 
 <table>
 <tr>
@@ -70,17 +71,17 @@ vídeo.
 </td>
 <td width="50%" valign="top">
 <a href="docs/img/telas/painel-registros.jpg"><img src="docs/img/telas/painel-registros.jpg" alt="Painel de operação: indicadores no topo, filtros por tipo de infração e tabela de detecções com categoria, confiança, câmera e botões de conferência"></a>
-<b>Painel de operação.</b> Indicadores, filtros por infração e o registro de cada detecção com a imagem.
+<b>Painel de operação.</b> Indicadores, filtros por infração e o registro de cada detecção, com a imagem a um clique.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<a href="docs/img/telas/mapa-campus.jpg"><img src="docs/img/telas/mapa-campus.jpg" alt="Mapa 3D do Campus Muzambinho em imagem de satélite com os prédios em relevo e o painel de locais e infrações ao lado"></a>
-<b>Mapa 3D do campus.</b> Os vídeos são marcados no mapa e cada ponto mostra as infrações encontradas ali.
+<a href="docs/img/telas/mapa-campus.jpg"><img src="docs/img/telas/mapa-campus.jpg" alt="Mapa 3D do Campus Muzambinho em imagem de satélite, inclinado, com os prédios em relevo"></a>
+<b>Mapa 3D do campus.</b> Cada vídeo é marcado onde foi gravado, e o ponto passa a mostrar as infrações encontradas ali.
 </td>
 <td width="50%" valign="top">
-<a href="docs/img/telas/modo-banca.jpg"><img src="docs/img/telas/modo-banca.jpg" alt="Modo banca: resumo do trabalho, principais infrações com os artigos do CTB e roteiro da apresentação em quatro passos"></a>
-<b>Modo banca.</b> Uma visão para apresentação: o trabalho, as infrações com os artigos do CTB e o roteiro dos resultados.
+<a href="docs/img/telas/modo-banca.jpg"><img src="docs/img/telas/modo-banca.jpg" alt="Modo banca: resumo do trabalho e principais infrações com os artigos do Código de Trânsito"></a>
+<b>Modo banca.</b> Uma visão para apresentação: o trabalho, as infrações com os artigos do CTB e, abaixo, os resultados.
 </td>
 </tr>
 </table>

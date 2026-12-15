@@ -276,3 +276,38 @@ def test_modelos_no_docker_so_confere(monkeypatch, capsys):
     monkeypatch.setattr(cfg, "EM_DOCKER", True)
     assert cfg.modelos() == 1
     assert chamadas == [["--check"]] and "no computador" in capsys.readouterr().out
+
+
+# ── segunda revisão ───────────────────────────────────────────────────────────
+
+def test_set_aceita_listas_em_json_e_optional_bool(env):
+    assert cfg.main(["set", "PHONE_CLASS_IDS=[0,67]", "AUTH_COOKIE_SECURE=sim"]) == 0
+    e = cfg.ler_env()
+    assert e["PHONE_CLASS_IDS"] == "[0,67]" and e["AUTH_COOKIE_SECURE"] == "true"
+    assert cfg.main(["set", "PHONE_CLASS_IDS=0,67"]) == 2
+
+
+def test_set_traco_volta_ao_padrao(env):
+    assert cfg.main(["set", "AUTH_COOKIE_SECURE=true"]) == 0
+    assert cfg.main(["set", "AUTH_COOKIE_SECURE=-"]) == 0
+    assert "AUTH_COOKIE_SECURE" not in cfg.ler_env()
+    assert "# AUTH_COOKIE_SECURE=true" in env.read_text(encoding="utf-8")
+
+
+def test_enter_mantem_pasta_relativa_e_nova_relativa_usa_pasta_do_servico(env, monkeypatch):
+    env.write_text("VIDEOS_DIR=meus_videos\n", encoding="utf-8")
+    respostas(monkeypatch, "", "", "", "", "", "", "")
+    cfg.opcoes_interativo()
+    assert cfg.ler_env()["VIDEOS_DIR"] == "meus_videos"
+    respostas(monkeypatch, "", "", "outros", "", "", "", "")
+    cfg.opcoes_interativo()
+    assert cfg.ler_env()["VIDEOS_DIR"] == str((gu.SERVICE / "outros").resolve())
+
+
+def test_origens_confere_cada_item_e_recusa_chaves(env, monkeypatch, capsys):
+    respostas(monkeypatch, "", "", "", "", "", "https://a.exemplo, foo", "https://a.exemplo, https://b.exemplo/",
+              "x${HOME}", "")
+    cfg.opcoes_interativo()
+    out = capsys.readouterr().out
+    assert "sem caminho" in out and "${...}" in out
+    assert cfg.ler_env()["AUTH_ALLOWED_ORIGINS"] == "https://a.exemplo,https://b.exemplo"
