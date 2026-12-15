@@ -89,7 +89,7 @@ if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
 }
 
 # Configuração inicial (administrador e opções) só num console interativo; na CI e com entrada redirecionada, pula.
-if (-not $NoConfig -and -not $env:CI -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+if (-not $NoConfig -and -not $env:CI -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) {
   Step 'Configuração inicial'
   $env:PYTHONUTF8 = '1'
   & $vpy (Join-Path $RepoRoot 'scripts\configurar.py') primeira-vez
@@ -98,7 +98,8 @@ if (-not $NoConfig -and -not $env:CI -and [Environment]::UserInteractive -and -n
 
 Step 'Pronto'
 Write-Host 'Para iniciar:   .\start.ps1'
-Write-Host 'Depois abra:    http://127.0.0.1:8000'
+Write-Host 'Depois abra:    http://127.0.0.1:8000   (sem administrador? .\scripts\configurar.ps1 primeira-vez)'
 Write-Host 'Configurar:     .\scripts\configurar.ps1   (usuários, opções do .env, modelos, situação)'
+Write-Host '                numa janela nova, antes: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force'
 Write-Host "Testes:         .\scripts\setup.ps1 -Dev ; & '$vpy' -m pytest"
 Write-Host "Configuração:   $envFile"

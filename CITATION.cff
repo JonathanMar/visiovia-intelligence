@@ -12,7 +12,6 @@ authors:
     given-names: "Jonathan de Oliveira"
     affiliation: "Instituto Federal de Educação, Ciência e Tecnologia do Sul de Minas Gerais (IFSULDEMINAS), Campus Muzambinho"
 repository-code: "https://github.com/JonathanMar/visiovia-intelligence"
-url: "https://visiovia-intelligence.vercel.app"
 license: MIT
 version: "1.0.0"
 date-released: "2026-12-14"

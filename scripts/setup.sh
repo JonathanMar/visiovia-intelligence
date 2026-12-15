@@ -87,7 +87,7 @@ fi
 step "Pronto"
 cat <<EOF
 Para iniciar:   ./start.sh
-Depois abra:    http://127.0.0.1:8000
+Depois abra:    http://127.0.0.1:8000   (sem administrador? ./scripts/configurar.sh primeira-vez)
 Configurar:     ./scripts/configurar.sh   (usuários, opções do .env, modelos, situação)
 Testes:         ./scripts/setup.sh --dev && $VENV_DIR/bin/python -m pytest
 EOF

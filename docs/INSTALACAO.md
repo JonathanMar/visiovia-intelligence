@@ -174,7 +174,8 @@ Login, papéis e recuperação de acesso: [AUTENTICACAO.md](AUTENTICACAO.md).
 
 ### Configuração pelo terminal
 
-O assistente faz pelo terminal tudo o que a instalação precisa, sem editar arquivos à mão:
+O assistente faz pelo terminal tudo o que a instalação precisa, sem editar arquivos à mão (no Docker, a parte de
+usuários e a conferência; as opções ficam no `.env` do computador):
 
 ```bash
 ./scripts/configurar.sh                  # menu: situação, usuários, opções, modelos
@@ -186,12 +187,15 @@ O assistente faz pelo terminal tudo o que a instalação precisa, sem editar arq
 ./scripts/configurar.sh modelos          # confere e baixa os modelos
 ```
 
-No Windows, os mesmos comandos com `.\scripts\configurar.ps1` (ex.: `.\scripts\configurar.ps1 usuarios`). No Docker:
+No Windows, os mesmos comandos com `.\scripts\configurar.ps1` (ex.: `.\scripts\configurar.ps1 usuarios`); numa janela
+nova do PowerShell, rode antes `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`. Valores com vírgula
+vão entre aspas: `.\scripts\configurar.ps1 set "AUTH_ALLOWED_ORIGINS=https://a.exemplo,https://b.exemplo"`. No Docker:
 `docker compose exec visiovia python /opt/visiovia/scripts/configurar.py usuarios`; lá as opções ficam no `.env` do
 computador (o Compose lê) e valem depois de `docker compose up -d`.
 
 As senhas são pedidas sem aparecer na tela e gravadas só como hash no banco; o `.env` não guarda senha de usuário.
-As opções valem no próximo início do serviço. Para comandos avulsos de usuário também existe
+As opções valem no próximo início do serviço (Ctrl+C e `./start.sh` de novo). O `set` confere o valor antes de
+gravar, recusa opções que não existem e pede segredos (como `PROXY_SECRET`) sem mostrar na tela: `set PROXY_SECRET`. Para comandos avulsos de usuário também existe
 `scripts/gerenciar_usuarios.py` (`listar`, `criar`, `redefinir-senha`, `desbloquear`, `ativar`, `desativar`).
 
 ---
@@ -221,7 +225,7 @@ imagem Docker ([.github/workflows/testes.yml](../.github/workflows/testes.yml)).
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
-| `setup.ps1 não pode ser carregado porque a execução de scripts foi desabilitada` | política de execução do Windows | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force` na mesma janela |
+| `setup.ps1` / `configurar.ps1` / `start.ps1` não pode ser carregado porque a execução de scripts foi desabilitada | política de execução do Windows | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force` na mesma janela |
 | `python` abre a Microsoft Store | atalho do Windows sem Python instalado | instale o Python de python.org e marque "Add to PATH"; o script usa o `py` launcher |
 | `ensurepip is not available` / `No module named venv` | Debian/Ubuntu sem o pacote venv | `sudo apt install python3-venv` |
 | `/health/ready` responde 503 | faltam modelos obrigatórios | `.venv/bin/python scripts/download_models.py --check` |

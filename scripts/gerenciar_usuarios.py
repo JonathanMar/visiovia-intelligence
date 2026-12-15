@@ -28,7 +28,9 @@ os.environ.setdefault("RTSP_URL", "disabled://cli")
 _DEFAULT_DATA = (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VisioVia" if os.name == "nt"
                  else Path.home() / ".local/share/visiovia-dev")
 os.environ.setdefault("SQLITE_PATH", str(Path(os.environ.get("VISIOVIA_DATA_DIR", _DEFAULT_DATA)) / "visiovia.db"))
-Path(os.environ["SQLITE_PATH"]).expanduser().parent.mkdir(parents=True, exist_ok=True)   # máquina nova: antes do 1º start
+_DATA = Path(os.environ["SQLITE_PATH"]).expanduser().parent
+if not _DATA.exists():                    # máquina nova (antes do 1º start): só o próprio usuário lê o banco
+    _DATA.mkdir(parents=True, mode=0o700)
 
 from infrastructure.database.database import Base, SessionLocal, engine, migrate_database  # noqa: E402
 from infrastructure.database.models import UserModel  # noqa: E402
@@ -55,10 +57,15 @@ def preparar_banco() -> None:
 
 
 def ator() -> str:
+    """Quem fez a ação (auditoria). No Linux/macOS vem do uid, não da variável USER (que qualquer um troca)."""
     try:
-        return f"cli:{getpass.getuser()}"
-    except Exception:   # sem usuário no ambiente (contêiner com uid sem nome)
-        return "cli"
+        import pwd
+        return f"cli:{pwd.getpwuid(os.getuid()).pw_name}"
+    except Exception:   # Windows ou uid sem nome (contêiner)
+        try:
+            return f"cli:{getpass.getuser()}"
+        except Exception:
+            return "cli"
 
 
 def listar(db) -> list[str]:
