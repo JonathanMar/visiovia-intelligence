@@ -16,6 +16,8 @@ Versão de fechamento do TCC (defesa em 14/12/2026).
 - **Instalação em um comando** no Windows (`scripts/setup.ps1`, `start.ps1`), no Linux e no macOS
   (`scripts/setup.sh`, `start.sh`) e com Docker (`Dockerfile`, `docker-compose.yml`).
 - `scripts/download_models.py`: baixa os modelos e confere o SHA-256 (`models_local/manifest.json`).
+- **Configuração pelo terminal** (`scripts/configurar.sh` / `configurar.ps1`): administrador e usuários, senhas,
+  opções do `.env`, modelos e situação da instalação; o setup abre a configuração inicial no fim.
 - CI: testes no Linux e no Windows, instalação testada nos três sistemas e imagem Docker.
 - Documentação: `docs/INSTALACAO.md`, `docs/NOVOS_MODELOS.md`, `docs/ARQUITETURA.md`, `CODE_OF_CONDUCT.md`,
   `SECURITY.md`, `CITATION.cff`, modelos de issue e de pull request.

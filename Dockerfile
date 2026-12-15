@@ -23,7 +23,7 @@ RUN pip install -r vision-platform/services/inference-service/requirements.txt
 COPY vision-platform/services/inference-service vision-platform/services/inference-service
 COPY validacao validacao
 COPY models_local/manifest.json models_local/plugins.example.json models_local/README.md models_local/
-COPY scripts/download_models.py scripts/gerenciar_usuarios.py scripts/
+COPY scripts/download_models.py scripts/gerenciar_usuarios.py scripts/configurar.py scripts/
 
 # Usuário sem privilégios; /data guarda o banco, as imagens e as zonas desenhadas no painel
 RUN useradd --create-home --uid 10001 visiovia \
@@ -39,6 +39,7 @@ ENV ENABLE_BACKGROUND_PIPELINE=false \
     UPLOAD_DIR=/data/uploads \
     ZONES_PATH=/data/zonas.json \
     CAMPUS_LOCATIONS_PATH=/data/locais_campus.json \
+    VISIOVIA_DOCKER=1 \
     PYTHONPATH=/opt/visiovia/vision-platform/services/inference-service
 
 WORKDIR /opt/visiovia/vision-platform/services/inference-service

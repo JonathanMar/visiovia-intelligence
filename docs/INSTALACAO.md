@@ -15,8 +15,10 @@ placa de vídeo**: tudo roda em CPU com ONNX Runtime. Espaço: ~1 GB (dependênc
 
 ## 1. Script de instalação (recomendado)
 
-O script cria o ambiente virtual `.venv`, instala as dependências, cria o `.env` a partir do `.env.example` e baixa
-os modelos (com conferência do SHA-256).
+O script cria o ambiente virtual `.venv`, instala as dependências, cria o `.env` a partir do `.env.example`, baixa
+os modelos (com conferência do SHA-256) e, no fim, abre a **configuração inicial no terminal**: cria o administrador
+(usuário e senha) e pergunta as opções principais (cadastro aberto, `/demo`, pasta de vídeos, CPU ou GPU...).
+Tudo pode ser mudado depois com o [assistente de configuração](#configuração-pelo-terminal).
 
 ### Windows 10/11
 
@@ -33,9 +35,10 @@ os modelos (com conferência do SHA-256).
    .\start.ps1
    ```
 
-4. Abra <http://127.0.0.1:8000>. No primeiro acesso, o painel pede para criar o administrador.
+4. Abra <http://127.0.0.1:8000> e entre com o administrador criado no passo 3.
 
-Opções: `.\scripts\setup.ps1 -Dev` (ferramentas de teste e qualidade), `-NoModels` (não baixa os modelos);
+Opções: `.\scripts\setup.ps1 -Dev` (ferramentas de teste e qualidade), `-NoModels` (não baixa os modelos),
+`-NoConfig` (não abre a configuração inicial);
 `.\start.ps1 -Port 8080`, `-BindHost 0.0.0.0` (aceita outras máquinas da rede), `-Reload` (desenvolvimento).
 Os dados ficam em `%LOCALAPPDATA%\VisioVia\` (troque com `$env:VISIOVIA_DATA_DIR`).
 
@@ -52,7 +55,7 @@ cd visiovia-intelligence
 ./start.sh
 ```
 
-Opções: `./scripts/setup.sh --dev`, `--no-models`; `./start.sh --port 8080`, `--host 0.0.0.0`, `--reload`.
+Opções: `./scripts/setup.sh --dev`, `--no-models`, `--no-config`; `./start.sh --port 8080`, `--host 0.0.0.0`, `--reload`.
 Para parar: `Ctrl+C` ou `./stop.sh`. Os dados ficam em `~/.local/share/visiovia-dev/` (troque com
 `VISIOVIA_DATA_DIR=/outro/lugar ./start.sh`).
 
@@ -77,7 +80,7 @@ git clone https://github.com/JonathanMar/visiovia-intelligence.git
 cd visiovia-intelligence
 python3 scripts/download_models.py       # baixa os modelos para ./models_local (uma vez; Windows: py scripts\download_models.py)
 docker compose up --build -d
-docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
+docker compose exec visiovia python /opt/visiovia/scripts/configurar.py primeira-vez   # cria o administrador
 ```
 
 Abra <http://127.0.0.1:8000> e entre com o usuário criado. O primeiro administrador **precisa** ser criado pelo
@@ -167,16 +170,29 @@ a lista completa com os valores padrão fica em
 | `AUTH_SIGNUP_ENABLED` / `DEMO_ENABLED` | `true` | Cadastro aberto e link `/demo` (papel visitante) |
 | `SURVEY_URL` | vazio | Link de questionário mostrado na página `/teste` |
 
-Login, papéis e recuperação de acesso: [AUTENTICACAO.md](AUTENTICACAO.md). Usuários pelo terminal:
+Login, papéis e recuperação de acesso: [AUTENTICACAO.md](AUTENTICACAO.md).
+
+### Configuração pelo terminal
+
+O assistente faz pelo terminal tudo o que a instalação precisa, sem editar arquivos à mão:
 
 ```bash
-.venv/bin/python scripts/gerenciar_usuarios.py listar
-.venv/bin/python scripts/gerenciar_usuarios.py criar maria --papel operador
-.venv/bin/python scripts/gerenciar_usuarios.py redefinir-senha maria
+./scripts/configurar.sh                  # menu: situação, usuários, opções, modelos
+./scripts/configurar.sh status           # o que está pronto e o que falta (sai com 1 se faltar algo)
+./scripts/configurar.sh primeira-vez     # administrador + opções principais (o setup já chama)
+./scripts/configurar.sh usuarios         # criar, listar, redefinir senha, desbloquear, desativar
+./scripts/configurar.sh opcoes           # perguntas sobre as opções principais do .env
+./scripts/configurar.sh set DEMO_ENABLED=false AUTH_SIGNUP_ENABLED=false   # sem perguntas (scripts)
+./scripts/configurar.sh modelos          # confere e baixa os modelos
 ```
 
-No Windows: `.venv\Scripts\python.exe scripts\gerenciar_usuarios.py listar` (e assim por diante). O script usa o
-Python do `.venv` porque depende das bibliotecas do serviço.
+No Windows, os mesmos comandos com `.\scripts\configurar.ps1` (ex.: `.\scripts\configurar.ps1 usuarios`). No Docker:
+`docker compose exec visiovia python /opt/visiovia/scripts/configurar.py usuarios`; lá as opções ficam no `.env` do
+computador (o Compose lê) e valem depois de `docker compose up -d`.
+
+As senhas são pedidas sem aparecer na tela e gravadas só como hash no banco; o `.env` não guarda senha de usuário.
+As opções valem no próximo início do serviço. Para comandos avulsos de usuário também existe
+`scripts/gerenciar_usuarios.py` (`listar`, `criar`, `redefinir-senha`, `desbloquear`, `ativar`, `desativar`).
 
 ---
 
@@ -212,5 +228,6 @@ imagem Docker ([.github/workflows/testes.yml](../.github/workflows/testes.yml)).
 | `ImportError: libGL.so.1` | Linux mínimo sem bibliotecas gráficas | `sudo apt install libgl1 libglib2.0-0` |
 | `$'\r': command not found` ao rodar `.sh` | arquivo com finais de linha do Windows | só acontece em clones antigos ou cópias por zip: `git config core.autocrlf input` e clone de novo |
 | porta 8000 ocupada | outro serviço na porta | `./start.sh --port 8080` ou `.\start.ps1 -Port 8080` |
-| "O primeiro administrador só pode ser criado na própria máquina" | acesso remoto ou Docker | `.venv/bin/python scripts/gerenciar_usuarios.py criar admin --papel admin` (Windows: `.venv\Scripts\python.exe scripts\gerenciar_usuarios.py ...`; no Docker, com `docker compose exec`) |
+| "O primeiro administrador só pode ser criado na própria máquina" | acesso remoto ou Docker | `./scripts/configurar.sh primeira-vez` (Windows: `.\scripts\configurar.ps1 primeira-vez`; Docker: `docker compose exec visiovia python /opt/visiovia/scripts/configurar.py primeira-vez`) |
+| Esqueci a senha do administrador | — | `./scripts/configurar.sh usuarios` → "Redefinir senha" (gera uma provisória) |
 | câmera RTSP não abre | FFmpeg ausente ou URL errada | instale o FFmpeg (`apt`/`brew`/`winget install Gyan.FFmpeg`) e teste a URL no VLC |

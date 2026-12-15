@@ -4,6 +4,7 @@
 #   ./scripts/setup.sh            # ambiente + dependências + .env + modelos obrigatórios e opcionais
 #   ./scripts/setup.sh --dev      # também as ferramentas de desenvolvimento (pytest, ruff, pre-commit)
 #   ./scripts/setup.sh --no-models
+#   ./scripts/setup.sh --no-config   # não abre a configuração inicial (administrador e opções) no fim
 #
 # Depois: ./start.sh   e abra http://127.0.0.1:8000
 set -euo pipefail
@@ -13,12 +14,14 @@ SERVICE_DIR="$REPO_ROOT/vision-platform/services/inference-service"
 VENV_DIR="${VENV_DIR:-$REPO_ROOT/.venv}"
 DEV=false
 MODELS=true
+CONFIG=true
 
 for arg in "$@"; do
   case "$arg" in
     --dev) DEV=true ;;
     --no-models) MODELS=false ;;
-    -h|--help) sed -n 2,9p "$0"; exit 0 ;;
+    --no-config) CONFIG=false ;;
+    -h|--help) sed -n 2,10p "$0"; exit 0 ;;
     *) echo "Opção desconhecida: $arg" >&2; exit 2 ;;
   esac
 done
@@ -75,10 +78,16 @@ else
   warn "ffmpeg não encontrado. Painel, fotos e vídeos funcionam sem ele; para RTSP: sudo apt install ffmpeg (ou brew install ffmpeg)."
 fi
 
+# Configuração inicial (administrador e opções) só num terminal de verdade; na CI e em pipes, pula.
+if $CONFIG && [[ -t 0 && -t 1 && -z "${CI:-}" ]]; then
+  step "Configuração inicial"
+  "$VENV_DIR/bin/python" "$REPO_ROOT/scripts/configurar.py" primeira-vez || warn "Configuração inicial não terminou; rode ./scripts/configurar.sh depois."
+fi
+
 step "Pronto"
 cat <<EOF
 Para iniciar:   ./start.sh
-Depois abra:    http://127.0.0.1:8000   (o primeiro acesso cria o administrador)
+Depois abra:    http://127.0.0.1:8000
+Configurar:     ./scripts/configurar.sh   (usuários, opções do .env, modelos, situação)
 Testes:         ./scripts/setup.sh --dev && $VENV_DIR/bin/python -m pytest
-Configuração:   $SERVICE_DIR/.env
 EOF

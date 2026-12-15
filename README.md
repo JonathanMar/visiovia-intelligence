@@ -90,12 +90,22 @@ cd visiovia-intelligence
 ```bash
 python3 scripts/download_models.py    # Windows: py scripts\download_models.py
 docker compose up --build -d
-docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
+docker compose exec visiovia python /opt/visiovia/scripts/configurar.py primeira-vez
 ```
 
-Abra <http://127.0.0.1:8000>. No primeiro acesso (fora do Docker) o painel pede para criar o administrador.
-O script de instalação cria o ambiente virtual, instala as dependências, gera o `.env` e baixa os modelos com
-conferência do SHA-256. Detalhes, GPU, configuração e problemas comuns: **[docs/INSTALACAO.md](docs/INSTALACAO.md)**.
+O script de instalação cria o ambiente virtual, instala as dependências, gera o `.env`, baixa os modelos com
+conferência do SHA-256 e, no fim, **pergunta pelo terminal** o usuário e a senha do administrador e as opções
+principais. Depois é só abrir <http://127.0.0.1:8000>.
+
+Para mudar a configuração depois (usuários, senhas, opções, modelos, situação da instalação):
+
+```bash
+./scripts/configurar.sh                 # Windows: .\scripts\configurar.ps1
+./scripts/configurar.sh status          # o que está pronto e o que falta
+./scripts/configurar.sh set DEMO_ENABLED=false
+```
+
+ Detalhes, GPU, configuração e problemas comuns: **[docs/INSTALACAO.md](docs/INSTALACAO.md)**.
 
 ## Acoplar um modelo novo
 

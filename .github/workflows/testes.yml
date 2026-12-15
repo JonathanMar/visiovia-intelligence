@@ -94,6 +94,24 @@ jobs:
         shell: bash
         run: python scripts/download_models.py --check || test $? -eq 1
 
+      - name: Assistente de configuração (sem perguntas)
+        if: runner.os != 'Windows'
+        run: |
+          ./scripts/configurar.sh status || test $? -eq 1     # 1 = faltam modelos/administrador (esperado na CI)
+          ./scripts/configurar.sh set DEMO_ENABLED=false
+          grep -q '^DEMO_ENABLED=false$' vision-platform/services/inference-service/.env
+
+      - name: Assistente de configuração (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\scripts\configurar.ps1 status
+          if ($LASTEXITCODE -gt 1) { exit 1 }
+          .\scripts\configurar.ps1 set DEMO_ENABLED=false
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (Select-String -Path vision-platform\services\inference-service\.env -Pattern '^DEMO_ENABLED=false$' -Quiet)) { exit 1 }
+          exit 0
+
       - name: start.sh sobe e responde (Linux/macOS)
         if: runner.os != 'Windows'
         run: |
@@ -141,6 +159,7 @@ jobs:
           test "$code" = 200 -o "$code" = 503
           curl -sf -o /dev/null http://127.0.0.1:8765/login
           docker exec vv python /opt/visiovia/scripts/gerenciar_usuarios.py listar
+          docker exec vv python /opt/visiovia/scripts/configurar.py status || test $? -eq 1
       - name: Log do contêiner (se falhar)
         if: failure()
         run: docker logs vv || true

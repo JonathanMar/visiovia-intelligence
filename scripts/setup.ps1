@@ -13,11 +13,13 @@
   .\scripts\setup.ps1
   .\scripts\setup.ps1 -Dev          # também pytest, ruff e pre-commit
   .\scripts\setup.ps1 -NoModels
+  .\scripts\setup.ps1 -NoConfig     # não abre a configuração inicial (administrador e opções) no fim
 #>
 [CmdletBinding()]
 param(
   [switch]$Dev,
-  [switch]$NoModels
+  [switch]$NoModels,
+  [switch]$NoConfig
 )
 $ErrorActionPreference = 'Stop'
 
@@ -86,8 +88,17 @@ if (Get-Command ffmpeg -ErrorAction SilentlyContinue) {
   Warn 'ffmpeg não encontrado. Painel, fotos e vídeos funcionam sem ele; para RTSP: winget install Gyan.FFmpeg'
 }
 
+# Configuração inicial (administrador e opções) só num console interativo; na CI e com entrada redirecionada, pula.
+if (-not $NoConfig -and -not $env:CI -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+  Step 'Configuração inicial'
+  $env:PYTHONUTF8 = '1'
+  & $vpy (Join-Path $RepoRoot 'scripts\configurar.py') primeira-vez
+  if ($LASTEXITCODE) { Warn 'Configuração inicial não terminou; rode .\scripts\configurar.ps1 depois.' }
+}
+
 Step 'Pronto'
 Write-Host 'Para iniciar:   .\start.ps1'
-Write-Host 'Depois abra:    http://127.0.0.1:8000   (o primeiro acesso cria o administrador)'
+Write-Host 'Depois abra:    http://127.0.0.1:8000'
+Write-Host 'Configurar:     .\scripts\configurar.ps1   (usuários, opções do .env, modelos, situação)'
 Write-Host "Testes:         .\scripts\setup.ps1 -Dev ; & '$vpy' -m pytest"
 Write-Host "Configuração:   $envFile"
