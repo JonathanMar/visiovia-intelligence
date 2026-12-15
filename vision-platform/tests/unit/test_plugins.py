@@ -251,3 +251,13 @@ class TestIntegracao:
         example = os.path.join(here, "../../../models_local/plugins.example.json")
         with open(example, encoding="utf-8") as f:
             P.PluginsFile.model_validate(json.load(f))
+
+
+def test_plugin_regions_teto_de_recortes():
+    from infrastructure.detectors.plugins import MAX_REGIONS, PluginSpec, plugin_regions
+    spec = PluginSpec(name="placas", title="Placas", file="x.onnx", regions=["persons"],
+                      classes=[{"label": "a", "category": "traffic_sign_a", "display": "A"}])
+    dets = [{"label": "person", "bbox": [0.0, 0.0, 0.1 + i * 0.01, 0.5]} for i in range(MAX_REGIONS + 8)]
+    full, regions = plugin_regions(spec, dets, 1000, 1000)
+    assert not full and len(regions) == MAX_REGIONS
+    assert regions[0][2] == max(d["bbox"][2] for d in dets)   # os maiores ficam

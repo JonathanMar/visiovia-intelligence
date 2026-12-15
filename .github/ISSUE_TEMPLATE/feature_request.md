@@ -1,5 +1,5 @@
 ---
-name: 🚀 Feature Request
+name: 🚀 Sugerir funcionalidade
 about: Sugerir uma nova funcionalidade
 title: 'feat: '
 labels: enhancement

@@ -120,7 +120,7 @@ Várias entradas em `models` = vários modelos extras ao mesmo tempo.
 |---|---|---|
 | Foto enviada pelo painel (pipeline completo) | sim | todas as detecções |
 | Página `/teste` (visitantes) | sim | nada: só mostra o resultado |
-| Lote de imagens (validação) | sim | todas as detecções (o lote "só especialistas" grava as dos modelos extras) |
+| Lote de imagens (validação) | sim | todas as detecções (no lote "só especialistas", também as dos modelos extras) |
 | Vídeo enviado | se `"video": true` | só as categorias `_violation`, uma vez por ocorrência (como capacete e cinto) |
 | Câmera ao vivo e vídeos gravados no modo ao vivo | **não** | ver seção 7 |
 
@@ -140,8 +140,9 @@ O mesmo protocolo dos modelos do TCC ([PROTOCOLO_AVALIACAO_TCC.md](PROTOCOLO_AVA
    diferente: use hash perceptual, como em [`scripts/validacao_modelos/pares.py`](../scripts/validacao_modelos/pares.py)).
    Reporte precisão, revocação e mAP50 por classe.
 2. **Validação em campo**: processe imagens ou vídeos do local de uso e confira as detecções na **Validação rápida**
-   do painel (cada categoria `_violation` nova ganha um filtro na fila; as demais aparecem em "Todas"). A aba "Desempenho dos modelos" mostra a precisão com IC 95% de Wilson; com
-   menos de 30 validações a amostra é marcada como pequena.
+   do painel (cada categoria `_violation` nova ganha um filtro na fila; as demais aparecem em "Todas"). A aba
+   "Desempenho dos modelos" mostra a precisão com IC 95% de Wilson; com menos de 30 validações a amostra é marcada
+   como pequena.
 3. Para medir revocação em campo, use o gabarito por vídeo (`/api/validation/ground-truth`).
 
 ---

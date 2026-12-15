@@ -322,6 +322,11 @@ async def demo_detect(request: Request, file: Optional[UploadFile] = File(defaul
         return JSONResponse(status_code=400, content={"detail": "Não foi possível ler a imagem."})
     return {"preview": result.get("preview"), "resolution": result.get("resolution"),
             "summary": _summary(result.get("detections", [])),
+            # nomes do resumo que são infração de modelo extra (a página marca em vermelho)
+            "violations": sorted({d["display"] for d in result.get("detections", [])
+                                  if d.get("display") and str(d.get("category", "")).endswith("_violation")}),
             "detections": [{"category": d.get("category"), "label": d.get("label"),
-                            "confidence": d.get("confidence")} for d in result.get("detections", [])],
+                            "confidence": d.get("confidence"),
+                            **({"display": d["display"]} if d.get("display") else {})}
+                           for d in result.get("detections", [])],
             "models": result.get("models", {})}

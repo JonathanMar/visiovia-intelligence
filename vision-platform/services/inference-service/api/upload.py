@@ -248,7 +248,8 @@ def process_image_frame(frame: np.ndarray, camera_id: str, *, save_frames: bool 
         "models": models,
         "detections": [
             {"label": d.get("label"), "category": d.get("category"),
-             "confidence": round(d.get("confidence", 0) * 100, 1), "bbox": d.get("bbox")}
+             "confidence": round(d.get("confidence", 0) * 100, 1), "bbox": d.get("bbox"),
+             **({"display": d["display"]} if d.get("display") else {})}   # rótulo de modelo extra
             for d in detections
         ],
     }

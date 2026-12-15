@@ -2,11 +2,11 @@
 """Gerencia usuários do VisioVia pelo terminal (recuperação de acesso e primeiro administrador).
 
 Uso (mesmo banco do ./start.sh; sobrescreva com SQLITE_PATH=...):
-    python scripts/gerenciar_usuarios.py listar
-    python scripts/gerenciar_usuarios.py criar <usuario> --papel admin [--nome "Nome Completo"]
-    python scripts/gerenciar_usuarios.py redefinir-senha <usuario>      # gera senha provisória
-    python scripts/gerenciar_usuarios.py desbloquear <usuario>
-    python scripts/gerenciar_usuarios.py ativar <usuario> | desativar <usuario>
+    .venv/bin/python scripts/gerenciar_usuarios.py listar
+    .venv/bin/python scripts/gerenciar_usuarios.py criar <usuario> --papel admin [--nome "Nome Completo"]
+    .venv/bin/python scripts/gerenciar_usuarios.py redefinir-senha <usuario>      # gera senha provisória
+    .venv/bin/python scripts/gerenciar_usuarios.py desbloquear <usuario>
+    .venv/bin/python scripts/gerenciar_usuarios.py ativar <usuario> | desativar <usuario>
 
 A senha é pedida no terminal (sem eco) em "criar"; "redefinir-senha" gera uma
 provisória e obriga a troca no próximo login. Todas as ações vão para a auditoria.

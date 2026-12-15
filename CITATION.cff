@@ -11,11 +11,6 @@ authors:
   - family-names: "Marcon"
     given-names: "Jonathan de Oliveira"
     affiliation: "Instituto Federal de Educação, Ciência e Tecnologia do Sul de Minas Gerais (IFSULDEMINAS), Campus Muzambinho"
-contributors:
-  - family-names: "Santos"
-    given-names: "Paulo César dos"
-    affiliation: "IFSULDEMINAS, Campus Muzambinho"
-    role: "Orientador"
 repository-code: "https://github.com/JonathanMar/visiovia-intelligence"
 url: "https://visiovia-intelligence.vercel.app"
 license: MIT

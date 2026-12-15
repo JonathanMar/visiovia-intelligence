@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import sys
@@ -66,6 +67,8 @@ def download(url: str, dest: Path, entry: dict, retries: int = 3) -> None:
                 for block in iter(lambda: resp.read(CHUNK), b""):
                     out.write(block)
                     done += len(block)
+                    if done > entry["size"]:      # servidor mandando mais que o esperado: não enche o disco
+                        raise ValueError(f"recebido mais que os {entry['size']} bytes do manifest")
                     _progress(dest.name, done, total)
             if sys.stdout.isatty():
                 print()
@@ -74,7 +77,7 @@ def download(url: str, dest: Path, entry: dict, retries: int = 3) -> None:
                 raise ValueError(f"SHA-256 diferente do manifest (baixado {got[:12]}…, esperado {entry['sha256'][:12]}…)")
             os.replace(tmp, dest)
             return
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
             last = e
             print(f"  tentativa {attempt}/{retries} falhou: {e}")
             time.sleep(2 * attempt)

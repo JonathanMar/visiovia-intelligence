@@ -44,7 +44,9 @@ Por classe (teste limpo, ONNX): mAP@50 de 84,2% para "sem capacete" e 48,3% para
 
 - **Validação humana das infrações** (precisão, IC 95% de Wilson):
   - imagens de validação do dataset (não independentes): 389/397 = 98,0% (96,1–99,0);
-  - **vídeos do campus: 24/27 = 88,9% (71,9–96,1)**, n < 30.
+  - vídeos do campus, primeiro processamento (12 vídeos): 24/27 = 88,9% (71,9–96,1), n < 30;
+  - **vídeos do campus, conjunto final (27 trechos em 4 locais, cenas encenadas): 94/97 = 96,9% (91,3–98,9)**;
+  - detector geral no conjunto final: 511/513 detecções corretas = 99,6% (98,6–99,9).
 - **Limitações**: a revocação de 62% faz dos indicadores estimativas inferiores; motos distantes (< 48 px)
   não são avaliadas; garupa e bonés confundem o modelo; o teste limpo vem das mesmas bases públicas, com o mesmo
   domínio do treino.
@@ -52,20 +54,22 @@ Por classe (teste limpo, ONNX): mAP@50 de 84,2% para "sem capacete" e 48,3% para
 ## 3. Cinto de segurança (YOLOv8n, seatbelt.onnx v1.0.0)
 
 - **Dados**: bases públicas mescladas (câmeras elevadas, vista pelo para-brisa). 5.840 imagens de treino,
-  1.110 de validação e 306 de teste; **57 fotos originais** nunca vistas pelo v1.0.0.
+  1.110 de validação e 306 de teste; 57 fotos originais nunca vistas pelo v1.0.0, das quais 10 eram a mesma
+  fotografia do treino com outro nome (hash perceptual): ficam **47 fotos inéditas**.
 - **Treino**: 150 épocas (paciência 30), batch 16, 640 px, AdamW (1e-3, cosseno), seed 42.
 
 | Conjunto | P | R | mAP@50 | mAP@50-95 |
 |---|---|---|---|---|
 | Validação do v1.0.0 (com vazamento: fotos repetidas do treino) | — | — | 82,3% (inflado) | — |
-| **57 fotos inéditas** | **76,5%** | **65,0%** | **73,2%** | **37,8%** |
+| 57 fotos (com as 10 cópias) | 76,5% | 65,0% | 73,2% | 37,8% |
+| **47 fotos inéditas** | **78,2%** | **66,7%** | **73,5%** (IC 95% 60,0–85,8) | **40,4%** |
 
-Por classe (57 inéditas): mAP@50 de 77,2% para "sem cinto" e 69,2% para "com cinto".
+Por classe (47 inéditas): mAP@50 de 80,9% para "sem cinto" e 66,2% para "com cinto".
 
 - **Validação humana**:
   - imagens de validação do dataset (346 de 369 estão na validação do v1.0.0 e 125 são idênticas ao treino):
     190/203 = 93,6% (89,4–96,2);
-  - **vídeos do campus: 0/5 = 0% (0–43,4)**.
+  - **vídeos do campus: 0/5 no primeiro processamento e 0/3 no conjunto final**.
 - **Limitações**: domínio de câmera elevada. Ao nível da rua, o cinto raramente é visível, e o modelo **não é
   aplicável** à coleta atual. Exige câmera posicionada para ver o interior do veículo.
 
@@ -112,7 +116,7 @@ O código deste repositório é MIT (`LICENSE`), mas os três modelos dependem d
   Ultralytics entende que a AGPL cobre também os modelos produzidos com seu código
   (<https://www.ultralytics.com/license>). A tese é juridicamente discutível, mas a posição conservadora é tratá-los
   como AGPL-3.0;
-- `api/model_metrics.py` e `infrastructure/detectors/pt_detector.py` importam `ultralytics`.
+- o serviço em si não importa `ultralytics` (usa ONNX Runtime); a biblioteca só aparece no treino e na exportação.
 
 Para uso acadêmico isso não impede nada. A obrigação da AGPL é disponibilizar o código-fonte completo da obra
 derivada, inclusive quando ela é oferecida pela rede (seção 13; o painel conta). Como o repositório é público,

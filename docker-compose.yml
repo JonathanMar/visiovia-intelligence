@@ -1,6 +1,6 @@
 # VisioVia Intelligence com Docker (Linux, macOS ou Windows com Docker Desktop).
 #
-#   python scripts/download_models.py     # 1. modelos em ./models_local (uma vez)
+#   python3 scripts/download_models.py    # 1. modelos em ./models_local (uma vez; Windows: py scripts\download_models.py)
 #   docker compose up --build             # 2. sobe em http://127.0.0.1:8000
 #   docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
 #                                         # 3. primeiro administrador (no Docker, o navegador não cria)

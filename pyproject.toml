@@ -6,7 +6,7 @@ version = "1.0.0"
 description = "Detecção de condutas de risco no trânsito (capacete, cinto, contramão, celular) com câmeras comuns e conferência humana: YOLO + ONNX Runtime + FastAPI, em CPU."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.13"
 authors = [{ name = "Jonathan de Oliveira Marcon" }]
 keywords = [
   "computer-vision", "visao-computacional", "yolo", "onnx", "fastapi", "traffic-safety",

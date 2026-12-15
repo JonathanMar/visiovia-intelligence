@@ -366,6 +366,17 @@ def test_exemplo_detecta_sem_gravar(admin, db_factory, detector_falso):
     assert not detector_falso.exists() or not any(detector_falso.rglob("*"))
 
 
+def test_infracao_de_modelo_extra_vem_marcada(admin, db_factory, detector_falso, monkeypatch):
+    monkeypatch.setattr(upload_api, "analyze_image", lambda frame, dets, **kw: (
+        [{"label": "R-1", "category": "traffic_sign_stop_violation", "display": "Placa PARE ignorada",
+          "confidence": 0.7, "bbox": [2, 2, 9, 9], "source_model": "plugin:placas"},
+         {"label": "R-19", "category": "traffic_sign_speed", "display": "Placa de velocidade",
+          "confidence": 0.7, "bbox": [2, 2, 9, 9], "source_model": "plugin:placas"}], {"placas": True}))
+    d = demo().post("/api/demo/detect", data={"sample": "moto-sem-capacete-1"}).json()
+    assert d["summary"]["Placa PARE ignorada"] == 1 and d["summary"]["Placa de velocidade"] == 1
+    assert d["violations"] == ["Placa PARE ignorada"]
+
+
 def test_foto_enviada_detecta_sem_gravar(admin, db_factory, detector_falso):
     c = visitante()
     r = c.post("/api/demo/detect", files={"file": ("foto.jpg", _jpg(), "image/jpeg")})

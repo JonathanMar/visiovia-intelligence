@@ -4,11 +4,11 @@ Três caminhos, do mais simples ao mais flexível. Todos sobem o painel em <http
 
 | Caminho | Para quem | Precisa de |
 |---|---|---|
-| [Script de instalação](#1-script-de-instalação-recomendado) | quem vai usar ou desenvolver | Python 3.10+ (recomendado 3.12) e Git |
+| [Script de instalação](#1-script-de-instalação-recomendado) | quem vai usar ou desenvolver | Python 3.12 (3.10 a 3.12) e Git |
 | [Docker](#2-docker) | quem só quer rodar, sem instalar Python | Docker Desktop (Windows/macOS) ou Docker Engine (Linux) |
-| [Manual](#3-instalação-manual) | quem quer controlar cada passo | Python 3.10+ |
+| [Manual](#3-instalação-manual) | quem quer controlar cada passo | Python 3.10 a 3.12 |
 
-Requisitos de máquina: processador x86-64 ou ARM64 com 4 núcleos e 8 GB de RAM é o confortável. **Não precisa de
+Requisitos de máquina: processador x86-64 (ou ARM64 no Linux e no macOS) com 4 núcleos e 8 GB de RAM é o confortável. **Não precisa de
 placa de vídeo**: tudo roda em CPU com ONNX Runtime. Espaço: ~1 GB (dependências) + ~100 MB (modelos).
 
 ---
@@ -28,7 +28,7 @@ os modelos (com conferência do SHA-256).
    ```powershell
    git clone https://github.com/JonathanMar/visiovia-intelligence.git
    cd visiovia-intelligence
-   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # libera scripts só nesta janela
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force   # libera scripts só nesta janela
    .\scripts\setup.ps1
    .\start.ps1
    ```
@@ -75,7 +75,7 @@ Funciona igual no Windows, no macOS e no Linux.
 ```bash
 git clone https://github.com/JonathanMar/visiovia-intelligence.git
 cd visiovia-intelligence
-python scripts/download_models.py        # baixa os modelos para ./models_local (uma vez)
+python3 scripts/download_models.py       # baixa os modelos para ./models_local (uma vez; Windows: py scripts\download_models.py)
 docker compose up --build -d
 docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
 ```
@@ -93,18 +93,31 @@ contêiner o navegador não conta como local.
 
 ## 3. Instalação manual
 
+Linux e macOS:
+
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate                       # Windows: .venv\Scripts\Activate.ps1
-pip install -r vision-platform/services/inference-service/requirements.txt
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r vision-platform/services/inference-service/requirements.txt
 cp vision-platform/services/inference-service/.env.example vision-platform/services/inference-service/.env
-python scripts/download_models.py
+.venv/bin/python scripts/download_models.py
 cd vision-platform/services/inference-service
-uvicorn main:app --host 127.0.0.1 --port 8000
+../../../.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Iniciado assim (sem `start.sh`), o serviço usa os valores do `.env`; defina `SQLITE_PATH` e `FRAMES_DIR` lá com
-caminhos absolutos que existam.
+Windows (PowerShell):
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r vision-platform\services\inference-service\requirements.txt
+copy vision-platform\services\inference-service\.env.example vision-platform\services\inference-service\.env
+.venv\Scripts\python.exe scripts\download_models.py
+cd vision-platform\services\inference-service
+..\..\..\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+Iniciado assim (sem `start.sh`/`start.ps1`), o serviço usa os valores do `.env`; defina `SQLITE_PATH` e `FRAMES_DIR`
+lá com caminhos absolutos que existam. Os comandos de usuário ([seção 5](#5-configuração-env)) precisam do mesmo banco: rode-os com
+`SQLITE_PATH=/caminho/visiovia.db` (no PowerShell: `$env:SQLITE_PATH="C:\caminho\visiovia.db"`).
 
 ---
 
@@ -114,9 +127,9 @@ caminhos absolutos que existam.
 da página de *releases* do projeto e confere o SHA-256 de cada um:
 
 ```bash
-python scripts/download_models.py             # todos
-python scripts/download_models.py --required  # só os obrigatórios
-python scripts/download_models.py --check     # só confere o que já está na pasta
+.venv/bin/python scripts/download_models.py             # todos (Windows: .venv\Scripts\python.exe)
+.venv/bin/python scripts/download_models.py --required  # só os obrigatórios
+.venv/bin/python scripts/download_models.py --check     # só confere o que já está na pasta
 ```
 
 Sem os obrigatórios (`yolov8n.onnx`, `helmet.onnx`, `seatbelt.onnx`) o painel abre, mas `/health/ready` responde 503
@@ -157,10 +170,13 @@ a lista completa com os valores padrão fica em
 Login, papéis e recuperação de acesso: [AUTENTICACAO.md](AUTENTICACAO.md). Usuários pelo terminal:
 
 ```bash
-python scripts/gerenciar_usuarios.py listar
-python scripts/gerenciar_usuarios.py criar maria --papel operador
-python scripts/gerenciar_usuarios.py redefinir-senha maria
+.venv/bin/python scripts/gerenciar_usuarios.py listar
+.venv/bin/python scripts/gerenciar_usuarios.py criar maria --papel operador
+.venv/bin/python scripts/gerenciar_usuarios.py redefinir-senha maria
 ```
+
+No Windows: `.venv\Scripts\python.exe scripts\gerenciar_usuarios.py listar` (e assim por diante). O script usa o
+Python do `.venv` porque depende das bibliotecas do serviço.
 
 ---
 
@@ -189,12 +205,12 @@ imagem Docker ([.github/workflows/testes.yml](../.github/workflows/testes.yml)).
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
-| `setup.ps1 não pode ser carregado porque a execução de scripts foi desabilitada` | política de execução do Windows | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` na mesma janela |
+| `setup.ps1 não pode ser carregado porque a execução de scripts foi desabilitada` | política de execução do Windows | `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force` na mesma janela |
 | `python` abre a Microsoft Store | atalho do Windows sem Python instalado | instale o Python de python.org e marque "Add to PATH"; o script usa o `py` launcher |
 | `ensurepip is not available` / `No module named venv` | Debian/Ubuntu sem o pacote venv | `sudo apt install python3-venv` |
-| `/health/ready` responde 503 | faltam modelos obrigatórios | `python scripts/download_models.py --check` |
+| `/health/ready` responde 503 | faltam modelos obrigatórios | `.venv/bin/python scripts/download_models.py --check` |
 | `ImportError: libGL.so.1` | Linux mínimo sem bibliotecas gráficas | `sudo apt install libgl1 libglib2.0-0` |
-| `$'\r': command not found` ao rodar `.sh` | arquivo com finais de linha do Windows | `git config core.autocrlf input` e clone de novo (o `.gitattributes` já força LF) |
+| `$'\r': command not found` ao rodar `.sh` | arquivo com finais de linha do Windows | só acontece em clones antigos ou cópias por zip: `git config core.autocrlf input` e clone de novo |
 | porta 8000 ocupada | outro serviço na porta | `./start.sh --port 8080` ou `.\start.ps1 -Port 8080` |
-| "O primeiro administrador só pode ser criado na própria máquina" | acesso remoto ou Docker | `python scripts/gerenciar_usuarios.py criar admin --papel admin` (no Docker, com `docker compose exec`) |
+| "O primeiro administrador só pode ser criado na própria máquina" | acesso remoto ou Docker | `.venv/bin/python scripts/gerenciar_usuarios.py criar admin --papel admin` (Windows: `.venv\Scripts\python.exe scripts\gerenciar_usuarios.py ...`; no Docker, com `docker compose exec`) |
 | câmera RTSP não abre | FFmpeg ausente ou URL errada | instale o FFmpeg (`apt`/`brew`/`winget install Gyan.FFmpeg`) e teste a URL no VLC |

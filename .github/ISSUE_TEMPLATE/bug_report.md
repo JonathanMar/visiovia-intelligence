@@ -1,6 +1,6 @@
 ---
-name: 🐛 Bug Report
-about: Reportar um erro ou comportamento inesperado
+name: 🐛 Relatar erro
+about: Algo não funciona como deveria
 title: 'fix: '
 labels: bug
 assignees: ''
@@ -25,6 +25,9 @@ O que está acontecendo.
 - Como instalou: (setup.sh, setup.ps1, Docker, manual)
 - Python: (ex: 3.10.12)
 - Docker (se usou): (ex.: 27.3)
+
+## Modelos
+Saída de `python scripts/download_models.py --check` (com o Python do `.venv`).
 
 ## Logs relevantes
 ```

@@ -5,9 +5,11 @@
 **Detecção de condutas de risco no trânsito com câmeras comuns, em CPU, com conferência humana.**
 Capacete, cinto, contramão, celular ao volante e regras de zona, com YOLO, ONNX Runtime e FastAPI.
 
+<sub>Traffic risk-behaviour detection (no helmet, no seat belt, wrong-way driving, phone use) from ordinary cameras · YOLO + ONNX Runtime on CPU · FastAPI dashboard with human review. Docs in Brazilian Portuguese; <a href="#english-summary">English summary</a> below.</sub>
+
 [![Testes](https://github.com/JonathanMar/visiovia-intelligence/actions/workflows/testes.yml/badge.svg)](https://github.com/JonathanMar/visiovia-intelligence/actions/workflows/testes.yml)
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%E2%80%933.12-blue.svg)](https://www.python.org/downloads/release/python-3120/)
 [![Plataformas](https://img.shields.io/badge/roda%20em-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Docker-informational.svg)](docs/INSTALACAO.md)
 [![Demonstração](https://img.shields.io/badge/demonstra%C3%A7%C3%A3o-online-brightgreen.svg)](https://visiovia-intelligence.vercel.app/demo)
 
@@ -62,14 +64,14 @@ de infrações no campus. Métodos, limitações e licenças: [MODEL_CARD.md](do
 
 ## Começar
 
-Precisa de **Python 3.10+** (recomendado 3.12). Não precisa de placa de vídeo.
+Precisa do **Python 3.12** (funciona do 3.10 ao 3.12; o 3.13 ou mais novo ainda não) e do Git. Não precisa de placa de vídeo.
 
 **Windows** (PowerShell):
 
 ```powershell
 git clone https://github.com/JonathanMar/visiovia-intelligence.git
 cd visiovia-intelligence
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 .\scripts\setup.ps1
 .\start.ps1
 ```
@@ -86,7 +88,7 @@ cd visiovia-intelligence
 **Docker** (qualquer sistema):
 
 ```bash
-python scripts/download_models.py
+python3 scripts/download_models.py    # Windows: py scripts\download_models.py
 docker compose up --build -d
 docker compose exec visiovia python /opt/visiovia/scripts/gerenciar_usuarios.py criar admin --papel admin
 ```
@@ -179,6 +181,7 @@ Orientador: Prof. Paulo César dos Santos. IFSULDEMINAS, Campus Muzambinho.
 
 ---
 
+<a id="english-summary"></a>
 <details>
 <summary><b>English summary</b></summary>
 

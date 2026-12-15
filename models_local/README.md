@@ -4,7 +4,7 @@ Pasta dos modelos ONNX. Os pesos **não** ficam no Git (são grandes e seguem a 
 Ultralytics); baixe-os com:
 
 ```bash
-python scripts/download_models.py          # Linux, macOS e Windows
+python3 scripts/download_models.py         # Windows: py scripts\download_models.py
 ```
 
 | Arquivo | Obrigatório | O que faz | Origem |

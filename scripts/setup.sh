@@ -33,9 +33,11 @@ if [[ -z "$PY" ]]; then
     if command -v "$c" >/dev/null 2>&1; then PY="$(command -v "$c")"; break; fi
   done
 fi
-[[ -n "$PY" ]] || { echo "Python 3.10+ não encontrado. Instale (ex.: sudo apt install python3 python3-venv)." >&2; exit 1; }
-"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
-  || { echo "Python 3.10 ou mais novo é necessário ($("$PY" -V))." >&2; exit 1; }
+# numpy 1.26 e onnxruntime 1.18 (requirements.txt) só têm pacotes prontos até o Python 3.12.
+INSTALE_PY="Instale o 3.12 (Ubuntu: sudo apt install python3.12 python3.12-venv; macOS: brew install python@3.12) ou indique outro: PYTHON=python3.12 ./scripts/setup.sh"
+[[ -n "$PY" ]] || { echo "Python 3.10 a 3.12 não encontrado. $INSTALE_PY" >&2; exit 1; }
+"$PY" -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 12) else 1)' \
+  || { echo "É preciso Python 3.10 a 3.12 (encontrado: $("$PY" -V 2>&1)). $INSTALE_PY" >&2; exit 1; }
 echo "$("$PY" -V) em $PY"
 
 step "Ambiente virtual ($VENV_DIR)"

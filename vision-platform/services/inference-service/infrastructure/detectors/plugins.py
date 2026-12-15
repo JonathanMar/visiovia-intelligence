@@ -246,6 +246,9 @@ def is_plugin_source(source_model: Optional[str]) -> bool:
     return bool(source_model) and source_model.startswith(PLUGIN_PREFIX)
 
 
+MAX_REGIONS = 12
+
+
 def plugin_regions(spec: PluginSpec, coco_dets: list[dict], W: int, H: int) -> tuple[bool, list[list[float]]]:
     """(roda na imagem inteira?, recortes) segundo ``regions``."""
     from infrastructure.detectors.specialists import rider_box, vehicle_box
@@ -260,7 +263,9 @@ def plugin_regions(spec: PluginSpec, coco_dets: list[dict], W: int, H: int) -> t
         regions += [rider_box(d["bbox"]) for d in coco_dets if d.get("label") == "motorcycle" and big(d["bbox"], 24)]
     if "persons" in spec.regions:
         regions += [d["bbox"] for d in coco_dets if d.get("label") == "person" and big(d["bbox"], 32)]
-    return "full" in spec.regions, regions
+    # Teto de recortes por modelo: uma foto lotada não multiplica o custo sem limite (os maiores primeiro).
+    regions.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
+    return "full" in spec.regions, regions[:MAX_REGIONS]
 
 
 def run_plugins(frame: np.ndarray, coco_dets: list[dict], plugins: Optional[list[LoadedPlugin]] = None,

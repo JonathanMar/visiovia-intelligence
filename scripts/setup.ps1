@@ -37,13 +37,13 @@ foreach ($cand in @('py -3.12', 'py -3.11', 'py -3.10', 'python', 'python3')) {
   $cargs = @($parts | Select-Object -Skip 1)
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # o stderr do "py" não pode virar exceção
   try {
-    & $parts[0] @cargs -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>$null | Out-Null
+    & $parts[0] @cargs -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 12) else 1)' 2>$null | Out-Null
     $ok = ($LASTEXITCODE -eq 0)
   } catch { $ok = $false } finally { $ErrorActionPreference = $prev }
   if ($ok) { $py = $parts; break }
 }
 if (-not $py) {
-  throw 'Python 3.10+ não encontrado. Instale em https://www.python.org/downloads/ (marque "Add python.exe to PATH") ou: winget install Python.Python.3.12'
+  throw 'Python 3.10 a 3.12 não encontrado (3.13 ou mais novo ainda não funciona). Instale o 3.12: winget install Python.Python.3.12 (ou em https://www.python.org/downloads/ marcando "Add python.exe to PATH") e abra um novo PowerShell.'
 }
 $pyExe = $py[0]; $pyArgs = @($py | Select-Object -Skip 1)
 & $pyExe @pyArgs -V
@@ -68,6 +68,9 @@ if (Test-Path $envFile) {
 } else {
   Copy-Item (Join-Path $ServiceDir '.env.example') $envFile
   Write-Host "Criado: $envFile (a partir do .env.example)"
+  # Só o usuário atual lê e grava (o .env pode receber senhas de câmera). Se falhar, segue com a permissão da pasta.
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { & icacls $envFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" 2>$null | Out-Null } catch { } finally { $ErrorActionPreference = $prev }
 }
 
 if (-not $NoModels) {

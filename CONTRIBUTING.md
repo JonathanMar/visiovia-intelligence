@@ -53,7 +53,7 @@ testa a instalação nos três sistemas e constrói a imagem Docker; o pull requ
 Qualidade (opcional, recomendado):
 
 ```bash
-.venv/bin/pre-commit run --all-files       # ruff, mypy, bandit e verificações básicas
+.venv/bin/pre-commit run --all-files       # Windows: .venv\Scripts\pre-commit.exe run --all-files
 ```
 
 ## Branches e commits
