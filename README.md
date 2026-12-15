@@ -11,9 +11,8 @@ Capacete, cinto, contramão, celular ao volante e regras de zona, com YOLO, ONNX
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](LICENSE)
 [![Python 3.10–3.12](https://img.shields.io/badge/python-3.10%E2%80%933.12-blue.svg)](https://www.python.org/downloads/release/python-3120/)
 [![Plataformas](https://img.shields.io/badge/roda%20em-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS%20%C2%B7%20Docker-informational.svg)](docs/INSTALACAO.md)
-[![Demonstração](https://img.shields.io/badge/demonstra%C3%A7%C3%A3o-online-brightgreen.svg)](https://visiovia-intelligence.vercel.app/demo)
 
-[Demonstração online](https://visiovia-intelligence.vercel.app/demo) ·
+[Telas](#como-é) ·
 [Instalação](docs/INSTALACAO.md) ·
 [Acoplar um modelo novo](docs/NOVOS_MODELOS.md) ·
 [Arquitetura](docs/ARQUITETURA.md) ·
@@ -46,6 +45,45 @@ autua, não reconhece rostos e não lê placas.
 
 E mais: painel web com login e papéis, modo ao vivo (câmeras IP e vídeos), envio de fotos e vídeos, processamento em
 lote, mapa 3D do campus com os pontos de ocorrência, relatório científico com IC 95% de Wilson e página de teste pública.
+
+## Como é
+
+Capturas do sistema rodando localmente, com as imagens de exemplo que vêm no repositório. A demonstração online
+usada na defesa é temporária; para ver funcionando, [instale](#começar): leva poucos minutos e não precisa de placa de
+vídeo.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/img/telas/teste-imagens.jpg"><img src="docs/img/telas/teste-imagens.jpg" alt="Página de teste: exemplos do campus à esquerda; à direita, a foto analisada com caixas (moto, ônibus e piloto sem capacete) e o resumo 'Infração encontrada: 1 sem capacete, análise em 0,3 s'"></a>
+<b>Teste com imagens.</b> Escolha um exemplo ou envie uma foto: o sistema desenha as caixas e resume o que achou.
+</td>
+<td width="50%" valign="top">
+<a href="docs/img/telas/fila-validacao.jpg"><img src="docs/img/telas/fila-validacao.jpg" alt="Fila de validação: imagem do carro com a caixa 'sem cinto', recorte ampliado, dados da detecção e campos para corrigir rótulo e categoria"></a>
+<b>Fila de validação.</b> Cada suspeita é conferida por uma pessoa (correto, incorreto ou corrigido), com atalhos de teclado.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/img/telas/infracoes-video.jpg"><img src="docs/img/telas/infracoes-video.jpg" alt="Seis quadros de câmera de cruzamento com as regras desenhadas: avanço do sinal vermelho, movimento proibido, PARE, linha contínua, ciclofaixa e estacionamento proibido, marcados como simulação"></a>
+<b>Regras em vídeo.</b> Zonas e linhas desenhadas sobre a câmera viram infrações (aqui, regras simuladas para o exemplo).
+</td>
+<td width="50%" valign="top">
+<a href="docs/img/telas/painel-registros.jpg"><img src="docs/img/telas/painel-registros.jpg" alt="Painel de operação: indicadores no topo, filtros por tipo de infração e tabela de detecções com categoria, confiança, câmera e botões de conferência"></a>
+<b>Painel de operação.</b> Indicadores, filtros por infração e o registro de cada detecção com a imagem.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<a href="docs/img/telas/mapa-campus.jpg"><img src="docs/img/telas/mapa-campus.jpg" alt="Mapa 3D do Campus Muzambinho em imagem de satélite com os prédios em relevo e o painel de locais e infrações ao lado"></a>
+<b>Mapa 3D do campus.</b> Os vídeos são marcados no mapa e cada ponto mostra as infrações encontradas ali.
+</td>
+<td width="50%" valign="top">
+<a href="docs/img/telas/modo-banca.jpg"><img src="docs/img/telas/modo-banca.jpg" alt="Modo banca: resumo do trabalho, principais infrações com os artigos do CTB e roteiro da apresentação em quatro passos"></a>
+<b>Modo banca.</b> Uma visão para apresentação: o trabalho, as infrações com os artigos do CTB e o roteiro dos resultados.
+</td>
+</tr>
+</table>
 
 ## Resultados (TCC)
 
@@ -105,7 +143,7 @@ Para mudar a configuração depois (usuários, senhas, opções, modelos, situa�
 ./scripts/configurar.sh set DEMO_ENABLED=false
 ```
 
- Detalhes, GPU, configuração e problemas comuns: **[docs/INSTALACAO.md](docs/INSTALACAO.md)**.
+Detalhes, GPU, configuração e problemas comuns: **[docs/INSTALACAO.md](docs/INSTALACAO.md)**.
 
 ## Acoplar um modelo novo
 
