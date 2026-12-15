@@ -27,7 +27,7 @@ COPY scripts/download_models.py scripts/gerenciar_usuarios.py scripts/
 
 # Usuário sem privilégios; /data guarda o banco, as imagens e as zonas desenhadas no painel
 RUN useradd --create-home --uid 10001 visiovia \
- && mkdir -p /data/frames \
+ && mkdir -p /data/frames /data/uploads \
  && chown -R visiovia:visiovia /data /opt/visiovia/models_local /opt/visiovia/validacao
 USER visiovia
 
@@ -36,6 +36,7 @@ ENV ENABLE_BACKGROUND_PIPELINE=false \
     RTSP_URL=disabled://no-camera \
     SQLITE_PATH=/data/visiovia.db \
     FRAMES_DIR=/data/frames \
+    UPLOAD_DIR=/data/uploads \
     ZONES_PATH=/data/zonas.json \
     CAMPUS_LOCATIONS_PATH=/data/locais_campus.json \
     PYTHONPATH=/opt/visiovia/vision-platform/services/inference-service

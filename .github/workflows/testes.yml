@@ -136,7 +136,10 @@ jobs:
         run: |
           docker run -d --name vv -p 127.0.0.1:8765:8000 visiovia-intelligence:ci
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8765/health/live && break; sleep 1; done
-          curl -sf http://127.0.0.1:8765/health/ready
+          # sem modelos na CI: /health/ready responde 503 com o motivo (com modelos, 200)
+          code=$(curl -s -o ready.json -w '%{http_code}' http://127.0.0.1:8765/health/ready); cat ready.json; echo
+          test "$code" = 200 -o "$code" = 503
+          curl -sf -o /dev/null http://127.0.0.1:8765/login
           docker exec vv python /opt/visiovia/scripts/gerenciar_usuarios.py listar
       - name: Log do contêiner (se falhar)
         if: failure()

@@ -261,3 +261,15 @@ def test_plugin_regions_teto_de_recortes():
     full, regions = plugin_regions(spec, dets, 1000, 1000)
     assert not full and len(regions) == MAX_REGIONS
     assert regions[0][2] == max(d["bbox"][2] for d in dets)   # os maiores ficam
+
+
+def test_upload_dir_aceita_variavel_de_ambiente(monkeypatch, tmp_path):
+    import importlib
+    import api.stats as stats
+    monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "up"))
+    try:
+        importlib.reload(stats)
+        assert stats.UPLOAD_DIR == str(tmp_path / "up") and (tmp_path / "up").is_dir()
+    finally:
+        monkeypatch.delenv("UPLOAD_DIR")
+        importlib.reload(stats)

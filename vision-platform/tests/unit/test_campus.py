@@ -163,6 +163,7 @@ def test_camera_id_sem_caminho_nem_controle(admin, campus, cam):
     assert admin.put("/api/campus/locations", json={"camera_id": cam, **BIBLIOTECA}).status_code == 422
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO não existe no Windows")
 def test_duracao_ignora_fifo_e_fora_da_pasta(campus, tmp_path, monkeypatch):
     fifo = tmp_path / "trava.mov"
     os.mkfifo(fifo)
@@ -559,7 +560,7 @@ def test_remarcar_apaga_a_amostra_anterior_da_validacao(admin, campus, monkeypat
     assert admin.post(f"/api/detections/{did}/feedback",
                       json={"is_correct": False, "corrected_category": "motorcycle"}).status_code == 200
     base = tmp_path / "models_local" / "validation"
-    jsons = sorted(str(p.relative_to(base)) for p in base.rglob(f"{did}.json"))
+    jsons = sorted(p.relative_to(base).as_posix() for p in base.rglob(f"{did}.json"))
     imgs = list(base.rglob(f"images/{did}.*"))
     assert jsons == [f"motorcycle/incorreto/{did}.json"] and len(imgs) == 1
 
