@@ -99,7 +99,8 @@ de vídeo.
 
 As cenas de campo foram **encenadas** (27 trechos em 4 locais): medem se a plataforma acerta, não a frequência real
 de infrações no campus. Métodos, limitações e licenças: [MODEL_CARD.md](docs/MODEL_CARD.md) e
-[PROTOCOLO_AVALIACAO_TCC.md](docs/PROTOCOLO_AVALIACAO_TCC.md).
+[PROTOCOLO_AVALIACAO_TCC.md](docs/PROTOCOLO_AVALIACAO_TCC.md). A monografia, os slides da defesa e os dados que
+sustentam cada número estão em [docs/tcc/](docs/tcc/).
 
 ## Começar
 
@@ -196,10 +197,13 @@ ONNX Runtime em CPU e banco SQLite. Referência completa (contratos dos modelos,
 | [MAPA_CAMPUS.md](docs/MAPA_CAMPUS.md) | Mapa 3D do campus e pontos de ocorrência |
 | [AUTENTICACAO.md](docs/AUTENTICACAO.md) | Login, papéis, sessões e recuperação de acesso |
 | [RESULTADO_IMPLEMENTACAO_TCC.md](docs/RESULTADO_IMPLEMENTACAO_TCC.md) | Relatório científico e ablação |
+| [tcc/](docs/tcc/) | Monografia, slides da defesa e dados da pesquisa |
 | [questionario/](docs/questionario/) | Questionário de percepção: instrumento e análise |
 | [CHANGELOG.md](CHANGELOG.md) | O que entrou em cada versão |
 
 ## Projetos relacionados
+
+Os modelos treinados no TCC têm o código de treino, os conjuntos e os testes em repositórios próprios:
 
 - [helmet-detect](https://github.com/JonathanMar/helmet-detect): treino e teste limpo do modelo de capacete (YOLO11s).
 - [seatbelt-training](https://github.com/JonathanMar/seatbelt-training): treino do modelo de cinto (YOLOv8n).

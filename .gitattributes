@@ -17,6 +17,8 @@ Dockerfile text eol=lf
 *.pt   binary
 *.xlsx binary
 *.pdf  binary
+*.docx binary
+*.pptx binary
 
 # Estatísticas de linguagem do GitHub: dados e páginas geradas não contam
 *.geojson linguist-generated

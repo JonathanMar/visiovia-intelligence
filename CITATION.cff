@@ -26,6 +26,21 @@ keywords:
   - helmet detection
   - seatbelt detection
   - FastAPI
+references:
+  - type: software
+    title: "helmet-detect: treino do modelo de detecção de capacete (YOLO11s)"
+    authors:
+      - family-names: "Marcon"
+        given-names: "Jonathan de Oliveira"
+    repository-code: "https://github.com/JonathanMar/helmet-detect"
+    version: "1.0.0"
+  - type: software
+    title: "seatbelt-training: treino do modelo de detecção de cinto de segurança (YOLOv8n)"
+    authors:
+      - family-names: "Marcon"
+        given-names: "Jonathan de Oliveira"
+    repository-code: "https://github.com/JonathanMar/seatbelt-training"
+    version: "1.0.0"
 preferred-citation:
   type: thesis
   thesis-type: "Trabalho de Conclusão de Curso (Bacharelado em Ciência da Computação)"
