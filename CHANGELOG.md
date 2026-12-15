@@ -13,8 +13,12 @@ Mudanças relevantes por versão, no formato [Keep a Changelog](https://keepacha
 - `validacao/campo/` e `scripts/exportar_validacao_campo.py`: conferência humana das cenas de campo, reconstruída
   do log de auditoria sem dados de quem validou.
 
+- `validacao/campo/locais_campus.json` e `zonas.json`: locais das gravações e parâmetros das regras, como
+  estavam na produção ao fim do TCC.
+
 ### Alterado
 
+- Projeto arquivado após a defesa: atualizações automáticas de dependências (Dependabot) desligadas.
 - `validacao/questionario/`: resultados agregados finais (n = 29; antes n = 15). O texto das questões abertas não
   é publicado, como prevê o termo de consentimento.
 

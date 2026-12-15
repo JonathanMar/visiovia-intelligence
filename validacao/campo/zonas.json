@@ -1,0 +1,17 @@
+{
+  "br101_itajai": {
+    "zones": [],
+    "params": {
+      "parking_dwell_s": 60
+    },
+    "lines": []
+  },
+  "video:A001_1123348 PM_C008.mov": {
+    "zones": [],
+    "params": {
+      "parking_dwell_s": 30,
+      "bus_stop_dwell_s": 5
+    },
+    "lines": []
+  }
+}

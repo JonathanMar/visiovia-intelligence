@@ -28,6 +28,7 @@ Tudo o que sustenta os números da monografia, sem imagens de pessoas nem dados 
 | Pasta ou arquivo | Conteúdo | Como gerar de novo |
 |---|---|---|
 | [validacao/campo/](../../validacao/campo/) | Conferência humana das detecções nas cenas encenadas: 614 detecções (capacete 94 de 97; detector geral 511 de 513) | `scripts/exportar_validacao_campo.py` |
+| [validacao/campo/locais_campus.json](../../validacao/campo/locais_campus.json) e [zonas.json](../../validacao/campo/zonas.json) | Locais do campus onde cada vídeo foi gravado (mapa 3D) e parâmetros das regras por câmera, como estavam na produção | cópia do que a plataforma grava em `validacao/` |
 | [validacao/modelos/](../../validacao/modelos/) | Teste dos modelos em fotos inéditas (capacete 181, cinto 47), pares e sensibilidade | `scripts/validacao_modelos/` |
 | [validacao/ablacao/](../../validacao/ablacao/) | Ablação dos filtros (votação, tamanho mínimo, rastreamento) | `scripts/ablation_eventos.py` |
 | [validacao/celular/](../../validacao/celular/) | Sondagem do detector de celular ao volante | `scripts/validacao_celular/` |

@@ -1,0 +1,181 @@
+{
+  "celular:auditorio": {
+    "lat": -21.3513532,
+    "lon": -46.5289074,
+    "place": "Auditório",
+    "note": "Auditório",
+    "source": "celular",
+    "updated_by": "claudecode",
+    "updated_at": "2026-12-13T23:47:20Z",
+    "recordings": [
+      {
+        "file": "auditorio_01.mp4",
+        "seconds": 24.2,
+        "at": "2026-12-13T23:46:04Z"
+      },
+      {
+        "file": "auditorio_02.mp4",
+        "seconds": 5.8,
+        "at": "2026-12-13T23:46:21Z"
+      },
+      {
+        "file": "auditorio_03.mp4",
+        "seconds": 7.4,
+        "at": "2026-12-13T23:46:25Z"
+      },
+      {
+        "file": "auditorio_04.mp4",
+        "seconds": 6.1,
+        "at": "2026-12-13T23:46:31Z"
+      },
+      {
+        "file": "auditorio_05.mp4",
+        "seconds": 6.1,
+        "at": "2026-12-13T23:46:35Z"
+      },
+      {
+        "file": "auditorio_06.mp4",
+        "seconds": 6.8,
+        "at": "2026-12-13T23:46:40Z"
+      },
+      {
+        "file": "auditorio_07.mp4",
+        "seconds": 4.0,
+        "at": "2026-12-13T23:46:44Z"
+      },
+      {
+        "file": "auditorio_08.mp4",
+        "seconds": 15.5,
+        "at": "2026-12-13T23:46:49Z"
+      },
+      {
+        "file": "auditorio_09.mp4",
+        "seconds": 8.8,
+        "at": "2026-12-13T23:46:57Z"
+      },
+      {
+        "file": "auditorio_10.mp4",
+        "seconds": 8.8,
+        "at": "2026-12-13T23:47:03Z"
+      },
+      {
+        "file": "auditorio_11.mp4",
+        "seconds": 10.3,
+        "at": "2026-12-13T23:47:10Z"
+      },
+      {
+        "file": "auditorio_12.mp4",
+        "seconds": 5.2,
+        "at": "2026-12-13T23:47:16Z"
+      },
+      {
+        "file": "auditorio_13.mp4",
+        "seconds": 4.8,
+        "at": "2026-12-13T23:47:20Z"
+      }
+    ]
+  },
+  "celular:predio-pedagogico-da-engenharia-agronomi": {
+    "lat": -21.3513259,
+    "lon": -46.5244923,
+    "place": "Prédio Pedagógico da Engenharia Agronômica",
+    "note": "Local detectado pelo nome do arquivo",
+    "source": "celular",
+    "updated_by": "claudecode",
+    "updated_at": "2026-12-13T23:49:05Z",
+    "recordings": [
+      {
+        "file": "eng_agronomica_01.mp4",
+        "seconds": 4.5,
+        "at": "2026-12-13T23:47:25Z"
+      },
+      {
+        "file": "eng_agronomica_02.mp4",
+        "seconds": 4.5,
+        "at": "2026-12-13T23:47:37Z"
+      },
+      {
+        "file": "eng_agronomica_03.mp4",
+        "seconds": 4.5,
+        "at": "2026-12-13T23:47:50Z"
+      },
+      {
+        "file": "eng_agronomica_04.mp4",
+        "seconds": 6.2,
+        "at": "2026-12-13T23:48:02Z"
+      },
+      {
+        "file": "eng_agronomica_05.mp4",
+        "seconds": 8.7,
+        "at": "2026-12-13T23:48:15Z"
+      },
+      {
+        "file": "eng_agronomica_06.mp4",
+        "seconds": 4.8,
+        "at": "2026-12-13T23:48:32Z"
+      },
+      {
+        "file": "eng_agronomica_07.mp4",
+        "seconds": 4.6,
+        "at": "2026-12-13T23:48:42Z"
+      },
+      {
+        "file": "eng_agronomica_08.mp4",
+        "seconds": 2.9,
+        "at": "2026-12-13T23:48:54Z"
+      },
+      {
+        "file": "eng_agronomica_09.mp4",
+        "seconds": 4.0,
+        "at": "2026-12-13T23:49:05Z"
+      }
+    ]
+  },
+  "celular:predio-ped-informatica": {
+    "lat": -21.3509032,
+    "lon": -46.5271969,
+    "place": "Prédio Ped. Informática",
+    "note": "Local detectado pelo nome do arquivo",
+    "source": "celular",
+    "updated_by": "claudecode",
+    "updated_at": "2026-12-13T23:51:04Z",
+    "recordings": [
+      {
+        "file": "predio_info_01.mp4",
+        "seconds": 7.5,
+        "at": "2026-12-13T23:49:14Z"
+      },
+      {
+        "file": "predio_info_02.mp4",
+        "seconds": 13.8,
+        "at": "2026-12-13T23:49:57Z"
+      },
+      {
+        "file": "predio_info_03.mp4",
+        "seconds": 10.2,
+        "at": "2026-12-13T23:51:04Z"
+      }
+    ]
+  },
+  "celular:restaurante-estudantil": {
+    "lat": -21.3507933,
+    "lon": -46.5276362,
+    "place": "Restaurante Estudantil",
+    "note": "Local detectado pelo nome do arquivo",
+    "source": "celular",
+    "updated_by": "claudecode",
+    "updated_at": "2026-12-13T23:51:37Z",
+    "recordings": [
+      {
+        "file": "rest_estudantil_01.mp4",
+        "seconds": 5.7,
+        "at": "2026-12-13T23:51:27Z"
+      },
+      {
+        "file": "rest_estudantil_02.mp4",
+        "seconds": 3.8,
+        "at": "2026-12-13T23:51:37Z"
+      }
+    ]
+  }
+}
